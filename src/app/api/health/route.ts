@@ -1,13 +1,14 @@
 import { connection } from "next/server";
 import { sql } from "@/lib/db";
 import { createSarvamUnderstander } from "@/lib/agent";
+import { safeEqual } from "@/lib/crypto";
 
 // Health check. Reports which dependencies are configured and reachable, never their values.
 // ?deep=1 (with the cron secret) also makes one tiny Sarvam call and one Deepgram auth check.
 export async function GET(req: Request) {
   await connection();
   const url = new URL(req.url);
-  const deep = url.searchParams.get("deep") === "1" && !!process.env.CRON_SECRET && url.searchParams.get("secret") === process.env.CRON_SECRET;
+  const deep = url.searchParams.get("deep") === "1" && !!process.env.CRON_SECRET && safeEqual(url.searchParams.get("secret") ?? "", process.env.CRON_SECRET);
   const out: Record<string, unknown> = {
     ok: true,
     env: {

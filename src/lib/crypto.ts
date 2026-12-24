@@ -46,6 +46,13 @@ export function verifySignature(value: string, sig: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+/** Constant-time string comparison (hashing first so unequal lengths leak nothing). */
+export function safeEqual(a: string, b: string): boolean {
+  const ha = createHash("sha256").update(a).digest();
+  const hb = createHash("sha256").update(b).digest();
+  return timingSafeEqual(ha, hb);
+}
+
 export function randomToken(bytes = 18): string {
   return randomBytes(bytes).toString("base64url");
 }

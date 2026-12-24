@@ -9,7 +9,7 @@ export function getPool(): Pool {
     if (!url) throw new Error("DATABASE_URL is not set");
     pool = new Pool({
       connectionString: url,
-      max: Number(process.env.PG_POOL_MAX ?? 5),
+      max: positiveInt(process.env.PG_POOL_MAX, 5),
       // Never queue forever for a connection or wait forever on a query: fail the request instead.
       connectionTimeoutMillis: 10_000,
       statement_timeout: 30_000,
@@ -57,7 +57,7 @@ function getLockPool(): Pool {
     if (!url) throw new Error("DATABASE_URL is not set");
     lockPool = new Pool({
       connectionString: url,
-      max: Number(process.env.PG_LOCK_POOL_MAX ?? 3),
+      max: positiveInt(process.env.PG_LOCK_POOL_MAX, 3),
       connectionTimeoutMillis: 10_000,
       ssl: /sslmode=require|neon\.tech/.test(url) ? { rejectUnauthorized: false } : undefined,
     });
@@ -81,4 +81,10 @@ export async function withAdvisoryLock<T>(key: string, fn: () => Promise<T>, tim
   } finally {
     client.release();
   }
+}
+
+/** Parses a pool size from the environment; empty, zero or junk falls back to the default. */
+export function positiveInt(raw: string | undefined, fallback: number): number {
+  const n = Number(raw);
+  return raw !== undefined && raw.trim() !== "" && Number.isInteger(n) && n > 0 ? n : fallback;
 }
