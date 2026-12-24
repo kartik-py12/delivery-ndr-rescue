@@ -46,6 +46,38 @@ describe("createSarvamUnderstander (fake fetch, no network)", () => {
     expect(n).toBe(2);
   });
 
+  it("waits out a rate limit (Retry-After) inside the budget instead of retrying at once", async () => {
+    let n = 0;
+    let now = 0;
+    const waits: number[] = [];
+    const understand = createSarvamUnderstander({
+      apiKey: "k",
+      timeoutMs: 6000,
+      clock: () => now,
+      sleep: async (ms) => { waits.push(ms); now += ms; },
+      fetchImpl: (async () => (++n === 1 ? new Response("", { status: 429, headers: { "retry-after": "1" } }) : okResponse(GOOD))) as unknown as typeof fetch,
+    });
+    expect((await understand(INPUT))?.intent).toBe("provide_slot");
+    expect(waits).toEqual([1000]);
+    expect(n).toBe(2);
+  });
+
+  it("never waits past the budget on a rate limit; the rules' answer stands", async () => {
+    let n = 0;
+    let now = 0;
+    const waits: number[] = [];
+    const understand = createSarvamUnderstander({
+      apiKey: "k",
+      timeoutMs: 6000,
+      clock: () => now,
+      sleep: async (ms) => { waits.push(ms); now += ms; },
+      fetchImpl: (async () => { n++; return new Response("", { status: 429, headers: { "retry-after": "30" } }); }) as unknown as typeof fetch,
+    });
+    expect(await understand(INPUT)).toBeNull();
+    expect(waits.every((w) => w <= 6000 - 1500)).toBe(true);
+    expect(now).toBeLessThanOrEqual(6000);
+  });
+
   it("recovers on the retry", async () => {
     let n = 0;
     const understand = createSarvamUnderstander({ apiKey: "k", fetchImpl: (async () => (++n === 1 ? new Response("", { status: 503 }) : okResponse(GOOD))) as unknown as typeof fetch });

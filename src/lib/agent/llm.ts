@@ -13,6 +13,8 @@ export const DEFAULT_LLM_MODEL = "deepseekv4.1-flash-1214";
 export const LLM_BUDGET_MS = 6000;
 /** A retry is only worth starting with at least this much of the budget left. */
 const MIN_RETRY_MS = 1500;
+/** Back-off on a 429 without Retry-After: long enough to leave the provider's burst window. */
+const RATE_LIMIT_DEFAULT_WAIT_MS = 800;
 
 /** INR per 1M tokens (input, output), from the provider's price list as given to us on 2026-12-24. */
 export const LLM_COST_INR_PER_M: Record<string, { input: number; output: number }> = {
@@ -385,6 +387,8 @@ export interface SarvamOptions {
   timeoutMs?: number;
   /** Injected clock for latency and budget (defaults to performance.now). */
   clock?: () => number;
+  /** Injected wait, used to back off on a rate limit (defaults to setTimeout). */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 export function parseContent(content: string): unknown {
@@ -406,7 +410,17 @@ export function parseLlmAnswer(content: string): LlmUnderstanding | null {
   return parsed.success ? toUnderstanding(parsed.data as RawParse) : null;
 }
 
-class RetryableError extends Error {}
+class RetryableError extends Error {
+  constructor(message: string, readonly retryAfterMs?: number) {
+    super(message);
+  }
+}
+
+/** How long a 429 asks us to wait; a short default when the header is missing or odd. */
+function retryAfterMs(res: Response): number {
+  const v = Number(res.headers.get("retry-after"));
+  return Number.isFinite(v) && v > 0 ? v * 1000 : RATE_LIMIT_DEFAULT_WAIT_MS;
+}
 
 export function createSarvamUnderstander(opts: SarvamOptions): (input: LlmUnderstandInput) => Promise<LlmUnderstanding | null> {
   const model = opts.model ?? process.env.LLM_MODEL ?? DEFAULT_LLM_MODEL;
@@ -414,6 +428,7 @@ export function createSarvamUnderstander(opts: SarvamOptions): (input: LlmUnders
   const doFetch = opts.fetchImpl ?? fetch;
   const budgetMs = opts.timeoutMs ?? LLM_BUDGET_MS;
   const clock = opts.clock ?? (() => performance.now());
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
 
   async function once(input: LlmUnderstandInput, attempt: number, timeoutMs: number): Promise<LlmUnderstanding | null> {
     const controller = new AbortController();
@@ -433,7 +448,7 @@ export function createSarvamUnderstander(opts: SarvamOptions): (input: LlmUnders
         }),
         signal: controller.signal,
       });
-      if (!res.ok) throw new RetryableError(`LLM HTTP ${res.status}`);
+      if (!res.ok) throw new RetryableError(`LLM HTTP ${res.status}`, res.status === 429 ? retryAfterMs(res) : undefined);
       const body = (await res.json()) as {
         choices?: { message?: { content?: string | null } }[];
         usage?: { prompt_tokens?: number; completion_tokens?: number };
@@ -460,14 +475,21 @@ export function createSarvamUnderstander(opts: SarvamOptions): (input: LlmUnders
   return async (input) => {
     // Budget: the whole understanding, retry included, fits in `budgetMs`. One retry, and only when
     // enough of the budget is left to be worth it; after that the rules' reading stands.
+    // A rate limit (429) is waited out, as far as the budget allows, before the retry.
     const started = clock();
+    const minRetry = Math.min(MIN_RETRY_MS, budgetMs / 2);
     for (let attempt = 1; attempt <= 2; attempt++) {
       const left = budgetMs - (clock() - started);
-      if (attempt > 1 && left < Math.min(MIN_RETRY_MS, budgetMs / 2)) break;
+      if (attempt > 1 && left < minRetry) break;
       try {
         return await once(input, attempt, left);
-      } catch {
-        /* retry once if time remains */
+      } catch (e) {
+        const wait = e instanceof RetryableError ? e.retryAfterMs : undefined;
+        if (wait !== undefined && attempt < 2) {
+          const room = budgetMs - (clock() - started) - minRetry;
+          if (room <= 0) break;
+          await sleep(Math.min(wait, room));
+        }
       }
     }
     return null;
