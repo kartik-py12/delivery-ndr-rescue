@@ -33,7 +33,8 @@ export const DEFAULT_BRAND_CONFIG: Omit<BrandConfig, "brand" | "displayName"> = 
   languages: ["en", "hi", "hinglish", "ta"],
   reminderAfterMinutes: 30,
   handoffAfterReminderMinutes: 60,
-  opsContact: "Dellivery support, 1800-123-4567",
+  // No made-up phone number: until a brand sets its real contact in Rules, point to this chat, where a person picks up.
+  opsContact: "Dellivery support, right here in this chat",
   reattemptWindowDays: 3,
   allowedSlots: ["morning", "afternoon", "evening"],
   maxOffTopicTurns: 3,
