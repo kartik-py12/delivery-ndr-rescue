@@ -62,6 +62,35 @@ export async function POST(request: Request) {
   } catch (e) {
     return noStore({ error: "bad_request", message: e instanceof Error ? e.message.slice(0, 300) : "invalid body" }, 400);
   }
+  return run(body, false);
+}
+
+/**
+ * GET variant for tools that can only fetch (same auth via ?secret=, same parameters as query
+ * strings). `summary=1` returns one compact line per conversation instead of full transcripts.
+ */
+export async function GET(request: Request) {
+  const secret = process.env.CRON_SECRET;
+  if (!secret) return noStore({ error: "not_found" }, 404);
+  const q = new URL(request.url).searchParams;
+  if (!bearerMatches(`Bearer ${q.get("secret") ?? ""}`, secret)) return noStore({ error: "unauthorized" }, 401);
+  let body: z.infer<typeof Body>;
+  try {
+    body = Body.parse({
+      split: q.get("split") ?? undefined,
+      mode: q.get("mode") ?? undefined,
+      variant: q.get("variant") ?? undefined,
+      offset: q.has("offset") ? Number(q.get("offset")) : undefined,
+      limit: q.has("limit") ? Number(q.get("limit")) : undefined,
+      ids: q.get("ids") ? q.get("ids")!.split(",") : undefined,
+    });
+  } catch (e) {
+    return noStore({ error: "bad_request", message: e instanceof Error ? e.message.slice(0, 300) : "invalid query" }, 400);
+  }
+  return run(body, q.get("summary") === "1");
+}
+
+async function run(body: z.infer<typeof Body>, summary: boolean): Promise<Response> {
   const apiKey = process.env.SARVAM_API_KEY;
   if (body.mode !== "rules" && !apiKey) return noStore({ error: "no_llm_key", message: "SARVAM_API_KEY is not set on this deployment." }, 503);
 
@@ -129,6 +158,19 @@ export async function POST(request: Request) {
     errors,
     elapsed_ms: Date.now() - started,
     usage,
-    results: ordered,
+    results: summary
+      ? ordered.map((r) => ({
+          id: r.id,
+          action: r.action,
+          lang: r.language,
+          pass: r.pass,
+          actionOk: r.actionOk,
+          langOk: r.langOk,
+          guardOk: r.guardOk,
+          why: r.pass ? undefined : [r.actionReason, r.langReason].filter(Boolean).join(" | ").slice(0, 200),
+          llmCalls: r.llm.calls,
+          llmMs: r.llm.latenciesMs,
+        }))
+      : ordered,
   });
 }
