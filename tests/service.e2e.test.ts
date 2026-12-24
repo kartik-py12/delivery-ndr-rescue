@@ -7,7 +7,7 @@ import { setPoolForTests, sql } from "@/lib/db";
 import { migrate } from "@/lib/db/migrate";
 import { createMockFetch, createMockTms, type MockTms } from "@/mock-tms/server";
 import { createTmsClient, setTmsFetchOverride } from "@/lib/tms";
-import { handleInbound, opsRelease, opsTakeover, runTick, startConversation } from "@/lib/conversation/service";
+import { handleInbound, opsRelease, opsSend, opsTakeover, runTick, startConversation } from "@/lib/conversation/service";
 
 const URL_ = process.env.TEST_DATABASE_URL ?? "postgres://postgres@localhost:5433/ndr_test";
 let pool: Pool;
@@ -132,6 +132,37 @@ describe("conversation service end to end", () => {
     const again = await newNdr("ADDRESS_ISSUE", "hi");
     const s2 = await startConversation({ awb: again.awb, tmsApiKey: apiKey, source: "eval" });
     if (again.customer.phone === ndr.customer.phone) expect(s2.messages).toHaveLength(0);
+  });
+
+  it("STOP on one order closes that customer's other open orders: no reminder, no desk message, TMS opt-out on each", async () => {
+    if (!dbOk) return;
+    process.env.ENABLE_POLLING = "false";
+    const a = await newNdr("CUSTOMER_NOT_REACHABLE", "en");
+    const b = await newNdr("ADDRESS_ISSUE", "en");
+    const sa = await startConversation({ awb: a.awb, tmsApiKey: apiKey, source: "eval" });
+    const sb = await startConversation({ awb: b.awb, tmsApiKey: apiKey, source: "eval" });
+    // Same customer on both orders (one phone, two AWBs).
+    await sql(`UPDATE shipments SET phone_hash = (SELECT phone_hash FROM shipments WHERE awb = $1) WHERE awb = $2`, [a.awb, b.awb]);
+    await handleInbound(sa.conversationId, "STOP");
+    const other = await sql<{ status: string }>(`SELECT status FROM conversations WHERE id = $1`, [sb.conversationId]);
+    expect(other.rows[0].status).toBe("opted_out");
+    expect(mock.shipment(apiKey, b.awb)?.opted_out).toBe(true);
+    await sql(`UPDATE conversations SET reminder_due_at = now() - interval '1 minute' WHERE id = $1`, [sb.conversationId]);
+    expect((await runTick()).remindersSent).toBe(0);
+    await opsTakeover(sb.conversationId, "ritu").catch(() => {});
+    await expect(opsSend(sb.conversationId, "ritu", "hello")).rejects.toMatchObject({ status: 409 });
+    expect((await handleInbound(sb.conversationId, "hello?")).messages).toHaveLength(0);
+  });
+
+  it("STOP after a confirmed return still records the opt-out in the TMS", async () => {
+    if (!dbOk) return;
+    const ndr = await newNdr("CUSTOMER_REFUSED", "en");
+    const s = await startConversation({ awb: ndr.awb, tmsApiKey: apiKey, source: "eval" });
+    await handleInbound(s.conversationId, "I don't want it, please return it");
+    await handleInbound(s.conversationId, "yes");
+    expect(mock.shipment(apiKey, ndr.awb)?.status).toBe("RTO_CONFIRMED");
+    await handleInbound(s.conversationId, "STOP");
+    expect(mock.shipment(apiKey, ndr.awb)?.opted_out).toBe(true);
   });
 
   it("abuse closes politely without any write-back", async () => {

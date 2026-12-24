@@ -285,6 +285,7 @@ function buildPorts(client: TmsClient, sh: ShipmentRow, conversationId: string, 
       }
       // Our own opt-out list is the guarantee; the TMS call is best effort and retried by the ledger.
       const res = await client.write(sh.awb, { kind: "opt_out", payload: {} }, { deadlineMs: writeDeadlineMs });
+      if (sh.phone_hash) await closeSiblingConversations(sh.tms_key_id, sh.phone_hash, conversationId, client, writeDeadlineMs);
       return { ok: res.ok || !res.permanent };
     },
     understand: llmUnderstander(conversationId),
@@ -295,6 +296,35 @@ function buildPorts(client: TmsClient, sh: ShipmentRow, conversationId: string, 
       return { place: s.place, candidates: s.candidates.slice(0, 3) };
     },
   };
+}
+
+/**
+ * STOP is about the person, not the order: the same phone's other open conversations close too
+ * (no reminder, no desk message), and each order's opt-out goes to the TMS, best effort.
+ */
+async function closeSiblingConversations(
+  tmsKeyId: string,
+  phoneHash: string,
+  exceptId: string,
+  client: ReturnType<typeof createTmsClient>,
+  writeDeadlineMs: number,
+): Promise<void> {
+  const closed = await sql<{ id: string; awb: string }>(
+    `UPDATE conversations c SET status = 'opted_out', outcome = 'opt_out', reminder_due_at = NULL,
+       state = jsonb_set(jsonb_set(c.state, '{phase}', '"opted_out"'), '{outcome}', '"opt_out"'),
+       takeover_by = NULL, resolved_at = COALESCE(c.resolved_at, now()), updated_at = now()
+     FROM shipments s
+     WHERE s.tms_key_id = c.tms_key_id AND s.awb = c.awb AND s.phone_hash = $1 AND c.id <> $2
+       AND c.status IN ('active', 'awaiting_confirmation', 'handed_off')
+     RETURNING c.id, c.awb`,
+    [phoneHash, exceptId],
+  );
+  for (const row of closed.rows.slice(0, 5)) {
+    const tl = new Timeline();
+    tl.add("opt_out", { via: "same_phone_other_order" });
+    await tl.flush(tmsKeyId, row.awb, row.id);
+    await client.write(row.awb, { kind: "opt_out", payload: {} }, { deadlineMs: writeDeadlineMs }).catch(() => null);
+  }
 }
 
 async function loadConversation(id: string) {
@@ -538,10 +568,19 @@ export async function opsRelease(conversationId: string, user: string): Promise<
   await tl.flush(row.tms_key_id, row.awb, conversationId);
 }
 
+async function phoneOptedOut(tmsKeyId: string, awb: string): Promise<boolean> {
+  const r = await sql(
+    `SELECT 1 FROM shipments s JOIN opt_outs o ON o.phone_hash = s.phone_hash WHERE s.tms_key_id = $1 AND s.awb = $2`,
+    [tmsKeyId, awb],
+  );
+  return (r.rowCount ?? 0) > 0;
+}
+
 export async function opsSend(conversationId: string, user: string, text: string): Promise<void> {
   const conv = await loadConversation(conversationId);
   if (!conv) throw new ServiceError(404, "conversation_not_found", "No such conversation");
-  if (conv.status === "opted_out") throw new ServiceError(409, "opted_out", "The customer opted out; no more messages may be sent");
+  if (conv.status === "opted_out" || (await phoneOptedOut(conv.tms_key_id, conv.awb)))
+    throw new ServiceError(409, "opted_out", "The customer opted out; no more messages may be sent");
   if (conv.takeover_by !== user) throw new ServiceError(409, "not_taken_over", "Take over the conversation before sending");
   const clean = text.trim().slice(0, 2000);
   if (!clean) throw new ServiceError(400, "empty", "Message is empty");
@@ -598,6 +637,8 @@ export async function runTick(opts: { pollPages?: number; maxNewConversations?: 
   const due = await sql<{ id: string; reminder_sent_at: Date | null; last_inbound_at: Date | null }>(
     `SELECT id, reminder_sent_at, last_inbound_at FROM conversations
      WHERE reminder_due_at <= now() AND takeover_by IS NULL AND status IN ('active','awaiting_confirmation')
+       AND NOT EXISTS (SELECT 1 FROM shipments s JOIN opt_outs o ON o.phone_hash = s.phone_hash
+                       WHERE s.tms_key_id = conversations.tms_key_id AND s.awb = conversations.awb)
      ORDER BY reminder_due_at LIMIT 25`,
   );
   for (const row of due.rows) {

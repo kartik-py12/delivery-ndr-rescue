@@ -53,6 +53,8 @@ export interface WriteLedger {
 function blocks(existing: LedgerRow, row: NewLedgerRow): boolean {
   if (existing.idempotencyKey === row.idempotencyKey) return false;
   if (existing.tenantId !== row.tenantId || existing.awb !== row.awb) return false;
+  // An opt-out is a consent record, never blocked: STOP after a confirmed return must still reach the TMS.
+  if (row.kind === "opt_out") return false;
   if ((existing.kind === "rto" || existing.kind === "opt_out") && existing.status === "succeeded") return true;
   return row.kind === "reattempt" && existing.kind === "reattempt" && existing.status !== "failed";
 }
@@ -198,7 +200,7 @@ export class PgLedger implements WriteLedger {
         LIMIT 1`,
       [row.tenantId, row.awb, row.idempotencyKey],
     );
-    if (closed.rows[0]) return fromDb(closed.rows[0]);
+    if (closed.rows[0] && row.kind !== "opt_out") return fromDb(closed.rows[0]);
     try {
       await this.upsertPending(row);
       return null;
