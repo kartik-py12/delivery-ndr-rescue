@@ -22,6 +22,8 @@ interface ChatConvo {
 interface Pending {
   key: string;
   text: string;
+  /** Last message id when it was sent: the server's copy of it lands after this. */
+  after: number;
   failed?: boolean;
 }
 export interface ScriptedReply {
@@ -148,7 +150,7 @@ export function CustomerChat({
     const body = value.trim();
     if (!body || waiting) return;
     const key = `p${++pendingSeq.current}`;
-    setPending((p) => [...p, { key, text: body }]);
+    setPending((p) => [...p, { key, text: body, after: lastId.current }]);
     setText("");
     setWaiting(true);
     setError(null);
@@ -184,6 +186,8 @@ export function CustomerChat({
   const showChips = !disabled && !finished && !waiting && !!lastMsg && lastMsg.author !== "customer" && !text;
   // Blue ticks once anyone on the business side has answered after the customer's message.
   const lastBusinessId = [...messages].reverse().find((m) => m.author !== "customer")?.id ?? 0;
+  // The poll can bring the server's copy of a message before its POST returns; show it once.
+  const shownPending = pending.filter((p) => p.failed || !messages.some((m) => m.author === "customer" && m.id > p.after && m.text.trim() === p.text));
   const dayBreaks = messages.map((m, i) => i === 0 || formatDay(m.created_at) !== formatDay(messages[i - 1].created_at));
 
   const phone = (
@@ -234,7 +238,7 @@ export function CustomerChat({
             </div>
           );
         })}
-        {pending.map((p) => (
+        {shownPending.map((p) => (
           <div key={p.key} className="mt-1 flex justify-end">
             <div className={clsx("relative max-w-[82%] rounded-lg rounded-tr-none px-2.5 pt-1.5 pb-1.5 text-[14.5px] shadow-sm", p.failed ? "bg-rose-100" : "bg-wa-out")}>
               <Tail side="right" className={p.failed ? "text-rose-100" : "text-wa-out"} />
