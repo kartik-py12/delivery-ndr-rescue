@@ -8,7 +8,8 @@ import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { publicStats } from "@/lib/ops/queries";
 import { formatDuration, formatNumber, formatPct } from "@/lib/ops/format";
 
-const REPO_URL = process.env.NEXT_PUBLIC_REPO_URL;
+// The public submission repo unless a deployment points somewhere else.
+const REPO_URL = process.env.NEXT_PUBLIC_REPO_URL || "https://github.com/kartik-py12/delivery-ndr-rescue";
 
 const FLOW = [
   { title: "NDR feed", text: "Polls the TMS for open NDRs (the webhook is only a fast path) and dedupes by NDR id.", tag: "GET /v1/ndr?status=open" },

@@ -80,7 +80,7 @@ Every variable the code reads. "Required" means the deployed app does not work a
 | `OPS_USERS` | No | `user:password` pairs, comma-separated. Default: the two demo logins above. |
 | `MESSAGE_COST_INR` | No | ₹ per outbound message, added to cost per rescue. Default 0 (web chat costs nothing; set it for WhatsApp). |
 | `PG_POOL_MAX`, `PG_LOCK_POOL_MAX` | No | Connection pool sizes (default 5 and 3). |
-| `NEXT_PUBLIC_REPO_URL` | No | Shows a GitHub link on the landing page. |
+| `NEXT_PUBLIC_REPO_URL` | No | GitHub link on the landing page (defaults to https://github.com/kartik-py12/delivery-ndr-rescue). |
 | `ENABLE_MOCK_TMS`, `MOCK_TMS_CHAOS`, `MOCK_TMS_SEED` | No | Local in-memory TMS (see above). Off by default. |
 | `NEXT_PUBLIC_VOICE_ENABLED` | Voice only | `true` turns on the call offer and the call page. |
 | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | Voice only | LiveKit Cloud project the browser call joins. Voice routes answer 503 without them. |
