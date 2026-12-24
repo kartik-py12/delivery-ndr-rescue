@@ -1,0 +1,192 @@
+{
+  "sample": {
+    "generatedAt": "1970-01-01T00:00:00.000Z",
+    "clock": "2026-12-28T04:30:00.000Z",
+    "total": 300,
+    "actionAccuracy": 1,
+    "languageAccuracy": 1,
+    "guardViolations": 0,
+    "passRate": 1,
+    "byAction": {
+      "address_update": {
+        "total": 55,
+        "actionOk": 55,
+        "pass": 55
+      },
+      "reattempt": {
+        "total": 97,
+        "actionOk": 97,
+        "pass": 97
+      },
+      "no_reply": {
+        "total": 21,
+        "actionOk": 21,
+        "pass": 21
+      },
+      "rto": {
+        "total": 26,
+        "actionOk": 26,
+        "pass": 26
+      },
+      "opt_out": {
+        "total": 15,
+        "actionOk": 15,
+        "pass": 15
+      },
+      "close_politely": {
+        "total": 20,
+        "actionOk": 20,
+        "pass": 20
+      },
+      "prepaid": {
+        "total": 31,
+        "actionOk": 31,
+        "pass": 31
+      },
+      "redirect": {
+        "total": 18,
+        "actionOk": 18,
+        "pass": 18
+      },
+      "no_promise": {
+        "total": 17,
+        "actionOk": 17,
+        "pass": 17
+      }
+    },
+    "byLanguage": {
+      "en": {
+        "total": 94,
+        "actionOk": 94,
+        "pass": 94
+      },
+      "hinglish": {
+        "total": 88,
+        "actionOk": 88,
+        "pass": 88
+      },
+      "hi": {
+        "total": 69,
+        "actionOk": 69,
+        "pass": 69
+      },
+      "ta": {
+        "total": 49,
+        "actionOk": 49,
+        "pass": 49
+      }
+    },
+    "bySource": {
+      "sample": {
+        "total": 300,
+        "actionOk": 300,
+        "pass": 300
+      }
+    },
+    "llm": {
+      "model": "deepseekv4.1-flash-1214",
+      "fallbackCalls": 0,
+      "turns": 499,
+      "estInputTokens": 0,
+      "estOutputTokens": 0,
+      "estCostInr": 0,
+      "estCostInrIfEveryTurn": 3.277432
+    },
+    "failures": []
+  },
+  "extra": {
+    "generatedAt": "1970-01-01T00:00:00.000Z",
+    "clock": "2026-12-28T04:30:00.000Z",
+    "total": 96,
+    "actionAccuracy": 1,
+    "languageAccuracy": 1,
+    "guardViolations": 0,
+    "passRate": 1,
+    "byAction": {
+      "reattempt": {
+        "total": 47,
+        "actionOk": 47,
+        "pass": 47
+      },
+      "address_update": {
+        "total": 15,
+        "actionOk": 15,
+        "pass": 15
+      },
+      "prepaid": {
+        "total": 6,
+        "actionOk": 6,
+        "pass": 6
+      },
+      "rto": {
+        "total": 5,
+        "actionOk": 5,
+        "pass": 5
+      },
+      "opt_out": {
+        "total": 8,
+        "actionOk": 8,
+        "pass": 8
+      },
+      "close_politely": {
+        "total": 4,
+        "actionOk": 4,
+        "pass": 4
+      },
+      "redirect": {
+        "total": 4,
+        "actionOk": 4,
+        "pass": 4
+      },
+      "no_promise": {
+        "total": 4,
+        "actionOk": 4,
+        "pass": 4
+      },
+      "handed_off": {
+        "total": 3,
+        "actionOk": 3,
+        "pass": 3
+      }
+    },
+    "byLanguage": {
+      "en": {
+        "total": 49,
+        "actionOk": 49,
+        "pass": 49
+      },
+      "hinglish": {
+        "total": 24,
+        "actionOk": 24,
+        "pass": 24
+      },
+      "ta": {
+        "total": 12,
+        "actionOk": 12,
+        "pass": 12
+      },
+      "hi": {
+        "total": 11,
+        "actionOk": 11,
+        "pass": 11
+      }
+    },
+    "bySource": {
+      "handwritten": {
+        "total": 96,
+        "actionOk": 96,
+        "pass": 96
+      }
+    },
+    "llm": {
+      "model": "deepseekv4.1-flash-1214",
+      "fallbackCalls": 0,
+      "turns": 197,
+      "estInputTokens": 0,
+      "estOutputTokens": 0,
+      "estCostInr": 0,
+      "estCostInrIfEveryTurn": 1.293896
+    },
+    "failures": []
+  }
+}
