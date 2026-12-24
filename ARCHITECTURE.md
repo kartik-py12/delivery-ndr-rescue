@@ -25,7 +25,7 @@ flowchart LR
   L["LLM (Sarvam)<br/>masked text in, strict JSON out"]
   TMS["Dellivery TMS sandbox<br/>30 req/min, flaky"]
   DB[("Postgres (Neon)")]
-  CRON["External scheduler<br/>calls /api/cron/tick"]
+  CRON["Scheduled GitHub Action (5 min)<br/>+ open ops console<br/>call /api/cron/nudge"]
 
   CC --> R
   G --> R
@@ -43,7 +43,7 @@ flowchart LR
   O -->|"takeover, send, release"| S
 ```
 
-The cron tick does four jobs: sends the one reminder, hands silent conversations to the desk after it, finishes TMS writes that a request left unconfirmed, and polls the open-NDR feed (the source of truth, since the TMS webhook drops events). No scheduler configuration is committed in this repo; something outside must call `/api/cron/tick` with `CRON_SECRET`.
+The cron tick does four jobs: sends the one reminder, hands silent conversations to the desk after it, finishes TMS writes that a request left unconfirmed, and polls the open-NDR feed (the source of truth, since the TMS webhook drops events). Vercel Hobby cron only runs daily, so `.github/workflows/tick.yml` calls the secret-free `/api/cron/nudge` every five minutes and an open ops console nudges it too. The nudge runs the tick at most once a minute across all instances (one atomic upsert claims the slot) and returns only counts; `/api/cron/tick` with `CRON_SECRET` stays for a manual run.
 
 ## One customer turn
 
@@ -136,7 +136,7 @@ All tables are in `db/migrations/001_init.sql`, `002_tms.sql` and `003_rules.sql
 - **Retries.** Up to 8 attempts per call, 8 s timeout per attempt, an overall deadline (25 s for reads, 40 s for writes, 45 s inside the grader hook). 5xx, timeouts and network errors back off exponentially with full jitter (uniform in 0 to min(4 s, 300 ms x 2^n)). A 429 waits for `Retry-After` and resends. Other 4xx errors are permanent and surface the TMS's error code (`SUNDAY`, `BAD_DATE`, `NOT_SERVICEABLE`, ...), which the engine turns into a new question.
 - **Pagination.** The feed is walked by following `next_page` until null, never assuming a page size (the TMS caps pages at 50); a `next_page` that points back to a page already read stops the walk. The poller dedupes by `ndr_id` within a poll, because items closing mid-walk shift pages, and stops cleanly at its page or time limit.
 - **Idempotency key.** `"ndr-" + sha256(tenant | awb | kind | canonical payload)`, first 40 hex characters. The sandbox's `Idempotency-Key` is global per tenant: the same key on another AWB or path replays the old response. So the key must encode the AWB and the action, and a random or per-action key would be wrong in both directions. The canonical payload sorts keys at every level and drops free-text fields (the re-attempt `note`, the RTO `reason`), so a reworded note is the same business action and collapses onto the same key.
-- **One live re-attempt per shipment.** The sandbox books a second re-attempt when it gets a second key (two `REATTEMPT_SCHEDULED` events: the courier penalty in the brief). The ledger claims a row before any POST; a partial unique index on `tms_writes (tms_key_id, awb) WHERE action = 'reattempt' AND status <> 'failed'` makes a second, different re-attempt impossible across instances while the first is pending, unknown or succeeded. After a succeeded RTO or opt-out, the ledger refuses further writes for the shipment. A permanently refused write (4xx) frees the slot for a corrected one. Within one process, writes to one AWB are also serialized by an in-memory lock.
+- **One live re-attempt per shipment.** The sandbox books a second re-attempt when it gets a second key (two `REATTEMPT_SCHEDULED` events: the courier penalty in the brief). The ledger claims a row before any POST; a partial unique index on `tms_writes (tms_key_id, awb) WHERE action = 'reattempt' AND status <> 'failed'` makes a second, different re-attempt impossible across instances while the first is pending, unknown or succeeded. After a succeeded RTO or opt-out, the ledger refuses further writes for the shipment, except an opt-out, which is a consent record and always goes through. A permanently refused write (4xx) frees the slot for a corrected one. Within one process, writes to one AWB are also serialized by an in-memory lock.
 - **Lost responses.** A 5xx, dropped connection or timeout on a write means it may have landed. The row is marked `unknown` and the client reads the shipment back: if the change is visible (`next_attempt` matches, address matches, payment mode is prepaid, status is `RTO_CONFIRMED`, `opted_out` is true), the write is marked succeeded and is never sent again. Otherwise it is resent with the same key, which the TMS dedupes. If the deadline runs out, the row stays `unknown` and the cron tick re-runs it through the same path: read first, then resend with the same key.
 - **Privacy.** The API key goes only in the `Authorization` header and is never logged or put in events; pincode paths are masked in events.
 
@@ -171,7 +171,7 @@ All tables are in `db/migrations/001_init.sql`, `002_tms.sql` and `003_rules.sql
 | Duplicate inbound message | Processed again under the conversation lock; after the write, a repeated "yes" gets a short acknowledgement and no second write. |
 | Concurrent messages to one conversation | Serialized by a Postgres advisory lock per conversation. Tested: two simultaneous "yes" messages produce one TMS write. |
 | Two instances write the same AWB | Same idempotency key, ledger claim, partial unique index for re-attempts. Tested across two client instances. |
-| STOP mid-flow | The rules' STOP wins before any model call, whatever is pending. The pending change is dropped, the phone hash goes on the permanent list, the TMS opt-out is called (see the open issue below on STOP after a confirmed RTO), and the bot never replies again, including to later NDRs for that phone. |
+| STOP mid-flow | The rules' STOP wins before any model call, whatever is pending. The pending change is dropped, the phone hash goes on the permanent list, the TMS opt-out is called (even after a confirmed return), the same phone's other open conversations close too, each with its own TMS opt-out, and the bot never replies again, including to later NDRs for that phone. |
 | Reminder timer | `reminder_due_at` is set whenever the bot waits on the customer (brand default 30 min). The tick sends exactly one reminder, then after a second wait (default 60 min) hands to the desk with outcome `no_reply`. A customer who replies after that is picked up again. Requires the tick to be scheduled. |
 | Human takeover | While `takeover_by` is set, inbound messages are stored and the bot stays silent; the tick skips the conversation. Hand-back returns control. Only the agent who took over can send. |
 | Neon pooler and advisory locks | Neon's pooled URL runs PgBouncer in transaction mode, where a session advisory lock can be taken on one server connection and "released" on another, leaving it held forever. Before the fix this left chat turns waiting on a lock nobody held. Fix: all locks are transaction-scoped (`pg_advisory_xact_lock`, released at COMMIT or ROLLBACK) on a dedicated client, over `DATABASE_URL_UNPOOLED` when set, with a `lock_timeout` so a stuck lock fails the request instead of hanging it. Migrations use the same pattern with a new lock key, a 15 s lock timeout and a 20 s cap at boot. |
@@ -179,10 +179,7 @@ All tables are in `db/migrations/001_init.sql`, `002_tms.sql` and `003_rules.sql
 
 ## Known open issues
 
-Found while writing these docs; not fixed yet.
+Found while writing these docs. Fixed since: the missing scheduler (now a five-minute GitHub Action plus console nudges), STOP not closing the customer's other open orders, and STOP after a confirmed return not reaching the TMS. Still open:
 
-- **No committed scheduler for `/api/cron/tick`.** Reminders, no-reply hand-offs, resumption of unconfirmed writes and NDR polling only run when something calls the tick.
 - **Webhook not registered.** The signed receiver exists, but nothing calls `POST /v1/webhooks`, so intake is polling only.
-- **STOP on one order does not close the customer's other open conversations.** The phone goes on the permanent list (no new conversation will start), but an already-open conversation for another AWB on the same phone can still get its reminder.
-- **STOP after a confirmed RTO is not sent to the TMS.** The ledger refuses every write after a succeeded RTO, the TMS opt-out included. The local opt-out still holds.
 - **Timeline payloads are not fully masked.** Inbound message previews are masked, but structured decisions (the proposed address, the pincode) and bot reply previews (an address read-back) carry address details. They stay in our Postgres, are shown only to signed-in desk users (and, for judge-mode demo chats only, to the visitor holding that chat's link), and never go to the LLM.

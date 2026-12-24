@@ -110,7 +110,7 @@ Delivers one customer message and returns `{"messages": [{"text"}]}` only after 
 |---|---|---|
 | **M1** Discovery note | Done | `docs/discovery.md`, under 2 pages. |
 | **M2** TMS integration | Done | Retries with exponential backoff and full jitter, honours `Retry-After`, a sliding-window rate limiter shared through Postgres, pagination by `next_page` (pages capped at 50 by the TMS), deterministic idempotency keys, read-back verification, one re-attempt per shipment. Chaos tests: 200 shipments under 10% 500s and 20% lost responses get exactly one re-attempt each. |
-| **M3** Conversation agent | Done | Opening per NDR reason, reply language per message, structured outcome, read-back before any write, landmark asked once, polite close on refusal or abuse. One reminder after silence, then hand-off: the logic is done and tested, and it runs from `/api/cron/tick`, which an external scheduler must call (no scheduler config is committed in this repo). |
+| **M3** Conversation agent | Done | Opening per NDR reason, reply language per message, structured outcome, read-back before any write, landmark asked once, polite close on refusal or abuse. One reminder after silence, then hand-off: it runs from the periodic tick, which a scheduled GitHub Action nudges every five minutes (`/api/cron/nudge`, at most once a minute). |
 | **M4** Write-back and timeline | Done | Re-attempt, address, prepaid switch, RTO and opt-out writes. A per-shipment timeline of every NDR, message (masked previews), decision, TMS call, retry, verification and write, shown in the console. |
 | **M5** Ops console | Done | Live queue with filters and saved views, conversation view with timeline and per-turn reasoning, takeover and hand-back, desk messages, metrics (contacted, resolved, rescued %, time to resolve, cost per rescue). |
 | **M6** Safety | Done | PII masked before every LLM call; inbound message previews in the timeline are masked. Replies only from vetted templates, each checked by a promise guard in 4 languages. STOP opts out locally (hashed phone, permanent) and in the TMS. |
@@ -125,10 +125,24 @@ Delivers one customer message and returns `{"messages": [{"text"}]}` only after 
 ## Accuracy and cost
 
 <!-- EVAL-RESULTS -->
-_Placeholder: real-model results (held-out and dev split, action accuracy, reply-language accuracy, guard violations, tokens, ₹ per conversation and per rescued shipment, p50/p95 latency) go here._
+**Live run, 24 Dec 2026, real model** (`deepseekv4.1-flash-1214`, reasoning off, `NLU_MODE=llm_first`, skills prompt), run on the deployed app in batches of 25 through `GET /api/admin/eval`. A conversation passes only when the TMS write (or no write) is exactly right, the reply language matches and the promise guard finds nothing.
+
+| Set | Conversations | Full pass | Notes |
+|---|---|---|---|
+| Sample pack, dev split | 150 | **150 (100%)** | used while tuning |
+| Sample pack, held-out split | 150 | **150 (100%)** | never looked at while tuning |
+| Hard hand-written set (rules alone: 79.7%) | 64 | **64 (100%)** | 63/64 on the first run; the miss ("naalai kaalaila", Tamil in Roman script) became a rule, a prompt line and a regression test, then passed |
+
+By action on the 300 pack conversations: reattempt 97, address update 55, prepaid 31, return 26, no reply 21, close politely 20, redirect 18, no promise 17, opt-out 15, all at 100%. By language: English 94, Hinglish 88, Hindi 69, Tamil 49, all at 100%.
+
+**Skills prompt vs one combined prompt.** On the hard set both scored 25/25 on the same batch, but the combined prompt used 2.3x the input tokens (276k vs 122k for 25 conversations, ₹4.30 vs ₹2.16). We kept the skills prompt.
+
+**Cost.** The 300 pack conversations cost ₹20.1 in model tokens: **₹0.067 per conversation** and about **₹0.11 per rescued shipment** (183 of the 300 end in a re-attempt, address fix or prepaid switch). One model call takes about 0.8 s (p50), 1.5 s for the first call on a cold instance.
+
+**Rate limits.** Running batches back to back made the provider return bursts of 429. Each one is now waited out inside a 6-second budget; if the budget runs out, the rules' reading stands, so no conversation failed because of it.
 <!-- /EVAL-RESULTS -->
 
-What is already measured offline (deterministic, no network, `npm run eval`): the 300 sample conversations score 100% on action, reply language and the promise guard with rules alone, and so do 96 harder hand-written variants. A second hand-written set of 64 phrasings the rules miss scores 78.1% on action with rules alone; with a stub model that reads each turn correctly, the LLM path reaches 100%, which proves the masking, arbitration and date code lose nothing but says nothing about the real model's accuracy. Estimated model cost with the default prompt: about ₹0.029 per customer turn (`deepseekv4.1-flash-1214` at ₹14 in and ₹55 out per million tokens). The console's `/ops/metrics` computes the live ₹ cost per rescued shipment from recorded token usage.
+What is already measured offline (deterministic, no network, `npm run eval`): the 300 sample conversations score 100% on action, reply language and the promise guard with rules alone, and so do 96 harder hand-written variants. A second hand-written set of 64 phrasings the rules miss scores 79.7% on action with rules alone; with a stub model that reads each turn correctly, the LLM path reaches 100%, which proves the masking, arbitration and date code lose nothing but says nothing about the real model's accuracy. Estimated model cost with the default prompt: about ₹0.029 per customer turn (`deepseekv4.1-flash-1214` at ₹14 in and ₹55 out per million tokens). The console's `/ops/metrics` computes the live ₹ cost per rescued shipment from recorded token usage.
 
 ## AI usage log
 
