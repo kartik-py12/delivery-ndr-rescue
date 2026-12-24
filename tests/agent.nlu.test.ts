@@ -58,6 +58,11 @@ describe("extractSlot", () => {
     ["tomorrow 11am", 1, "morning"],
     ["kal 5 baje ke baad", 1, "evening"],
     ["tomorrow b/w 4-6 pm", 1, "evening"],
+    // Tamil in Roman script (EXT208: the model read "kaalaila" as evening).
+    ["naalai kaalaila vaanga", 1, "morning"],
+    ["naalaiku maalai vaanga", 1, "evening"],
+    ["inniki madhiyam", 0, "afternoon"],
+    ["naalai marunaal kaalai", 2, "morning"],
   ])("%s -> +%i %s", (text, offset, slot) => {
     expect(off(text)).toEqual({ day: { kind: "offset", offset }, slot });
   });

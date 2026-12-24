@@ -43,6 +43,14 @@ const CANON: Record<string, string> = {
   sham: "EVENING", saam: "EVENING", night: "EVENING", nite: "EVENING", raat: "EVENING",
   next: "NEXT", agle: "NEXT", agla: "NEXT", agli: "NEXT", coming: "NEXT",
   day: "DAY", after: "AFTER", days: "DAYS", din: "DAYS", baad: "LATER", later: "LATER", in: "IN",
+  // Tamil in Roman script.
+  naalai: "TOMORROW", naalaiku: "TOMORROW", naalaikku: "TOMORROW", nalaiku: "TOMORROW", nalai: "TOMORROW", naale: "TOMORROW",
+  marunaal: "DAYAFTER", marunal: "DAYAFTER", marudhinam: "DAYAFTER", naalanaiku: "DAYAFTER",
+  inniki: "TODAY", innaiku: "TODAY", indru: "TODAY", inaiku: "TODAY", innikku: "TODAY",
+  kaalai: "MORNING", kaalaila: "MORNING", kalaila: "MORNING", kaalaile: "MORNING", kaalaiyila: "MORNING", kalai: "MORNING",
+  madhiyam: "AFTERNOON", mathiyam: "AFTERNOON", madhiyathula: "AFTERNOON", mathiyathula: "AFTERNOON",
+  maalai: "EVENING", maalaila: "EVENING", malaila: "EVENING", saayangaalam: "EVENING", sayangalam: "EVENING",
+  iravu: "EVENING", raathiri: "EVENING", rathiri: "EVENING",
   week: "WEEK", hafte: "WEEK", hafta: "WEEK", anytime: "ANY", any: "ANYW", kabhi: "KABHI", bhi: "BHI", time: "TIME",
 };
 for (const [w, n] of Object.entries(WEEKDAY_WORDS)) CANON[w] = `WD${n}`;
@@ -100,6 +108,12 @@ function latinDayHits(toks: Tok[], raw: string): Hit<DayRef>[] {
     if (t === "DAY" && c[i + 1] === "AFTER" && (c[i + 2] === "TOMORROW" || !/^\d|^(one|two|three)$/.test(tokens[i + 2] ?? ""))) {
       hits.push({ pos, value: { kind: "offset", offset: 2 } });
       i += c[i + 2] === "TOMORROW" ? 2 : 1;
+      continue;
+    }
+    // "naalai marunaal" (Tamil: day after tomorrow) holds the word for tomorrow.
+    if (t === "TOMORROW" && c[i + 1] === "DAYAFTER") {
+      hits.push({ pos, value: { kind: "offset", offset: 2 } });
+      i += 1;
       continue;
     }
     if (t === "DAYAFTER") hits.push({ pos, value: { kind: "offset", offset: 2 } });

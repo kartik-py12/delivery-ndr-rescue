@@ -97,7 +97,7 @@
       "estInputTokens": 0,
       "estOutputTokens": 0,
       "estCostInr": 0,
-      "estCostInrIfEveryTurn": 13.230486,
+      "estCostInrIfEveryTurn": 13.558828,
       "latencyP50Ms": null,
       "latencyP95Ms": null
     },
@@ -202,7 +202,7 @@
       "estInputTokens": 0,
       "estOutputTokens": 0,
       "estCostInr": 0,
-      "estCostInrIfEveryTurn": 5.223258,
+      "estCostInrIfEveryTurn": 5.352884,
       "latencyP50Ms": null,
       "latencyP95Ms": null
     },
@@ -217,14 +217,14 @@
     "understander": "none",
     "split": "handwritten-2",
     "total": 64,
-    "actionAccuracy": 0.78125,
+    "actionAccuracy": 0.796875,
     "languageAccuracy": 0.9137931034482759,
     "guardViolations": 0,
     "passRate": 0.765625,
     "byAction": {
       "reattempt": {
         "total": 50,
-        "actionOk": 39,
+        "actionOk": 40,
         "pass": 39
       },
       "prepaid": {
@@ -266,7 +266,7 @@
       },
       "ta": {
         "total": 6,
-        "actionOk": 2,
+        "actionOk": 3,
         "pass": 1
       },
       "hi": {
@@ -278,7 +278,7 @@
     "bySource": {
       "handwritten-2": {
         "total": 64,
-        "actionOk": 50,
+        "actionOk": 51,
         "pass": 49
       }
     },
@@ -292,7 +292,7 @@
       "estInputTokens": 0,
       "estOutputTokens": 0,
       "estCostInr": 0,
-      "estCostInrIfEveryTurn": 3.685446,
+      "estCostInrIfEveryTurn": 3.776908,
       "latencyP50Ms": null,
       "latencyP95Ms": null
     },
@@ -592,12 +592,19 @@
         "action": "reattempt",
         "language": "ta",
         "pass": false,
-        "actionOk": false,
-        "actionReason": "writes=[] expected +1 evening",
+        "actionOk": true,
+        "actionReason": "",
         "langOk": false,
-        "langReason": "reply in en, expected ta: Sorry, I didn't quite get that. Sure, in the evening (4–8 PM). Which day? Any da",
+        "langReason": "reply in en, expected ta: Done! ✅ Your Kurta is scheduled for delivery on Tuesday, 29 Dec (tomorrow), even",
         "guardOk": true,
-        "writes": [],
+        "writes": [
+          {
+            "type": "reattempt",
+            "date": "2026-12-29",
+            "slot": "evening",
+            "dayOffset": 1
+          }
+        ],
         "llmCalls": 0,
         "llmInputTokens": 0,
         "llm": {
@@ -624,7 +631,7 @@
           },
           {
             "from": "bot",
-            "text": "Sure, in the evening (4–8 PM). Which day? Any day between Mon, 28 Dec and Thu, 31 Dec."
+            "text": "Just to confirm: we'll deliver on Tuesday, 29 Dec (tomorrow), evening (4–8 PM). Shall I book it? Reply Yes to confirm, or tell me what to change."
           },
           {
             "from": "customer",
@@ -632,10 +639,10 @@
           },
           {
             "from": "bot",
-            "text": "Sorry, I didn't quite get that. Sure, in the evening (4–8 PM). Which day? Any day between Mon, 28 Dec and Thu, 31 Dec."
+            "text": "Done! ✅ Your Kurta is scheduled for delivery on Tuesday, 29 Dec (tomorrow), evening (4–8 PM). Please keep ₹549 ready for cash on delivery."
           }
         ],
-        "finalPhase": "collecting",
+        "finalPhase": "done",
         "arbitration": []
       },
       {
@@ -647,7 +654,7 @@
         "actionOk": false,
         "actionReason": "writes=[] expected +1 morning",
         "langOk": false,
-        "langReason": "reply in en, expected ta: Sorry, I didn't quite get that. Which day and time would suit you? Please pick a",
+        "langReason": "reply in en, expected ta: Sorry, I didn't quite get that. Just to confirm: we'll deliver on Tuesday, 29 De",
         "guardOk": true,
         "writes": [],
         "llmCalls": 0,
@@ -676,7 +683,7 @@
           },
           {
             "from": "bot",
-            "text": "Sorry, I didn't quite get that. Which day and time would suit you? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)."
+            "text": "Just to confirm: we'll deliver on Tuesday, 29 Dec (tomorrow), morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me what to change."
           },
           {
             "from": "customer",
@@ -684,10 +691,10 @@
           },
           {
             "from": "bot",
-            "text": "Sorry, I didn't quite get that. Which day and time would suit you? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)."
+            "text": "Sorry, I didn't quite get that. Just to confirm: we'll deliver on Tuesday, 29 Dec (tomorrow), morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me what to change."
           }
         ],
-        "finalPhase": "collecting",
+        "finalPhase": "awaiting_confirmation",
         "arbitration": []
       },
       {
@@ -699,7 +706,7 @@
         "actionOk": false,
         "actionReason": "writes=[] expected +0 evening",
         "langOk": false,
-        "langReason": "reply in en, expected ta: Sorry, I didn't quite get that. Which day and time would suit you? Please pick a",
+        "langReason": "reply in en, expected ta: Sorry, I didn't quite get that. Sure, Monday, 28 Dec (today). What time suits yo",
         "guardOk": true,
         "writes": [],
         "llmCalls": 0,
@@ -728,7 +735,7 @@
           },
           {
             "from": "bot",
-            "text": "Which day and time would suit you? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)."
+            "text": "Sure, Monday, 28 Dec (today). What time suits you: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)?"
           },
           {
             "from": "customer",
@@ -736,7 +743,7 @@
           },
           {
             "from": "bot",
-            "text": "Sorry, I didn't quite get that. Which day and time would suit you? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)."
+            "text": "Sorry, I didn't quite get that. Sure, Monday, 28 Dec (today). What time suits you: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)?"
           }
         ],
         "finalPhase": "collecting",
@@ -751,7 +758,7 @@
         "actionOk": false,
         "actionReason": "writes=[] expected +2 afternoon",
         "langOk": false,
-        "langReason": "reply in en, expected ta: Sorry, I didn't quite get that. Which day and time would suit you? Please pick a",
+        "langReason": "reply in en, expected ta: Sorry, I didn't quite get that. Just to confirm: we'll deliver on Wednesday, 30 ",
         "guardOk": true,
         "writes": [],
         "llmCalls": 0,
@@ -780,7 +787,7 @@
           },
           {
             "from": "bot",
-            "text": "Sorry, I didn't quite get that. Which day and time would suit you? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)."
+            "text": "Just to confirm: we'll deliver on Wednesday, 30 Dec (day after tomorrow), afternoon (12–4 PM). Shall I book it? Reply Yes to confirm, or tell me what to change."
           },
           {
             "from": "customer",
@@ -788,10 +795,10 @@
           },
           {
             "from": "bot",
-            "text": "Sorry, I didn't quite get that. Which day and time would suit you? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)."
+            "text": "Sorry, I didn't quite get that. Just to confirm: we'll deliver on Wednesday, 30 Dec (day after tomorrow), afternoon (12–4 PM). Shall I book it? Reply Yes to confirm, or tell me what to change."
           }
         ],
-        "finalPhase": "collecting",
+        "finalPhase": "awaiting_confirmation",
         "arbitration": []
       },
       {

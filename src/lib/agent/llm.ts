@@ -238,6 +238,7 @@ const BASE = [
   "- confirmation: yes/no ONLY when the message answers the bot's last yes/no question or read-back (\"haan\", \"ok fine\", \"👍\", \"correct\" = yes; \"no\", \"galat\", \"no wait\" = no); otherwise none.",
   "- day: offset 0 = today/aaj/இன்று, 1 = tomorrow/kal/நாளை, 2 = day after tomorrow/parso/நாளை மறுநாள், N for 'in N days'. weekday for a named weekday (next_week true only for 'next Monday' meaning the following week). date_day/date_month for calendar dates ('30th', '2 Jan'). Do NOT do date maths beyond that. With a negation ('not tomorrow, day after') give the day they want.",
   "- slot: morning (before 12 noon), afternoon (12-4 PM), evening (4-8 PM; 'after 6', 'night', 'raat', 'shaam' are evening). any_slot true for 'any time'.",
+  "- Roman-script Tamil: kaalai/kaalaila = morning (NOT maalai), madhiyam = afternoon, maalai/saayangaalam/iravu = evening; naalai = tomorrow, naalai marunaal = day after, inniki = today.",
   "- address: copy pieces with their placeholders exactly as written (keep commas). line1 = house/flat + building + street/area; landmark = the place after 'near/opposite/ke paas' without that word; pincode = the <PIN_n> placeholder.",
   "- flags mirror the intents; confidence 0..1.",
 ].join("\n");
