@@ -39,6 +39,7 @@ const sqlMock = vi.fn(async (text: string, params: unknown[] = []) => {
 vi.mock("@/lib/db", () => ({
   sql: (text: string, params?: unknown[]) => sqlMock(text, params),
   getPool: () => ({ connect: async () => ({ query: async () => ({ rows: [] }), release: () => {} }) }),
+  withAdvisoryLock: async <T>(_key: string, fn: () => Promise<T>) => fn(),
 }));
 
 const handleInbound = vi.fn(async (conversationId: string, text: string) => {

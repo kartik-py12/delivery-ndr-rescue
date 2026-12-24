@@ -39,4 +39,42 @@ export async function tx<T>(fn: (q: Sql, client: PoolClient) => Promise<T>): Pro
 /** For tests: point the module at a specific pool. */
 export function setPoolForTests(p: Pool | null) {
   pool = p;
+  lockPool = null;
+}
+
+// Locks need a real session: Neon's pooled URL runs PgBouncer in transaction mode, where a session
+// advisory lock can be taken on one server connection and "released" on another, leaving it held.
+// So locks are transaction-scoped (pg_advisory_xact_lock) on a dedicated client, preferably over the
+// direct (unpooled) URL, with a lock_timeout so a stuck lock fails fast instead of hanging a request.
+let lockPool: Pool | null = null;
+function getLockPool(): Pool {
+  if (pool && !process.env.DATABASE_URL_UNPOOLED) return getPool();
+  if (!lockPool) {
+    const url = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
+    if (!url) throw new Error("DATABASE_URL is not set");
+    lockPool = new Pool({
+      connectionString: url,
+      max: Number(process.env.PG_LOCK_POOL_MAX ?? 3),
+      ssl: /sslmode=require|neon\.tech/.test(url) ? { rejectUnauthorized: false } : undefined,
+    });
+  }
+  return lockPool;
+}
+
+/** Runs fn while holding a transaction-scoped advisory lock on `key` (released at COMMIT/ROLLBACK). */
+export async function withAdvisoryLock<T>(key: string, fn: () => Promise<T>, timeoutMs = 25_000): Promise<T> {
+  const client = await getLockPool().connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(`SET LOCAL lock_timeout = '${Math.max(1, Math.floor(timeoutMs))}ms'`);
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [key]);
+    const out = await fn();
+    await client.query("COMMIT");
+    return out;
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
 }

@@ -2,8 +2,7 @@
 // handleInbound, the same state machine, guards and idempotent TMS write-back as the chat, so a
 // voice "yes" and a chat "yes" are the same event on the timeline.
 
-import type { PoolClient } from "pg";
-import { getPool, sql } from "@/lib/db";
+import { sql, withAdvisoryLock } from "@/lib/db";
 import { handleInbound } from "@/lib/conversation/service";
 import type { Lang } from "@/lib/brands/config";
 import { FINAL_STATUSES, normalizeLang } from "./config";
@@ -108,15 +107,8 @@ export interface TurnResult {
  * Serialises voice turns per conversation and makes a worker retry safe: a turn id seen before
  * returns the replies it produced instead of running the customer's words through the agent twice.
  */
-async function withTurnLock<T>(conversationId: string, fn: () => Promise<T>): Promise<T> {
-  const client: PoolClient = await getPool().connect();
-  try {
-    await client.query("SELECT pg_advisory_lock(hashtext($1))", [`voice-turn:${conversationId}`]);
-    return await fn();
-  } finally {
-    await client.query("SELECT pg_advisory_unlock(hashtext($1))", [`voice-turn:${conversationId}`]).catch(() => {});
-    client.release();
-  }
+function withTurnLock<T>(conversationId: string, fn: () => Promise<T>): Promise<T> {
+  return withAdvisoryLock(`voice-turn:${conversationId}`, fn, 55_000);
 }
 
 async function maxMessageId(conversationId: string): Promise<number> {

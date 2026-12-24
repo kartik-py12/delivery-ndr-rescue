@@ -1,3 +1,4 @@
+export const maxDuration = 60;
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { startDemoConversation } from "@/lib/conversation/service";

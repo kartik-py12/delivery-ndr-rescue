@@ -1,3 +1,4 @@
+export const maxDuration = 60;
 import type { NextRequest } from "next/server";
 import { timingSafeEqual, createHash } from "node:crypto";
 import { runTick } from "@/lib/conversation/service";

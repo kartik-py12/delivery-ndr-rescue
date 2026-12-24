@@ -2,8 +2,7 @@
 // Every entry point (eval hooks, customer chat, ops console, cron tick) goes through here, so the
 // eval API exercises exactly the code path a real customer would.
 
-import type { PoolClient } from "pg";
-import { getPool, sql } from "@/lib/db";
+import { sql, withAdvisoryLock } from "@/lib/db";
 import { decrypt, encrypt, phoneHash, randomToken } from "@/lib/crypto";
 import { resolveBrandConfig, type BrandConfig } from "@/lib/brands/config";
 import {
@@ -238,16 +237,9 @@ function waitingOnCustomer(state: AgentState): boolean {
   return state.phase === "awaiting_reply" || state.phase === "collecting" || state.phase === "awaiting_confirmation";
 }
 
-/** Per-conversation advisory lock: concurrent messages for one conversation are processed one by one. */
-async function withConversationLock<T>(conversationId: string, fn: () => Promise<T>): Promise<T> {
-  const client: PoolClient = await getPool().connect();
-  try {
-    await client.query("SELECT pg_advisory_lock(hashtext($1))", [`conv:${conversationId}`]);
-    return await fn();
-  } finally {
-    await client.query("SELECT pg_advisory_unlock(hashtext($1))", [`conv:${conversationId}`]).catch(() => {});
-    client.release();
-  }
+/** Per-conversation lock: concurrent messages for one conversation are processed one by one. */
+function withConversationLock<T>(conversationId: string, fn: () => Promise<T>): Promise<T> {
+  return withAdvisoryLock(`conv:${conversationId}`, fn, 55_000);
 }
 
 function llmUnderstander(conversationId: string) {
