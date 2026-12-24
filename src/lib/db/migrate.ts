@@ -9,7 +9,10 @@ export async function migrate(pool: Pool, dir = path.join(process.cwd(), "db", "
     // One transaction with a transaction-scoped lock: safe behind PgBouncer (transaction pooling),
     // and concurrent cold starts simply wait, then see the migrations already applied.
     await client.query("BEGIN");
-    await client.query("SELECT pg_advisory_xact_lock(424242)");
+    // Fail fast rather than block server start-up if another instance holds the lock for long.
+    await client.query("SET LOCAL lock_timeout = '15s'");
+    // Key 'ndr-migrate-v2': an earlier session-scoped lock on 424242 may be stranded behind PgBouncer.
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('ndr-migrate-v2'))");
     await client.query("CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())");
     const done = new Set((await client.query<{ name: string }>("SELECT name FROM schema_migrations")).rows.map((r) => r.name));
     const applied: string[] = [];

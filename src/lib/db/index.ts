@@ -10,6 +10,9 @@ export function getPool(): Pool {
     pool = new Pool({
       connectionString: url,
       max: Number(process.env.PG_POOL_MAX ?? 5),
+      // Never queue forever for a connection or wait forever on a query: fail the request instead.
+      connectionTimeoutMillis: 10_000,
+      statement_timeout: 30_000,
       ssl: /sslmode=require|neon\.tech/.test(url) ? { rejectUnauthorized: false } : undefined,
     });
   }
@@ -55,6 +58,7 @@ function getLockPool(): Pool {
     lockPool = new Pool({
       connectionString: url,
       max: Number(process.env.PG_LOCK_POOL_MAX ?? 3),
+      connectionTimeoutMillis: 10_000,
       ssl: /sslmode=require|neon\.tech/.test(url) ? { rejectUnauthorized: false } : undefined,
     });
   }
