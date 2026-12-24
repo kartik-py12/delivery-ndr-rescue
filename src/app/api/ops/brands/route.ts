@@ -18,7 +18,7 @@ export async function POST(request: NextRequest) {
   const parsed = brandConfigInput.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return jsonError(400, "invalid_body", parsed.error.issues[0]?.message, { issues: parsed.error.issues });
   try {
-    await saveBrandConfig(parsed.data);
+    await saveBrandConfig(parsed.data, auth.user);
     return json({ ok: true, brand: parsed.data.brand });
   } catch (e) {
     return serviceError(e);
