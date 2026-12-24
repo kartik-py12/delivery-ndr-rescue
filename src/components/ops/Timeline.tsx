@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { REASON_LABELS, displayName, formatClock, formatDelta, formatDay, label, type Tone } from "@/lib/ops/format";
 import { WRITE_EVENT_TYPES, describeStep, groupWrites, httpStatus, idemKey, pick, splitTurns, str, writeHeadline, type WriteGroup } from "@/lib/ops/turns";
+import { describeDecision } from "@/lib/ops/decisions";
 import type { TimelineEvent } from "@/lib/ops/types";
 import { Segmented } from "@/components/ui/primitives";
 
@@ -102,6 +103,10 @@ export function describeEvent(e: TimelineEvent): EventSpec {
     default: {
       const step = describeStep(e);
       if (step) return { icon: step.tone === "ok" ? CircleCheck : Sparkles, tone: step.tone, title: step.title, detail: step.detail || step.source ? <p className="text-ink-3">{[step.source && `by ${step.source}`, step.detail].filter(Boolean).join(" · ")}</p> : undefined };
+      if (e.type === "decision") {
+        const d = describeDecision(p);
+        return { icon: d.tone === "ok" ? CircleCheck : Sparkles, tone: d.tone, title: d.title, detail: d.detail ? <p className="text-ink-3">{d.detail}</p> : undefined };
+      }
       return { icon: CircleDot, tone: "neutral", title: e.type.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()), detail: <GenericPayload p={p} /> };
     }
   }
