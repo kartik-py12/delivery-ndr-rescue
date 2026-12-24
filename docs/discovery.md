@@ -58,12 +58,12 @@ Sample conversations: 94 English, 88 Hinglish, 69 Hindi (Devanagari), 49 Tamil. 
 | Risk | Mitigation |
 |---|---|
 | **Double re-attempt** (courier penalty) when the TMS loses the response to a write that succeeded | Deterministic `Idempotency-Key` per (shipment, action, payload); local write ledger; on any ambiguous failure, re-read the shipment before retrying; chaos test with lost responses |
-| TMS 429s / 500s / slow | Shared token bucket (30/min/key, across instances), exponential backoff with jitter, honours `Retry-After`, circuit breaker |
+| TMS 429s / 500s / slow | Shared sliding-window rate limiter (25 of the 30/min/key, across instances), exponential backoff with jitter, honours `Retry-After`, deadlines per call |
 | Webhook drops events | Poll the paginated NDR feed as the source of truth; webhook only speeds it up; dedupe by `ndr_id` |
 | Wrong action from a misread message (e.g. "stop wasting my time" read as STOP) | Every change is read back and needs a "yes"; abuse vs opt-out rules tested; eval harness on 300 conversations gates changes |
-| PII in third-party AI logs (legal) | Rules engine handles most turns with no LLM; the LLM only ever sees masked text (names, phones, addresses, pincodes replaced by placeholders); logs are masked |
+| PII in third-party AI logs (legal) | STOP and brand-blocked phrases are caught by rules before any LLM call; the LLM only ever sees masked text (names, phones, addresses, pincodes replaced by placeholders) and returns structured meaning, never reply text; message previews in logs are masked |
 | False promises (refund/discount) | Replies come from vetted templates, never free LLM text; an output guard blocks promise phrases |
-| Messaging someone who said STOP | Opt-out stored by hashed phone, checked before every outbound message, and sent to the TMS |
+| Messaging someone who said STOP | Opt-out stored by hashed phone, checked before any new conversation starts, and sent to the TMS; the opted-out conversation never replies again |
 | Wrong language / script | Per-message language detection (Devanagari, Tamil script, Romanised Hindi markers) |
 | Over-automation angers customers | Abuse → polite close + hand-off; any human takeover pauses the bot instantly |
 
