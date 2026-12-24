@@ -465,7 +465,11 @@ export async function startConversation(input: { awb: string; tmsApiKey: string;
  * Delivers one customer message and resolves after the agent has finished acting on it,
  * including any TMS write-back. Returns only the replies to this message.
  */
-export async function handleInbound(conversationId: string, text: string, opts: { writeDeadlineMs?: number } = {}): Promise<{ messages: { text: string }[] }> {
+export async function handleInbound(
+  conversationId: string,
+  text: string,
+  opts: { writeDeadlineMs?: number; channel?: "chat" | "voice" | "eval" } = {},
+): Promise<{ messages: { text: string }[] }> {
   const trimmed = (text ?? "").slice(0, 2000);
   return withConversationLock(conversationId, async () => {
     const conv = await loadConversation(conversationId);
@@ -474,8 +478,13 @@ export async function handleInbound(conversationId: string, text: string, opts: 
     const known = { names: [sh.customer_name ?? ""].filter(Boolean), phone: sh.phone, addressLines: [sh.address?.line1 ?? ""].filter(Boolean) };
     const tl = new Timeline();
 
-    await sql(`INSERT INTO messages (conversation_id, direction, author, text, language) VALUES ($1,'in','customer',$2,$3)`, [conv.id, trimmed, null]);
-    tl.add("message_in", { preview: previewMasked(trimmed, known) });
+    await sql(`INSERT INTO messages (conversation_id, direction, author, text, language, meta) VALUES ($1,'in','customer',$2,$3,$4::jsonb)`, [
+      conv.id,
+      trimmed,
+      null,
+      JSON.stringify({ channel: opts.channel ?? "chat" }),
+    ]);
+    tl.add("message_in", { preview: previewMasked(trimmed, known), channel: opts.channel ?? "chat" });
 
     // A human from the desk is in charge: the bot stays silent until the conversation is handed back.
     if (conv.takeover_by) {

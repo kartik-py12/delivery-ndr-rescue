@@ -18,7 +18,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!parsed.success) return Response.json({ error: "bad_request", issues: parsed.error.issues }, { status: 400 });
   try {
     // 45 s write budget keeps the whole request inside the 60 s function limit.
-    const r = await handleInbound(id, parsed.data.text, { writeDeadlineMs: 45_000 });
+    const r = await handleInbound(id, parsed.data.text, { writeDeadlineMs: 45_000, channel: "eval" });
     return Response.json({ messages: r.messages });
   } catch (e) {
     return errorResponse(e);

@@ -14,6 +14,17 @@ export interface BrandConfig {
   reminderAfterMinutes: number; // one reminder after this much silence, then hand to ops
   handoffAfterReminderMinutes: number;
   opsContact: string; // shown to customers when we close or hand off
+
+  // DIY rules (edited per brand in the ops console; validated so a brand can only tighten, never
+  // loosen, the platform guardrails: STOP, PII masking, no promises, TMS date limits).
+  reattemptWindowDays: number; // 0..3; the TMS hard limit is 3
+  allowedSlots: ("morning" | "afternoon" | "evening")[];
+  maxOffTopicTurns: number; // hand to ops after this many off-topic turns in a row
+  maxUnclearTurns: number; // hand to ops after this many turns the bot could not read
+  escalateToVoice: boolean; // after the reminder, offer an outbound voice call before hand-off
+  blockedPhrases: string[]; // customer phrases that always route to a human (e.g. "legal notice")
+  /** Per-template, per-language text overrides. Placeholders like {name}, {brand}, {day}, {slot}. */
+  templateOverrides: Record<string, Partial<Record<Lang, string>>>;
 }
 
 export const DEFAULT_BRAND_CONFIG: Omit<BrandConfig, "brand" | "displayName"> = {
@@ -23,6 +34,13 @@ export const DEFAULT_BRAND_CONFIG: Omit<BrandConfig, "brand" | "displayName"> = 
   reminderAfterMinutes: 30,
   handoffAfterReminderMinutes: 60,
   opsContact: "Dellivery support, 1800-123-4567",
+  reattemptWindowDays: 3,
+  allowedSlots: ["morning", "afternoon", "evening"],
+  maxOffTopicTurns: 3,
+  maxUnclearTurns: 3,
+  escalateToVoice: true,
+  blockedPhrases: [],
+  templateOverrides: {},
 };
 
 export const KNOWN_BRANDS = [
