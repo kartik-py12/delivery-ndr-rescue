@@ -30,6 +30,17 @@ export function parseOpsUsers(raw: string | undefined = process.env.OPS_USERS): 
     .filter((u): u is OpsUser => !!u && !!u.username && !!u.password);
 }
 
+/**
+ * One-click "continue as the demo desk user" for judges and visitors. Only while the built-in demo
+ * users are in effect (OPS_USERS unset) and DEMO_LOGIN is not "false": a real deployment that sets
+ * its own users never offers it.
+ */
+export function demoLoginUser(env: Record<string, string | undefined> = process.env): string | null {
+  if (env.DEMO_LOGIN === "false") return null;
+  if (env.OPS_USERS && env.OPS_USERS.trim()) return null;
+  return parseOpsUsers("")[0]?.username ?? null;
+}
+
 function safeEqual(a: string, b: string): boolean {
   // Hash first so lengths match and the comparison time doesn't leak the password length.
   const ha = createHash("sha256").update(a).digest();

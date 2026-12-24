@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   checkCredentials,
   createSessionToken,
+  demoLoginUser,
   getSessionSecret,
   parseOpsUsers,
   safeNextPath,
@@ -80,5 +81,16 @@ describe("secrets and redirects", () => {
     expect(safeNextPath("//evil.example")).toBe("/ops");
     expect(safeNextPath("/\\evil.example")).toBe("/ops");
     expect(safeNextPath(null)).toBe("/ops");
+  });
+});
+
+describe("demoLoginUser", () => {
+  it("offers the first built-in user only while OPS_USERS is unset", () => {
+    expect(demoLoginUser({})).toBe("ritu");
+    expect(demoLoginUser({ OPS_USERS: "  " })).toBe("ritu");
+  });
+  it("is off when a deployment sets its own users or turns it off", () => {
+    expect(demoLoginUser({ OPS_USERS: "ana:secret" })).toBeNull();
+    expect(demoLoginUser({ DEMO_LOGIN: "false" })).toBeNull();
   });
 });

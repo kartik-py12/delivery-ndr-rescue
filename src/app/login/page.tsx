@@ -2,6 +2,8 @@ import { Suspense } from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { Logo } from "@/components/brand/Logo";
+import { demoLoginUser } from "@/lib/auth";
+import { demoLogin } from "./actions";
 import { LoginForm } from "./LoginForm";
 
 export const metadata: Metadata = { title: "Sign in" };
@@ -14,6 +16,7 @@ const POINTS = [
 ];
 
 export default function LoginPage() {
+  const demoUser = demoLoginUser();
   return (
     <div className="grid min-h-dvh bg-canvas lg:grid-cols-[1fr_1fr]">
       <div className="flex flex-col px-6 py-6 sm:px-12">
@@ -31,6 +34,13 @@ export default function LoginPage() {
           <div className="mt-8 rounded-md border border-dashed border-line-strong bg-surface p-3 text-xs text-ink-2">
             <p className="font-medium text-ink">Test logins</p>
             <p className="num mt-1 font-mono">ritu / ritu-demo · fatima / fatima-demo</p>
+            {demoUser && (
+              <form action={demoLogin} className="mt-3">
+                <button type="submit" className="w-full rounded-md border border-line-strong bg-canvas px-3 py-2 text-[13px] font-medium text-ink transition-colors hover:bg-surface">
+                  Continue as {demoUser} (demo desk)
+                </button>
+              </form>
+            )}
           </div>
         </div>
       </div>

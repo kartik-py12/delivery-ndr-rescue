@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { checkCredentials, clearSessionCookie, safeNextPath, setSessionCookie } from "@/lib/auth";
+import { checkCredentials, clearSessionCookie, demoLoginUser, safeNextPath, setSessionCookie } from "@/lib/auth";
 
 export interface LoginState {
   error?: string;
@@ -31,6 +31,15 @@ export async function login(_prev: LoginState, form: FormData): Promise<LoginSta
   }
   await setSessionCookie(user);
   redirect(safeNextPath(parsed.data.next));
+}
+
+/** Signs in as the demo desk user, only where demoLoginUser allows it. */
+export async function demoLogin(form: FormData): Promise<void> {
+  const user = demoLoginUser();
+  if (!user) redirect("/login");
+  await setSessionCookie(user);
+  const next = form.get("next");
+  redirect(safeNextPath(typeof next === "string" ? next : undefined));
 }
 
 export async function logout(): Promise<void> {
