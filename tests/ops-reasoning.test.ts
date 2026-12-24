@@ -68,6 +68,25 @@ describe("splitTurns", () => {
     expect(writeHeadline(w)).toMatch(/^demo NDR created in the TMS sandbox/);
   });
 
+  it("reads a call-only write by its HTTP answer instead of leaving it in flight", () => {
+    const [ok] = groupWrites([ev("tms_call", { method: "POST", path: "/v1/sandbox/ndr", http_status: 201, idempotency_key: "sbx-2" })]);
+    expect(ok.status).toBe("succeeded");
+    expect(writeHeadline(ok)).not.toContain("1 write");
+    const [bad] = groupWrites([ev("tms_call", { method: "POST", path: "/v1/sandbox/ndr", http_status: 422, idempotency_key: "sbx-3" })]);
+    expect(bad.status).toBe("failed");
+    const [retrying] = groupWrites([ev("tms_call", { method: "POST", path: "/v1/sandbox/ndr", http_status: 503, idempotency_key: "sbx-4" })]);
+    expect(retrying.status).toBe("in_flight");
+  });
+
+  it("lets the write-result event decide a real write, whatever the call said", () => {
+    const k = "ndr-9-reattempt";
+    const call = (status: number) => ev("tms_call", { method: "POST", path: "/v1/shipments/X/reattempt", http_status: status, idempotency_key: k });
+    expect(groupWrites([call(200), ev("tms_write_unknown", { idempotency_key: k })])[0].status).toBe("unknown");
+    expect(groupWrites([call(200), ev("tms_write", { idempotency_key: k, result: "failed" })])[0].status).toBe("failed");
+    expect(groupWrites([call(200), ev("tms_write_deduped", { idempotency_key: k })])[0].status).toBe("deduped");
+    expect(groupWrites([call(500), ev("tms_write_failed", { idempotency_key: k, result: "blocked" })])[0].status).toBe("blocked");
+  });
+
   it("still reads the older fixture shape { intent, by }", () => {
     const s = describeStep(ev("decision", { intent: "reattempt", by: "llm", date: "2026-12-26", slot: "evening" }));
     expect(s?.source).toBe("LLM");

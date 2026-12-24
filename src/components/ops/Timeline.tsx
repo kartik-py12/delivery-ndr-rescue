@@ -215,7 +215,7 @@ const STATUS_BADGE: Record<WriteGroup["status"], { text: string; cls: string }> 
 
 /** One write-back: every attempt with its HTTP result and the time since the previous attempt. */
 export function WriteCard({ w, compact }: { w: WriteGroup; compact?: boolean }) {
-  const badge = STATUS_BADGE[w.status];
+  const badge = w.action === "sandbox_ndr" && w.status === "succeeded" ? { ...STATUS_BADGE.succeeded, text: "created" } : STATUS_BADGE[w.status];
   const ok = w.status === "succeeded" || w.status === "deduped";
   return (
     <div className={clsx("overflow-hidden rounded-md border bg-surface", ok ? "border-ok-line" : w.status === "unknown" ? "border-warn-line" : w.status === "in_flight" ? "border-line" : "border-bad-line")}>

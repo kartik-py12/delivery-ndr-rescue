@@ -89,6 +89,12 @@ export function summariseWrite(key: string, evs: TimelineEvent[]): WriteGroup {
     else if (DEDUP_TYPES.has(result.type)) status = "deduped";
     else if (result.type === "tms_write_unknown") status = "unknown";
     else if (result.type === "tms_write_failed") status = resultWord === "blocked" ? "blocked" : "failed";
+  } else if (posts.length) {
+    // Call-only writes (the sandbox NDR creation) never get a write-result event; the last POST's
+    // HTTP answer is the outcome. 429/5xx/no response may still be retried, so those stay in flight.
+    const code = httpStatus(posts[posts.length - 1].payload);
+    if (code !== null && code >= 200 && code < 300) status = "succeeded";
+    else if (code !== null && code >= 400 && code < 500 && code !== 429) status = "failed";
   }
   const failures = posts.map((c) => callFailure(c.payload)).filter((x): x is string => !!x);
   const attempts = posts.length || Number(pick(rp, "attempts") ?? 0) || 0;
@@ -142,7 +148,8 @@ export function writeHeadline(w: WriteGroup): string {
   else if (w.verifiedByRead) parts.push("verified by read");
   if (w.replayed) parts.push("TMS replayed stored result");
   if (w.deduped) parts.push("duplicate prevented");
-  if (w.status === "succeeded") parts.push(w.deduped ? "0 new writes" : "1 write");
+  // The sandbox NDR is a demo fixture, not a write-back to a shipment: its action word says it all.
+  if (w.status === "succeeded" && w.action !== "sandbox_ndr") parts.push(w.deduped ? "0 new writes" : "1 write");
   if (w.status === "unknown") parts.push("not confirmed yet, retried in background with the same key");
   if (w.status === "failed" || w.status === "blocked") parts.push(w.status);
   return parts.join(" · ");
