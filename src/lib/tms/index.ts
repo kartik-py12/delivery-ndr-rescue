@@ -28,10 +28,17 @@ export function defaultLedger(): WriteLedger {
   return (memLedger ??= new MemoryLedger());
 }
 
+// Tests (and the local demo) can route every client to the in-memory mock without a network.
+let fetchOverride: TmsClientOptions["fetchImpl"] | undefined;
+export function setTmsFetchOverride(f: TmsClientOptions["fetchImpl"] | undefined) {
+  fetchOverride = f;
+}
+
 /** The client used by the app. Postgres-backed limiter + ledger when DATABASE_URL is set. */
 export function createTmsClient(apiKey: string, opts: Partial<Omit<TmsClientOptions, "apiKey">> = {}): TmsClient {
   return new TmsClient({
     ...opts,
+    fetchImpl: opts.fetchImpl ?? fetchOverride,
     baseUrl: opts.baseUrl ?? process.env.TMS_BASE_URL ?? SANDBOX_BASE_URL,
     limiter: opts.limiter ?? defaultLimiter(),
     ledger: opts.ledger ?? defaultLedger(),
