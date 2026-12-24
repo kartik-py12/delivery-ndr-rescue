@@ -403,6 +403,7 @@ const PROBLEM: Record<Lang, Record<DayProblem, string>> = {
     slot_passed: "Sorry, that time slot is already over for today.",
     past_date: "Sorry, that date has already passed.",
     day_full: "Sorry, today's delivery slots are already over.",
+    slot_not_offered: "Sorry, that time slot isn't available for this order.",
   },
   hinglish: {
     sunday: "Sorry, Sunday ko delivery nahi hoti.",
@@ -410,6 +411,7 @@ const PROBLEM: Record<Lang, Record<DayProblem, string>> = {
     slot_passed: "Sorry, aaj ka woh time slot nikal chuka hai.",
     past_date: "Sorry, woh date nikal chuki hai.",
     day_full: "Sorry, aaj ke saare delivery slots khatam ho gaye hain.",
+    slot_not_offered: "Sorry, is order ke liye woh time slot available nahi hai.",
   },
   hi: {
     sunday: "माफ़ कीजिए, रविवार को डिलीवरी नहीं होती।",
@@ -417,6 +419,7 @@ const PROBLEM: Record<Lang, Record<DayProblem, string>> = {
     slot_passed: "माफ़ कीजिए, आज का वह समय निकल चुका है।",
     past_date: "माफ़ कीजिए, वह तारीख निकल चुकी है।",
     day_full: "माफ़ कीजिए, आज के सभी डिलीवरी स्लॉट खत्म हो चुके हैं।",
+    slot_not_offered: "माफ़ कीजिए, इस ऑर्डर के लिए वह समय उपलब्ध नहीं है।",
   },
   ta: {
     sunday: "மன்னிக்கவும், ஞாயிற்றுக்கிழமை டெலிவரி இல்லை.",
@@ -424,10 +427,30 @@ const PROBLEM: Record<Lang, Record<DayProblem, string>> = {
     slot_passed: "மன்னிக்கவும், இன்றைய அந்த நேரம் முடிந்துவிட்டது.",
     past_date: "மன்னிக்கவும், அந்தத் தேதி கடந்துவிட்டது.",
     day_full: "மன்னிக்கவும், இன்றைய டெலிவரி நேரங்கள் முடிந்துவிட்டன.",
+    slot_not_offered: "மன்னிக்கவும், இந்த ஆர்டருக்கு அந்த நேரம் கிடைக்காது.",
   },
 };
 
-export function dayProblem(lang: Lang, problem: DayProblem): string {
+// The window sentence when a brand books fewer than 3 days ahead (DIY rule reattemptWindowDays).
+const WINDOW_TODAY: Record<Lang, string> = {
+  en: "Sorry, we can only schedule a delivery for today.",
+  hinglish: "Sorry, hum sirf aaj ki delivery schedule kar sakte hain.",
+  hi: "माफ़ कीजिए, हम केवल आज की डिलीवरी तय कर सकते हैं।",
+  ta: "மன்னிக்கவும், இன்றைக்கு மட்டுமே டெலிவரி செய்ய முடியும்.",
+};
+const WINDOW_ONE: Record<Lang, string> = {
+  en: "Sorry, we can only schedule a delivery for today or tomorrow.",
+  hinglish: "Sorry, hum sirf aaj ya kal ki delivery schedule kar sakte hain.",
+  hi: "माफ़ कीजिए, हम केवल आज या कल की डिलीवरी तय कर सकते हैं।",
+  ta: "மன்னிக்கவும், இன்று அல்லது நாளை மட்டுமே டெலிவரி செய்ய முடியும்.",
+};
+
+export function dayProblem(lang: Lang, problem: DayProblem, windowDays = 3): string {
+  if (problem === "beyond_window" && windowDays !== 3) {
+    if (windowDays <= 0) return WINDOW_TODAY[lang];
+    if (windowDays === 1) return WINDOW_ONE[lang];
+    return PROBLEM[lang].beyond_window.replace("3", String(windowDays));
+  }
   return PROBLEM[lang][problem];
 }
 

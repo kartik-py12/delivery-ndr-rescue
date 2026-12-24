@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createSarvamUnderstander, llmCostInr, SARVAM_URL, type LlmUsage } from "@/lib/agent/llm";
+import { buildUnderstandMessages, createSarvamUnderstander, EMPTY_RAW, llmCostInr, rawParse, SARVAM_URL, selectSkills, type LlmAttempt, type LlmUsage } from "@/lib/agent/llm";
 import type { LlmUnderstandInput } from "@/lib/agent/types";
 
 const INPUT: LlmUnderstandInput = { reason: "CUSTOMER_NOT_REACHABLE", phase: "collecting", openQuestion: "slot", lang: "hinglish", maskedText: "<NAME_1> bolu, kal shaam ko bhejna" };
@@ -8,7 +8,7 @@ function okResponse(content: unknown, usage = { prompt_tokens: 300, completion_t
   return new Response(JSON.stringify({ choices: [{ message: { content: typeof content === "string" ? content : JSON.stringify(content) } }], usage }), { status: 200 });
 }
 
-const GOOD = { intent: "provide_slot", day_offset: 1, weekday: null, slot: "evening", wants_prepaid: false, language: "hinglish" };
+const GOOD = rawParse({ intents: ["provide_slot"], day: { offset: 1, weekday: null, next_week: false, date_day: null, date_month: null }, slot: "evening", language: "hinglish", confidence: 0.9 });
 
 describe("createSarvamUnderstander (fake fetch, no network)", () => {
   it("sends the documented request shape and parses the structured answer", async () => {
@@ -26,12 +26,12 @@ describe("createSarvamUnderstander (fake fetch, no network)", () => {
       clock: () => (t += 100),
     });
     const out = await understand(INPUT);
-    expect(out).toEqual({ intent: "provide_slot", dayOffset: 1, weekday: null, slot: "evening", wantsPrepaid: false, language: "hinglish" });
+    expect(out).toMatchObject({ intent: "provide_slot", intents: ["provide_slot"], dayOffset: 1, weekday: null, slot: "evening", wantsPrepaid: false, language: "hinglish", confirmation: "none", address: null });
     expect(calls).toHaveLength(1);
     expect(calls[0].url).toBe(SARVAM_URL);
     expect((calls[0].init.headers as Record<string, string>)["api-subscription-key"]).toBe("test-key");
     const body = JSON.parse(String(calls[0].init.body));
-    expect(body).toMatchObject({ model: "deepseekv4.1-flash-1214", temperature: 0, max_tokens: 300, reasoning_effort: "none" });
+    expect(body).toMatchObject({ model: "deepseekv4.1-flash-1214", temperature: 0, reasoning_effort: "none" });
     expect(body.response_format.type).toBe("json_schema");
     expect(body.response_format.json_schema.strict).toBe(true);
     expect(JSON.stringify(body.messages)).toContain("<NAME_1>");
@@ -53,7 +53,7 @@ describe("createSarvamUnderstander (fake fetch, no network)", () => {
   });
 
   it("rejects answers outside the schema", async () => {
-    const understand = createSarvamUnderstander({ apiKey: "k", fetchImpl: (async () => okResponse({ ...GOOD, intent: "write_a_poem" })) as unknown as typeof fetch });
+    const understand = createSarvamUnderstander({ apiKey: "k", fetchImpl: (async () => okResponse({ ...GOOD, intents: ["write_a_poem"] })) as unknown as typeof fetch });
     expect(await understand(INPUT)).toBeNull();
   });
 
@@ -67,6 +67,74 @@ describe("createSarvamUnderstander (fake fetch, no network)", () => {
       new Promise((_, reject) => init.signal?.addEventListener("abort", () => reject(new Error("aborted"))))) as unknown as typeof fetch;
     const understand = createSarvamUnderstander({ apiKey: "k", fetchImpl: hang, timeoutMs: 5 });
     expect(await understand(INPUT)).toBeNull();
+  });
+
+  it("keeps the whole understanding, retry included, inside the time budget", async () => {
+    // Fake clock: the fetch takes 5 s of a 6 s budget, so 1 s is left: too little for a retry.
+    let now = 0;
+    let calls = 0;
+    const attempts: LlmAttempt[] = [];
+    const understand = createSarvamUnderstander({
+      apiKey: "k",
+      timeoutMs: 6000,
+      clock: () => now,
+      onAttempt: (a) => attempts.push(a),
+      fetchImpl: (async () => {
+        calls++;
+        now += 5000;
+        return new Response("busy", { status: 429 });
+      }) as unknown as typeof fetch,
+    });
+    expect(await understand(INPUT)).toBeNull();
+    expect(calls).toBe(1);
+    expect(attempts).toEqual([{ ok: false, attempt: 1, latencyMs: 5000, error: "LLM HTTP 429" }]);
+  });
+
+  it("retries a fast failure when enough budget is left", async () => {
+    let now = 0;
+    let calls = 0;
+    const understand = createSarvamUnderstander({
+      apiKey: "k",
+      clock: () => now,
+      fetchImpl: (async () => {
+        now += 300;
+        return ++calls === 1 ? new Response("", { status: 429 }) : okResponse(GOOD);
+      }) as unknown as typeof fetch,
+    });
+    expect((await understand(INPUT))?.slot).toBe("evening");
+    expect(calls).toBe(2);
+  });
+
+  it("uses the strict schema with every field required", async () => {
+    let body: { response_format: { json_schema: { schema: { required: string[]; properties: Record<string, unknown> } } } } | null = null;
+    const understand = createSarvamUnderstander({
+      apiKey: "k",
+      fetchImpl: (async (_u: string, init: RequestInit) => {
+        body = JSON.parse(String(init.body));
+        return okResponse(GOOD);
+      }) as unknown as typeof fetch,
+    });
+    await understand(INPUT);
+    const schema = body!.response_format.json_schema.schema;
+    expect(schema.required.sort()).toEqual(Object.keys(schema.properties).sort());
+    expect(Object.keys(EMPTY_RAW).sort()).toEqual(Object.keys(schema.properties).sort());
+  });
+
+  it("loads scenario skills by reason, phase, open question and message cues; combined loads all", () => {
+    expect(selectSkills({ ...INPUT, reason: "ADDRESS_ISSUE", openQuestion: "address", maskedText: "<ADDR_1>, <PIN_1>" })).toEqual(["address_issue"]);
+    expect(selectSkills({ ...INPUT, reason: "CUSTOMER_REFUSED", openQuestion: "confirm", phase: "awaiting_confirmation", maskedText: "haan" })).toEqual(["refused", "awaiting_confirmation"]);
+    expect(selectSkills({ ...INPUT, maskedText: "stop wasting my time" })).toContain("abuse_vs_stop");
+    expect(selectSkills({ ...INPUT, maskedText: "give me a discount" })).toContain("discount_ask");
+    const skills = buildUnderstandMessages({ ...INPUT, reason: "COD_NOT_READY", openQuestion: "prepaid_or_slot", maskedText: "link bhejo" }, "skills");
+    const combined = buildUnderstandMessages({ ...INPUT, reason: "COD_NOT_READY", openQuestion: "prepaid_or_slot", maskedText: "link bhejo" }, "combined");
+    expect(skills[0].content).toContain("SITUATION cod_not_ready");
+    expect(skills[0].content).not.toContain("SITUATION address_issue");
+    // The intent list (context switching) is in every variant.
+    expect(skills[0].content).toContain("never_ordered");
+    expect(combined[0].content).toContain("SITUATION address_issue");
+    expect(combined.length).toBeGreaterThan(skills.length);
+    // The customer's message is the last message.
+    expect(skills[skills.length - 1].content).toContain("link bhejo");
   });
 
   it("prices models from the INR table", () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { handleCustomerMessage, noReplyHandoff, reminder, startConversation } from "@/lib/agent/engine";
 import { findForbiddenPromises } from "@/lib/agent/guard";
+import { llmUnderstanding } from "@/lib/agent/llm";
 import { detectLanguage } from "@/lib/agent/nlu/lang";
 import { allText, makeCtx, makePorts, MON_10, MON_13, MON_21, run, SAT_10, THU_10 } from "./agent.helpers";
 
@@ -383,15 +384,15 @@ describe("language and privacy", () => {
   });
 });
 
-describe("LLM fallback", () => {
+describe("LLM fallback (NLU_MODE=hybrid)", () => {
   it("is not called when the rules understand the message", async () => {
-    const ports = makePorts({ understand: () => null });
+    const ports = makePorts({ understand: () => null, nluMode: "hybrid" });
     await run(makeCtx("CUSTOMER_NOT_REACHABLE"), ["tomorrow evening", "yes"], ports);
     expect(ports.llmInputs).toHaveLength(0);
   });
 
   it("is called only for unclear text, with PII masked, and its intent is used", async () => {
-    const ports = makePorts({ understand: () => ({ intent: "provide_slot", dayOffset: 1, weekday: null, slot: "evening", wantsPrepaid: false, language: "en" }) });
+    const ports = makePorts({ nluMode: "hybrid", understand: () => llmUnderstanding({ intents: ["provide_slot"], day: { offset: 1, weekday: null, next_week: false, date_day: null, date_month: null }, slot: "evening", language: "en" }) });
     const r = await run(makeCtx("CUSTOMER_NOT_REACHABLE"), ["Kavya here, ring 9876543210 when the fellow reaches"], ports);
     expect(ports.llmInputs).toHaveLength(1);
     expect(ports.llmInputs[0].maskedText).not.toContain("9876543210");
@@ -400,7 +401,7 @@ describe("LLM fallback", () => {
   });
 
   it("an LLM failure leaves the rules' answer standing", async () => {
-    const ports = makePorts({ understand: () => null });
+    const ports = makePorts({ understand: () => null, nluMode: "hybrid" });
     const r = await run(makeCtx("CUSTOMER_NOT_REACHABLE"), ["blah xyz qwop"], ports);
     expect(r.last.replies[0]).toMatch(/didn't quite get that/);
   });

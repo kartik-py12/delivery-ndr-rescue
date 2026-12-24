@@ -1,7 +1,7 @@
 // Shared fixtures for the agent tests (not a test file itself).
 import { resolveBrandConfig, type BrandConfig } from "@/lib/brands/config";
 import { handleCustomerMessage, startConversation } from "@/lib/agent/engine";
-import type { AgentContext, AgentPorts, AgentState, ExecuteResult, LlmUnderstandInput, LlmUnderstanding, PendingAction, TurnResult } from "@/lib/agent/types";
+import type { AgentContext, AgentPorts, AgentState, ExecuteResult, LlmUnderstandInput, LlmUnderstanding, NluMode, PendingAction, TurnResult } from "@/lib/agent/types";
 import type { ReasonCode } from "@/lib/tms/types";
 
 export const MON_10 = new Date("2026-12-28T04:30:00.000Z"); // Monday 10:00 IST
@@ -38,7 +38,9 @@ export interface FakePorts extends AgentPorts {
 export function makePorts(opts: {
   execute?: (a: PendingAction) => ExecuteResult;
   checkPincode?: (pin: string) => { valid: boolean; serviceable: boolean } | null;
-  understand?: (i: LlmUnderstandInput) => LlmUnderstanding | null;
+  understand?: (i: LlmUnderstandInput) => LlmUnderstanding | null | Promise<LlmUnderstanding | null>;
+  nluMode?: NluMode;
+  llmTimeoutMs?: number;
 } = {}): FakePorts {
   const p: FakePorts = {
     writes: [],
@@ -60,6 +62,8 @@ export function makePorts(opts: {
       return { ok: true };
     },
   };
+  if (opts.nluMode) p.nluMode = opts.nluMode;
+  if (opts.llmTimeoutMs) p.llmTimeoutMs = opts.llmTimeoutMs;
   if (opts.understand) {
     const u = opts.understand;
     p.understand = async (i) => {

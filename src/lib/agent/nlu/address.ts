@@ -182,7 +182,7 @@ function stripPreamble(t: string): string {
 }
 
 const PREAMBLE_WORDS = new Set(
-  ("address addr adress wrong galat missing incorrect correct new naya sahi full complete hai is tha was number ghar ka ki it its my mera " +
+  ("address addr adress wrong galat missing incorrect correct new naya sahi wala wali waala full complete hai is tha was number ghar ka ki it its my mera " +
     "phone mobile no contact call me on at " +
     "the please pls sorry hi hello sir madam bhaiya ji yeh ye this here here's heres and update change karo kar do de dijiye " +
     "पता गलत है नया सही मेरा पूरा यह कृपया முகவரி தவறு புதிய என் சரியான முழு")
@@ -202,7 +202,13 @@ export function parseAddress(text: string): ParsedAddress {
   let t = blankPhones(normalizeDigits(text)).replace(/\s+/g, " ").trim();
   const noLandmark = saysNoLandmark(t);
   const pin = extractPincode(t);
-  if (pin) t = (t.slice(0, pin.start) + " " + t.slice(pin.end)).trim();
+  if (pin) {
+    // A sentence after the pincode with no address in it ("... 411045. And I'll pay by UPI") is not line1.
+    const after = t.slice(pin.end);
+    const tail = /^\s*[.!?।]\s+(.+)$/u.exec(after)?.[1] ?? null;
+    const dropTail = tail !== null && !/\d/.test(tail) && !STREET_WORDS.test(tail) && !/\b(near|landmark|opp(osite)?)\b|ke\s+paas|के\s+पास/iu.test(tail);
+    t = (t.slice(0, pin.start) + " " + (dropTail ? "" : after)).trim();
+  }
   if (noLandmark) t = t.replace(NO_LANDMARK, " ");
   t = stripPreamble(t);
 

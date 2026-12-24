@@ -12,6 +12,26 @@ export const SLOTS: Slot[] = ["morning", "afternoon", "evening"];
 /** Minutes after IST midnight at which each slot ends. */
 export const SLOT_END_MIN: Record<Slot, number> = { morning: 12 * 60, afternoon: 16 * 60, evening: 20 * 60 };
 
+/**
+ * Per-brand calendar rules (DIY fields in the brand config). A brand can only TIGHTEN the platform
+ * limits: the window is clamped to 0..MAX_DAY_OFFSET and the slots to the platform's three.
+ */
+export interface DayRules {
+  maxOffset: number;
+  slots: Slot[];
+}
+
+export const DEFAULT_DAY_RULES: DayRules = { maxOffset: MAX_DAY_OFFSET, slots: SLOTS };
+
+export function dayRulesFor(cfg: { reattemptWindowDays?: number; allowedSlots?: readonly string[] } | null | undefined): DayRules {
+  const w = cfg?.reattemptWindowDays;
+  const maxOffset = typeof w === "number" && Number.isFinite(w) ? Math.max(0, Math.min(MAX_DAY_OFFSET, Math.floor(w))) : MAX_DAY_OFFSET;
+  const wanted = (cfg?.allowedSlots ?? []).filter((x): x is Slot => (SLOTS as string[]).includes(x));
+  // An empty list is a misconfiguration, not "no deliveries": keep the platform slots.
+  const slots = wanted.length ? SLOTS.filter((x) => wanted.includes(x)) : SLOTS;
+  return { maxOffset, slots };
+}
+
 export interface IstDay {
   offset: number;
   iso: string; // YYYY-MM-DD
@@ -48,44 +68,44 @@ export function slotOpen(now: Date, offset: number, slot: Slot): boolean {
   return istMinutes(now) < SLOT_END_MIN[slot];
 }
 
-export function openSlots(now: Date, offset: number): Slot[] {
-  if (offset < 0 || offset > MAX_DAY_OFFSET || dayInfo(now, offset).weekday === 0) return [];
-  return SLOTS.filter((s) => slotOpen(now, offset, s));
+export function openSlots(now: Date, offset: number, r: DayRules = DEFAULT_DAY_RULES): Slot[] {
+  if (offset < 0 || offset > r.maxOffset || dayInfo(now, offset).weekday === 0) return [];
+  return r.slots.filter((s) => slotOpen(now, offset, s));
 }
 
-export function isBookable(now: Date, offset: number, slot: Slot): boolean {
-  return openSlots(now, offset).includes(slot);
+export function isBookable(now: Date, offset: number, slot: Slot, r: DayRules = DEFAULT_DAY_RULES): boolean {
+  return openSlots(now, offset, r).includes(slot);
 }
 
 /** Offsets in the window that still have at least one open slot. */
-export function allowedOffsets(now: Date): number[] {
+export function allowedOffsets(now: Date, r: DayRules = DEFAULT_DAY_RULES): number[] {
   const out: number[] = [];
-  for (let o = 0; o <= MAX_DAY_OFFSET; o++) if (openSlots(now, o).length > 0) out.push(o);
+  for (let o = 0; o <= r.maxOffset; o++) if (openSlots(now, o, r).length > 0) out.push(o);
   return out;
 }
 
-export function windowHasSunday(now: Date): boolean {
-  for (let o = 0; o <= MAX_DAY_OFFSET; o++) if (dayInfo(now, o).weekday === 0) return true;
+export function windowHasSunday(now: Date, r: DayRules = DEFAULT_DAY_RULES): boolean {
+  for (let o = 0; o <= r.maxOffset; o++) if (dayInfo(now, o).weekday === 0) return true;
   return false;
 }
 
-export type DayProblem = "sunday" | "beyond_window" | "slot_passed" | "past_date" | "day_full";
+export type DayProblem = "sunday" | "beyond_window" | "slot_passed" | "past_date" | "day_full" | "slot_not_offered";
 
 export type SlotResolution =
   | { ok: true; offset: number; slot: Slot | null }
   | { ok: false; problem: DayProblem; suggestion: { offset: number; slot: Slot | null } | null };
 
-function fits(now: Date, offset: number, slot: Slot | null): boolean {
-  return slot ? isBookable(now, offset, slot) : openSlots(now, offset).length > 0;
+function fits(now: Date, offset: number, slot: Slot | null, r: DayRules): boolean {
+  return slot ? isBookable(now, offset, slot, r) : openSlots(now, offset, r).length > 0;
 }
 
-function firstFrom(now: Date, start: number, slot: Slot | null): number | null {
-  for (let o = Math.max(0, start); o <= MAX_DAY_OFFSET; o++) if (fits(now, o, slot)) return o;
+function firstFrom(now: Date, start: number, slot: Slot | null, r: DayRules): number | null {
+  for (let o = Math.max(0, start); o <= r.maxOffset; o++) if (fits(now, o, slot, r)) return o;
   return null;
 }
 
-function lastUpTo(now: Date, end: number, slot: Slot | null): number | null {
-  for (let o = Math.min(MAX_DAY_OFFSET, end); o >= 0; o--) if (fits(now, o, slot)) return o;
+function lastUpTo(now: Date, end: number, slot: Slot | null, r: DayRules): number | null {
+  for (let o = Math.min(r.maxOffset, end); o >= 0; o--) if (fits(now, o, slot, r)) return o;
   return null;
 }
 
@@ -94,29 +114,38 @@ function lastUpTo(now: Date, end: number, slot: Slot | null): number | null {
  * proposes the nearest allowed day. The slot is kept when the proposed day can take it; otherwise
  * the suggestion carries no slot and the caller asks for one.
  */
-export function resolveRequest(now: Date, offset: number, slot: Slot | null): SlotResolution {
-  if (offset >= 0 && offset <= MAX_DAY_OFFSET && fits(now, offset, slot)) return { ok: true, offset, slot };
+export function resolveRequest(now: Date, offset: number, slot: Slot | null, r: DayRules = DEFAULT_DAY_RULES): SlotResolution {
+  // A slot this brand does not offer: keep the day (or its nearest valid one) and let the customer
+  // pick from the offered slots; with a single offered slot, propose it directly.
+  if (slot && !r.slots.includes(slot)) {
+    const base = resolveRequest(now, offset, null, r);
+    const off = base.ok ? base.offset : (base.suggestion?.offset ?? null);
+    if (off === null) return { ok: false, problem: "slot_not_offered", suggestion: null };
+    const open = openSlots(now, off, r);
+    return { ok: false, problem: "slot_not_offered", suggestion: { offset: off, slot: open.length === 1 ? open[0] : null } };
+  }
+  if (offset >= 0 && offset <= r.maxOffset && fits(now, offset, slot, r)) return { ok: true, offset, slot };
 
   let problem: DayProblem;
   let candidate: number | null;
   if (offset < 0) {
     problem = "past_date";
-    candidate = firstFrom(now, 0, slot);
-  } else if (offset > MAX_DAY_OFFSET) {
+    candidate = firstFrom(now, 0, slot, r);
+  } else if (offset > r.maxOffset) {
     problem = "beyond_window";
-    candidate = lastUpTo(now, MAX_DAY_OFFSET, slot);
+    candidate = lastUpTo(now, r.maxOffset, slot, r);
   } else if (dayInfo(now, offset).weekday === 0) {
     problem = "sunday";
     // Prefer the day after (the customer said they are busy until then), else the day before.
-    candidate = fits(now, offset + 1, slot) && offset + 1 <= MAX_DAY_OFFSET ? offset + 1 : lastUpTo(now, offset - 1, slot);
+    candidate = fits(now, offset + 1, slot, r) && offset + 1 <= r.maxOffset ? offset + 1 : lastUpTo(now, offset - 1, slot, r);
   } else {
     // Today, but the slot (or every slot) is over: move to the next valid day.
     problem = slot ? "slot_passed" : "day_full";
-    candidate = firstFrom(now, offset + 1, slot);
+    candidate = firstFrom(now, offset + 1, slot, r);
   }
   if (candidate === null) {
     // No day in the window takes this slot; fall back to the nearest day with any slot.
-    const any = problem === "beyond_window" ? lastUpTo(now, MAX_DAY_OFFSET, null) : firstFrom(now, 0, null);
+    const any = problem === "beyond_window" ? lastUpTo(now, r.maxOffset, null, r) : firstFrom(now, 0, null, r);
     return { ok: false, problem, suggestion: any === null ? null : { offset: any, slot: null } };
   }
   return { ok: false, problem, suggestion: { offset: candidate, slot } };

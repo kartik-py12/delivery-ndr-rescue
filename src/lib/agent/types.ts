@@ -155,6 +155,12 @@ export const INTENTS: Intent[] = [
 
 export type Weekday = "sunday" | "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday";
 
+/** How customer messages are understood (env NLU_MODE; see src/lib/agent/arbitrate.ts). */
+export type NluMode = "rules" | "hybrid" | "llm_first";
+/** Which system prompt the LLM gets (env PROMPT_VARIANT): scenario skills, or one combined prompt. */
+export type PromptVariant = "skills" | "combined";
+export type Confirmation = "yes" | "no" | "none";
+
 /** What the LLM sees: masked text and the dialogue position, never names, phones or addresses. */
 export interface LlmUnderstandInput {
   reason: ReasonCode;
@@ -162,16 +168,51 @@ export interface LlmUnderstandInput {
   openQuestion: OpenQuestion;
   lang: Lang;
   maskedText: string;
+  /** The read-back waiting for a yes, if any (only its type: the details may hold PII). */
+  pending?: PendingAction["type"] | null;
+  goal?: Goal | null;
 }
 
-/** What the LLM may return: an intent and slot fields only. Reply text always comes from templates. */
+/** Address pieces as the model returns them: strings that may hold placeholders (<ADDR_1>, <PIN_1>). */
+export interface LlmAddress {
+  line1: string | null;
+  landmark: string | null;
+  city: string | null;
+  pincode: string | null;
+}
+
+/**
+ * What the LLM may return: meaning and slot fields only, never reply text. Dates come back as a
+ * relative day, a weekday or a calendar date; code turns them into a real date and applies the
+ * window / Sunday / past-slot rules.
+ */
 export interface LlmUnderstanding {
+  /** The main intent (first of `intents`); kept for callers that read one label. */
   intent: Intent;
+  intents: Intent[];
+  language: Lang | null;
+  confirmation: Confirmation;
   dayOffset: number | null;
   weekday: Weekday | null;
+  nextWeek: boolean;
+  explicitDate: { day: number; month: number | null } | null;
   slot: Slot | null;
+  anySlot: boolean;
+  address: LlmAddress | null;
   wantsPrepaid: boolean;
-  language: Lang | null;
+  refuses: boolean;
+  neverOrdered: boolean;
+  wantsReturn: boolean;
+  acceptsDelivery: boolean;
+  abuse: boolean;
+  offTopic: boolean;
+  discountAsk: boolean;
+  asksBot: boolean;
+  asksHuman: boolean;
+  optOut: boolean;
+  changeRequest: boolean;
+  /** 0..1, the model's own estimate. */
+  confidence: number;
 }
 
 export interface AgentPorts {
@@ -180,6 +221,10 @@ export interface AgentPorts {
   execute(action: PendingAction): Promise<ExecuteResult>;
   optOut(): Promise<{ ok: boolean }>;
   understand?(input: LlmUnderstandInput): Promise<LlmUnderstanding | null>;
+  /** Overrides env NLU_MODE. Default: llm_first when `understand` is set, else rules. */
+  nluMode?: NluMode;
+  /** Hard cap on one understanding call, after which the rules' reading stands (default 6500 ms). */
+  llmTimeoutMs?: number;
 }
 
 export interface StartResult {
