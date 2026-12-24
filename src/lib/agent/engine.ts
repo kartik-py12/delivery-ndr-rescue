@@ -153,6 +153,8 @@ class Turn {
   decisions: Decision[] = [];
   outcome?: Outcome;
   handoff?: { reason: string };
+  /** The customer's raw message this turn (server-side only; never sent to the LLM). */
+  raw = "";
 
   constructor(
     readonly ctx: AgentContext,
@@ -446,6 +448,23 @@ function mergeLine1(old: string | undefined, cand: string): string {
   return cand;
 }
 
+/**
+ * When the pincode is missing or wrong, look up the place the customer named (even misspelt or in
+ * Devanagari/Tamil) and suggest likely pincodes. Never adopted silently: the customer must reply
+ * with the pincode, which then goes through the TMS serviceability check.
+ */
+function pincodeHint(t: Turn, ports: AgentPorts): string | null {
+  if (!ports.suggestPincodes || !t.raw) return null;
+  try {
+    const sug = ports.suggestPincodes(t.raw, { city: t.ctx.currentAddress.city });
+    if (!sug || !sug.candidates.length) return null;
+    t.decide("pincode_suggested", { place: sug.place, candidates: sug.candidates.map((c) => c.pincode) });
+    return T.pincodeSuggestion(t.lang, sug.place, sug.candidates.slice(0, 3));
+  } catch {
+    return null;
+  }
+}
+
 async function addressFlow(t: Turn, u: Understanding, ports: AgentPorts, prefix: string[] = []): Promise<void> {
   const { ctx, s, lang } = t;
   for (const x of prefix) t.say(x);
@@ -484,7 +503,8 @@ async function addressFlow(t: Turn, u: Understanding, ports: AgentPorts, prefix:
       s.rejectedPincodes.push(pin);
       delete d.pincode;
       t.decide("pincode_rejected", { pincode: pin, reason: "invalid" });
-      return t.ask("pincode", T.pincodeInvalid(lang, pin));
+      const hint = pincodeHint(t, ports);
+      return t.ask("pincode", hint ? `${T.pincodeInvalid(lang, pin)} ${hint}` : T.pincodeInvalid(lang, pin));
     }
     if (check && !check.serviceable) {
       s.rejectedPincodes.push(pin);
@@ -498,7 +518,9 @@ async function addressFlow(t: Turn, u: Understanding, ports: AgentPorts, prefix:
   if (missing.length) {
     if (missing.includes("landmark")) d.landmarkAsked = true;
     const nothingUsable = fresh && missing.length === 3;
-    return t.ask(missing.length === 1 && missing[0] === "pincode" ? "pincode" : "address", T.askAddressPieces(lang, missing, nothingUsable));
+    const ask = T.askAddressPieces(lang, missing, nothingUsable);
+    const hint = missing.includes("pincode") ? pincodeHint(t, ports) : null;
+    return t.ask(missing.length === 1 && missing[0] === "pincode" ? "pincode" : "address", hint ? `${ask} ${hint}` : ask);
   }
   if (d.landmark === undefined) d.landmark = null; // asked once already; "no landmark" is allowed
   const p: PendingAction = { type: "address_update", line1: d.line1!, landmark: d.landmark, city: d.city ?? ctx.currentAddress.city, pincode: d.pincode! };
@@ -873,6 +895,7 @@ export function startConversation(ctx: AgentContext): StartResult {
 export async function handleCustomerMessage(ctx: AgentContext, state: AgentState, text: string, ports: AgentPorts): Promise<TurnResult> {
   const s = clone(state);
   const t = new Turn(ctx, s);
+  t.raw = text ?? "";
   const msg = (text ?? "").trim();
   if (!msg) return t.result();
   s.counters.turns++;

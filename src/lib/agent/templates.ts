@@ -390,6 +390,20 @@ export function pincodeNotServiceable(p: Persona, pin: string, canReturn: boolea
   }
 }
 
+export function pincodeSuggestion(lang: Lang, place: string, c: { pincode: string; locality: string; district: string }[]): string {
+  const list = c.map((x) => `${x.pincode} (${x.locality})`).join(", ");
+  switch (lang) {
+    case "en":
+      return `Pincodes for ${place} include ${list}. Please reply with yours.`;
+    case "hinglish":
+      return `${place} ke pincodes mein ${list} hain. Apna sahi pincode bhej dijiye.`;
+    case "hi":
+      return `${place} के पिनकोड में ${list} शामिल हैं। कृपया अपना सही पिनकोड भेजिए।`;
+    case "ta":
+      return `${place} பகுதியின் பின்கோடுகளில் ${list} உள்ளன. உங்கள் சரியான பின்கோடை அனுப்புங்கள்.`;
+  }
+}
+
 export function askPincodeOnly(lang: Lang): string {
   return askAddressPieces(lang, ["pincode"], true);
 }

@@ -221,6 +221,8 @@ export interface AgentPorts {
   execute(action: PendingAction): Promise<ExecuteResult>;
   optOut(): Promise<{ ok: boolean }>;
   understand?(input: LlmUnderstandInput): Promise<LlmUnderstanding | null>;
+  /** Optional: pincodes for a place the customer named (India Post directory). Runs on raw text, server-side. */
+  suggestPincodes?(text: string, ctx: { city?: string }): PincodeSuggestion | null;
   /** Overrides env NLU_MODE. Default: llm_first when `understand` is set, else rules. */
   nluMode?: NluMode;
   /** Hard cap on one understanding call, after which the rules' reading stands (default 6500 ms). */
@@ -239,4 +241,9 @@ export interface TurnResult {
   outcome?: Outcome;
   handoff?: { reason: string };
   decisions: Decision[];
+}
+
+export interface PincodeSuggestion {
+  place: string;
+  candidates: { pincode: string; locality: string; district: string; state: string }[];
 }
