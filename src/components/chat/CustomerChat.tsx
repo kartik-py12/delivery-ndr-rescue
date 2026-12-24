@@ -36,6 +36,9 @@ const CHIPS: Record<string, string[]> = {
   ta: ["ஆம், சரி", "நாளை மாலை", "முகவரி மாற்ற வேண்டும்", "ஆன்லைனில் செலுத்துகிறேன்"],
 };
 
+// Resolved, handed to the desk, opted out or gone quiet: nothing left for a quick reply to answer.
+const FINISHED_STATUSES = new Set(["resolved", "closed", "opted_out", "handed_off", "no_reply"]);
+
 const COPY: Record<string, { placeholder: string; notice: string; optedOut: string; closed: string; call: string; online: string; typing: string }> = {
   en: {
     placeholder: "Message",
@@ -176,7 +179,9 @@ export function CustomerChat({
   const optedOut = convo.status === "opted_out";
   const disabled = closed || optedOut;
   const lastMsg = messages.at(-1);
-  const showChips = !disabled && !waiting && !!lastMsg && lastMsg.author !== "customer" && !text;
+  // Quick replies only make sense while the bot is still collecting an answer.
+  const finished = FINISHED_STATUSES.has(convo.status);
+  const showChips = !disabled && !finished && !waiting && !!lastMsg && lastMsg.author !== "customer" && !text;
   // Blue ticks once anyone on the business side has answered after the customer's message.
   const lastBusinessId = [...messages].reverse().find((m) => m.author !== "customer")?.id ?? 0;
   const dayBreaks = messages.map((m, i) => i === 0 || formatDay(m.created_at) !== formatDay(messages[i - 1].created_at));
