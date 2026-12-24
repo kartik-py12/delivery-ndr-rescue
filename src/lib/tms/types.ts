@@ -89,3 +89,34 @@ export class TmsError extends Error {
     super(message);
   }
 }
+
+// ---- Added by the TMS client module (additive only). ----
+
+/** One HTTP attempt against the TMS. Never carries the API key, phone numbers or addresses. */
+export interface TmsCallEvent {
+  type: "tms_call";
+  method: string;
+  path: string;
+  status: number | "network_error" | "timeout";
+  attempt: number;
+  ms: number;
+  idempotencyKey?: string;
+  replayed?: boolean;
+  verifiedByRead?: boolean;
+  note?: string;
+}
+
+/** The end result of one logical write (after all retries), for the per-shipment timeline. */
+export interface TmsWriteEvent {
+  type: "tms_write";
+  awb: string;
+  action: WriteAction["kind"];
+  idempotencyKey: string;
+  result: "succeeded" | "cached" | "failed" | "blocked" | "unknown";
+  code?: string;
+  attempts: number;
+  replayed?: boolean;
+  verifiedByRead?: boolean;
+}
+
+export type TmsEvent = TmsCallEvent | TmsWriteEvent;
