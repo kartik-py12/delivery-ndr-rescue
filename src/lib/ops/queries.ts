@@ -3,11 +3,22 @@
 import { connection } from "next/server";
 import { sql } from "@/lib/db";
 import { firstName, maskPhone } from "./format";
-import type { QueueFilters } from "./filters";
-import type { ChatMessage, ConversationDetail, QueuePage, QueueRow, ShipmentView, TimelineEvent, TmsWriteRow } from "./types";
+import type { QueueFilters, QueueView } from "./filters";
+import type { ActivityItem, ChatMessage, ConversationDetail, QueueCounts, QueuePage, QueueRow, ShipmentView, TimelineEvent, TmsWriteRow } from "./types";
 
 // A conversation needs a person when the bot handed it off, or a desk agent holds it and it is still open.
 export const NEEDS_ATTENTION_SQL = `(c.status = 'handed_off' OR (c.takeover_by IS NOT NULL AND c.status NOT IN ('resolved','closed','opted_out')))`;
+
+// "Today" is the desk's day in IST, whatever zone the database runs in.
+const IST_TODAY_SQL = `(date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata')`;
+
+/** SQL for each saved view. Kept in one place so the list and its counts can never disagree. */
+export const VIEW_SQL: Record<Exclude<QueueView, "all">, string> = {
+  attention: NEEDS_ATTENTION_SQL,
+  confirming: `(c.status = 'awaiting_confirmation')`,
+  resolved_today: `(c.outcome IS NOT NULL AND c.resolved_at >= ${IST_TODAY_SQL})`,
+  opted_out: `(c.status = 'opted_out' OR c.outcome = 'opt_out')`,
+};
 
 const iso = (v: unknown): string | null => (v ? new Date(v as string).toISOString() : null);
 const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
@@ -50,7 +61,7 @@ function buildWhere(f: QueueFilters, user: string | null, params: unknown[], inc
   if (f.takeover === "taken") where.push("c.takeover_by IS NOT NULL");
   if (f.takeover === "bot") where.push("c.takeover_by IS NULL");
   if (f.takeover === "mine" && user) add("c.takeover_by = ?", user);
-  if (includeView && f.view === "attention") where.push(NEEDS_ATTENTION_SQL);
+  if (includeView && f.view && f.view !== "all") where.push(VIEW_SQL[f.view]);
   return where.length ? `WHERE ${where.join(" AND ")}` : "";
 }
 
@@ -140,14 +151,26 @@ function toQueueRow(r: QueueDbRow): QueueRow {
   };
 }
 
-export async function countQueue(f: QueueFilters, user: string | null = null): Promise<{ all: number; attention: number }> {
+export async function countQueue(f: QueueFilters, user: string | null = null): Promise<QueueCounts> {
   const params: unknown[] = [];
   const where = buildWhere({ ...f, view: undefined }, user, params, false);
-  const { rows } = await sql<{ total: string; attention: string }>(
-    `SELECT count(*) AS total, count(*) FILTER (WHERE ${NEEDS_ATTENTION_SQL}) AS attention FROM conversations c ${where}`,
+  const { rows } = await sql<Record<string, string>>(
+    `SELECT count(*) AS total,
+            count(*) FILTER (WHERE ${VIEW_SQL.attention}) AS attention,
+            count(*) FILTER (WHERE ${VIEW_SQL.confirming}) AS confirming,
+            count(*) FILTER (WHERE ${VIEW_SQL.resolved_today}) AS resolved_today,
+            count(*) FILTER (WHERE ${VIEW_SQL.opted_out}) AS opted_out
+       FROM conversations c ${where}`,
     params,
   );
-  return { all: Number(rows[0]?.total ?? 0), attention: Number(rows[0]?.attention ?? 0) };
+  const r = rows[0] ?? {};
+  return {
+    all: Number(r.total ?? 0),
+    attention: Number(r.attention ?? 0),
+    confirming: Number(r.confirming ?? 0),
+    resolvedToday: Number(r.resolved_today ?? 0),
+    optedOut: Number(r.opted_out ?? 0),
+  };
 }
 
 export async function listFilterValues(): Promise<{ brands: string[] }> {
@@ -161,8 +184,25 @@ export async function getConversation(id: string): Promise<ConversationDetail | 
     `SELECT c.*, ${NEEDS_ATTENTION_SQL} AS needs_attention FROM conversations c WHERE c.id = $1`,
     [id],
   );
-  const c = rows[0];
-  if (!c) return null;
+  return rows[0] ? buildDetail(rows[0]) : null;
+}
+
+/**
+ * Judge mode: the ops view of a demo conversation, looked up by its customer link token. Only
+ * demo conversations are served, so a token can never expose a real customer's desk view.
+ */
+export async function getDemoDetailByToken(token: string): Promise<ConversationDetail | null> {
+  await connection();
+  const { rows } = await sql(
+    `SELECT c.*, ${NEEDS_ATTENTION_SQL} AS needs_attention FROM conversations c WHERE c.channel_token = $1 AND c.source = 'demo'`,
+    [token],
+  );
+  return rows[0] ? buildDetail(rows[0]) : null;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function buildDetail(c: any): Promise<ConversationDetail> {
+  const id: string = c.id;
 
   const [ship, msgs, evs, writes, llm] = await Promise.all([
     sql(`SELECT * FROM shipments WHERE tms_key_id = $1 AND awb = $2`, [c.tms_key_id, c.awb]),
@@ -279,12 +319,67 @@ export async function getChatMessages(conversationId: string, afterId = 0) {
 /** Small public numbers for the landing page; aggregate only, nothing per customer. */
 export async function publicStats() {
   await connection(); // live data: never part of a prerendered shell
-  const { rows } = await sql<{ contacted: string; rescued: string; resolved: string }>(
+  const { rows } = await sql<{ contacted: string; rescued: string; resolved: string; median_resolve: string | null; writes: string; doubles: string }>(
     `SELECT count(*) FILTER (WHERE EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id AND m.author = 'bot')) AS contacted,
             count(*) FILTER (WHERE c.outcome IN ('reattempt','address_update','prepaid')) AS rescued,
-            count(*) FILTER (WHERE c.outcome IS NOT NULL) AS resolved
+            count(*) FILTER (WHERE c.outcome IS NOT NULL) AS resolved,
+            percentile_cont(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM c.resolved_at - c.started_at))
+              FILTER (WHERE c.resolved_at IS NOT NULL AND c.resolved_at >= c.started_at AND c.outcome IN ('reattempt','address_update','prepaid')) AS median_resolve,
+            (SELECT count(*) FROM tms_writes WHERE status = 'succeeded') AS writes,
+            (SELECT count(*) FROM (SELECT 1 FROM tms_writes WHERE action = 'reattempt' AND status = 'succeeded' GROUP BY tms_key_id, awb HAVING count(*) > 1) d) AS doubles
        FROM conversations c`,
   );
   const r = rows[0];
-  return { contacted: Number(r?.contacted ?? 0), rescued: Number(r?.rescued ?? 0), resolved: Number(r?.resolved ?? 0) };
+  return {
+    contacted: Number(r?.contacted ?? 0),
+    rescued: Number(r?.rescued ?? 0),
+    resolved: Number(r?.resolved ?? 0),
+    medianResolveSec: r?.median_resolve === null || r?.median_resolve === undefined ? null : Number(r.median_resolve),
+    writes: Number(r?.writes ?? 0),
+    doubleReattempts: Number(r?.doubles ?? 0),
+  };
+}
+
+// Event types worth a line in the live feed; message traffic and raw TMS calls stay in the timeline.
+const FEED_TYPES = [
+  "ndr_received",
+  "resolved",
+  "handoff",
+  "takeover",
+  "release",
+  "opt_out",
+  "reminder_sent",
+  "tms_write",
+  "tms_write_unknown",
+  "tms_write_failed",
+  "tms_write_deduped",
+  "voice_call_started",
+];
+const FEED_DECISIONS = ["confirmation_requested", "guard_blocked", "no_promise", "language_changed", "pincode_rejected", "closed_abuse"];
+
+/** Latest notable events across every shipment, newest first. `afterId` returns only newer ones. */
+export async function listRecentEvents(opts: { limit?: number; afterId?: number } = {}): Promise<ActivityItem[]> {
+  await connection();
+  const limit = Math.min(Math.max(opts.limit ?? 30, 1), 100);
+  const { rows } = await sql(
+    `SELECT e.id, e.type, e.conversation_id, e.awb, e.payload, e.created_at, s.customer_name, COALESCE(c.brand, s.brand) AS brand
+       FROM events e
+       LEFT JOIN conversations c ON c.id = e.conversation_id
+       LEFT JOIN shipments s ON s.tms_key_id = e.tms_key_id AND s.awb = e.awb
+      WHERE e.id > $1
+        AND (e.type = ANY($2::text[]) OR (e.type = 'decision' AND e.payload->>'kind' = ANY($3::text[])))
+      ORDER BY e.id DESC
+      LIMIT $4`,
+    [opts.afterId ?? 0, FEED_TYPES, FEED_DECISIONS, limit],
+  );
+  return rows.map((e) => ({
+    id: Number(e.id),
+    type: e.type,
+    conversationId: e.conversation_id,
+    awb: e.awb,
+    customerFirstName: firstName(e.customer_name),
+    brand: e.brand ?? null,
+    payload: obj(e.payload),
+    createdAt: iso(e.created_at)!,
+  }));
 }

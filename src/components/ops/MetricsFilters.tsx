@@ -4,6 +4,9 @@ import { useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import clsx from "clsx";
 import { RANGE_OPTIONS } from "@/lib/ops/filters";
+import { Segmented } from "@/components/ui/primitives";
+
+const select = "h-8 rounded-md border border-line bg-surface px-2.5 text-[13px] text-ink-2 outline-none focus:border-accent";
 
 export function MetricsFilters({ range, brand, source, brands }: { range: string; brand?: string; source?: string; brands: string[] }) {
   const router = useRouter();
@@ -24,21 +27,9 @@ export function MetricsFilters({ range, brand, source, brands }: { range: string
     return () => clearInterval(t);
   }, [router]);
 
-  const select = "h-8 rounded-lg border border-zinc-200 bg-white px-2.5 text-[13px] text-zinc-700 outline-none focus:border-zinc-400";
   return (
-    <div className={clsx("flex flex-wrap items-center gap-2 transition-opacity", pending && "opacity-60")}>
-      <div className="inline-flex rounded-lg bg-zinc-100 p-0.5">
-        {RANGE_OPTIONS.map((o) => (
-          <button
-            key={o.value}
-            type="button"
-            onClick={() => go({ range: o.value })}
-            className={clsx("rounded-md px-2.5 py-1 text-[13px] font-medium", range === o.value ? "bg-white text-zinc-900 shadow-sm" : "text-zinc-500 hover:text-zinc-800")}
-          >
-            {o.label}
-          </button>
-        ))}
-      </div>
+    <div className={clsx("flex flex-wrap items-center gap-2 transition-opacity", pending && "opacity-60")} aria-busy={pending}>
+      <Segmented label="Time range" value={range} onChange={(v) => go({ range: v })} options={RANGE_OPTIONS.map((o) => ({ value: o.value, label: o.label }))} />
       <select aria-label="Brand" value={brand ?? ""} onChange={(e) => go({ brand: e.target.value || undefined })} className={select}>
         <option value="">All brands</option>
         {brands.map((b) => (

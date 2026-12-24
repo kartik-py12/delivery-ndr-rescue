@@ -35,19 +35,22 @@ async function ConversationLoader({ params }: { params: PageProps<"/ops/c/[id]">
 
 function ConversationSkeleton() {
   return (
-    <div className="flex h-[calc(100dvh-3.5rem)] flex-col lg:h-dvh">
-      <div className="border-b border-zinc-200 bg-white px-6 py-3">
+    <div className="flex h-[calc(100dvh-3rem)] flex-col lg:h-dvh" aria-busy="true" aria-label="Loading the conversation">
+      <div className="border-b border-line bg-surface px-5 py-3">
         <Skeleton className="h-5 w-56" />
         <Skeleton className="mt-2 h-3 w-80" />
       </div>
-      <div className="flex flex-1 gap-4 p-6">
-        <div className="flex-1 space-y-4">
+      <div className="flex flex-1">
+        <div className="flex-1 space-y-4 p-6">
           {Array.from({ length: 6 }).map((_, i) => (
             <Skeleton key={i} className={i % 2 ? "ml-auto h-14 w-2/3" : "h-14 w-1/2"} />
           ))}
         </div>
-        <Skeleton className="hidden h-96 w-[330px] xl:block" />
-        <Skeleton className="hidden h-96 w-[400px] xl:block" />
+        <div className="hidden w-[420px] border-l border-line bg-surface p-4 xl:block">
+          <Skeleton className="h-8 w-full" />
+          <Skeleton className="mt-4 h-40 w-full" />
+          <Skeleton className="mt-4 h-64 w-full" />
+        </div>
       </div>
     </div>
   );

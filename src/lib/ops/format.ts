@@ -45,30 +45,37 @@ export const RESCUED_OUTCOMES = ["reattempt", "address_update", "prepaid"] as co
 
 export const SOURCES = ["live", "demo", "eval"] as const;
 
-export type Tone = "neutral" | "emerald" | "amber" | "rose" | "sky" | "violet" | "zinc";
+/** Semantic tones: accent = in progress, ok = rescued / succeeded, warn = needs a human, bad = RTO / failed / opted out. */
+export type Tone = "neutral" | "accent" | "ok" | "warn" | "bad";
 
 export function statusTone(status: string): Tone {
   switch (status) {
     case "active":
-      return "sky";
     case "awaiting_confirmation":
-      return "violet";
+      return "accent";
     case "resolved":
-      return "emerald";
+      return "ok";
     case "handed_off":
-      return "amber";
+      return "warn";
     case "opted_out":
-      return "rose";
+      return "bad";
     default:
-      return "zinc";
+      return "neutral";
   }
 }
 
 export function outcomeTone(outcome: string | null | undefined): Tone {
-  if (!outcome) return "zinc";
-  if ((RESCUED_OUTCOMES as readonly string[]).includes(outcome)) return "emerald";
-  if (outcome === "rto" || outcome === "opt_out") return "rose";
-  return "zinc";
+  if (!outcome) return "neutral";
+  if ((RESCUED_OUTCOMES as readonly string[]).includes(outcome)) return "ok";
+  if (outcome === "rto" || outcome === "opt_out") return "bad";
+  if (outcome === "handed_off") return "warn";
+  return "neutral";
+}
+
+/** "DLV12344521" -> "…4521": enough for the desk to say an AWB out loud. */
+export function awbTail(awb: string | null | undefined): string {
+  if (!awb) return "—";
+  return `…${awb.slice(-4)}`;
 }
 
 export function label(map: Record<string, string>, key: string | null | undefined, fallback = "—"): string {
@@ -150,7 +157,7 @@ export function displayName(user: string | null | undefined): string {
   return user ? user.charAt(0).toUpperCase() + user.slice(1) : "";
 }
 
-const IST = "Asia/Kolkata";
+export const IST = "Asia/Kolkata";
 
 /** Desk works in IST; formatting with a fixed zone also keeps server and client renders identical. */
 export function formatClock(iso: string | null | undefined, seconds = false): string {
@@ -174,4 +181,17 @@ export function formatDelta(ms: number): string {
   if (ms < 1000) return `+${Math.round(ms)}ms`;
   if (ms < 60_000) return `+${(ms / 1000).toFixed(1)}s`;
   return `+${formatDuration(ms / 1000)}`;
+}
+
+/** Full IST timestamp with seconds for audit views: "24 Dec, 14:03:07". */
+export function formatStamp(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  return new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false, timeZone: IST });
+}
+
+/** Compact counts for tight tiles: 1,284 -> "1,284"; 12,900 -> "12.9K". */
+export function formatCompact(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return "—";
+  if (Math.abs(value) < 10_000) return value.toLocaleString("en-IN");
+  return Intl.NumberFormat("en-IN", { notation: "compact", maximumFractionDigits: 1 }).format(value);
 }

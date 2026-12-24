@@ -6,47 +6,43 @@ import { LoginForm } from "./LoginForm";
 
 export const metadata: Metadata = { title: "Sign in" };
 
+const POINTS = [
+  ["Queue", "Saved views for what needs a person, live as the agent works."],
+  ["Conversation", "The agent's reasoning per turn, every TMS write, one key to take over."],
+  ["Rules", "Per-brand tone, fixes, languages and wording, versioned with restore."],
+  ["Metrics", "Rescued %, time to resolve and ₹ per rescued shipment against the ₹10 line."],
+];
+
 export default function LoginPage() {
   return (
-    <div className="grid min-h-dvh lg:grid-cols-[1fr_1.1fr]">
-      <div className="flex flex-col px-6 py-8 sm:px-12">
-        <Link href="/" className="w-fit">
+    <div className="grid min-h-dvh bg-canvas lg:grid-cols-[1fr_1fr]">
+      <div className="flex flex-col px-6 py-6 sm:px-12">
+        <Link href="/" className="w-fit" aria-label="Dellivery NDR Rescue home">
           <Logo />
         </Link>
         <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-12">
-          <h1 className="text-2xl font-semibold tracking-tight">Sign in to the NDR desk</h1>
-          <p className="mt-1.5 text-sm text-zinc-500">Live queue, conversations, takeover and pilot metrics.</p>
+          <h1 className="text-[22px] font-semibold tracking-[-0.02em]">Sign in to the NDR desk</h1>
+          <p className="mt-1.5 text-[13.5px] text-ink-3">For the Dellivery desk and ops team.</p>
           <div className="mt-8">
             <Suspense fallback={<div className="h-56" />}>
               <LoginForm />
             </Suspense>
           </div>
-          <div className="mt-8 rounded-lg border border-dashed border-zinc-300 bg-zinc-50 p-3 text-xs text-zinc-600">
-            <p className="font-medium text-zinc-800">Test logins</p>
-            <p className="mt-1 font-mono">ritu / ritu-demo · fatima / fatima-demo</p>
+          <div className="mt-8 rounded-md border border-dashed border-line-strong bg-surface p-3 text-xs text-ink-2">
+            <p className="font-medium text-ink">Test logins</p>
+            <p className="num mt-1 font-mono">ritu / ritu-demo · fatima / fatima-demo</p>
           </div>
         </div>
       </div>
-      <div className="relative hidden overflow-hidden bg-zinc-950 lg:block">
-        <div className="absolute inset-0 bg-[radial-gradient(60%_50%_at_70%_30%,rgba(16,185,129,0.25),transparent)]" />
-        <div className="relative flex h-full flex-col justify-end p-12 text-zinc-100">
-          <blockquote className="max-w-md text-lg leading-relaxed text-zinc-200">
-            “Show me only the cases the bot couldn&apos;t close — with the whole chat and every TMS write — and let me take over in one click.”
-          </blockquote>
-          <p className="mt-4 text-sm text-zinc-400">NDR desk brief, Gurugram</p>
-          <div className="mt-10 grid max-w-md grid-cols-3 gap-3 text-sm">
-            {[
-              ["4", "languages"],
-              ["5", "NDR reasons"],
-              ["0", "duplicate re-attempts"],
-            ].map(([n, l]) => (
-              <div key={l} className="rounded-lg border border-white/10 bg-white/5 p-3">
-                <div className="text-xl font-semibold text-white">{n}</div>
-                <div className="text-xs text-zinc-400">{l}</div>
-              </div>
-            ))}
-          </div>
-        </div>
+      <div className="hidden border-l border-line bg-surface lg:flex lg:flex-col lg:justify-center lg:px-14">
+        <ul className="max-w-md divide-y divide-line border-y border-line">
+          {POINTS.map(([title, text]) => (
+            <li key={title} className="py-4">
+              <p className="text-[14px] font-semibold text-ink">{title}</p>
+              <p className="mt-1 text-[13.5px] leading-relaxed text-ink-2">{text}</p>
+            </li>
+          ))}
+        </ul>
       </div>
     </div>
   );

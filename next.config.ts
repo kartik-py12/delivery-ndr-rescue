@@ -5,7 +5,15 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   // Files read at runtime from disk must be traced into the serverless bundle.
   outputFileTracingIncludes: {
-    "/**": ["./db/migrations/*.sql", "./data/ndr_events.jsonl", "./eval/report.json"],
+    "/**": [
+      "./db/migrations/*.sql",
+      "./data/ndr_events.jsonl",
+      "./data/sample_conversations.jsonl",
+      "./data/extra_conversations.jsonl",
+      "./data/splits.json",
+      "./data/geo/pincodes.json",
+      "./eval/*.json",
+    ],
   },
   partialPrefetching: true,
   turbopack: {

@@ -34,7 +34,8 @@ export async function POST(request: NextRequest) {
   if (limited(ip)) return jsonError(429, "rate_limited", "Too many demo chats in a minute. Try again shortly.");
   try {
     const { conversationId, channelToken } = await startDemoConversation(parsed.data);
-    return json({ conversationId, channelToken, url: `/c/${channelToken}` }, { status: 201 });
+    // url stays the plain customer chat for older clients; judgeUrl opens the split view.
+    return json({ conversationId, channelToken, url: `/c/${channelToken}`, judgeUrl: `/demo/${channelToken}` }, { status: 201 });
   } catch (e) {
     return serviceError(e);
   }

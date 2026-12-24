@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false }, // the token is a secret link
   referrer: "no-referrer",
 };
-export const viewport: Viewport = { themeColor: "#075e54" };
+export const viewport: Viewport = { themeColor: "#0b5f55" };
 
 export default function ChatPage({ params }: PageProps<"/c/[token]">) {
   return (
@@ -27,13 +27,19 @@ async function ChatLoader({ params }: { params: PageProps<"/c/[token]">["params"
   const convo = await getChatByToken(token);
   if (!convo) notFound();
   const messages = await getChatMessages(convo.id);
-  return <CustomerChat token={token} initial={{ conversation: { brand: convo.brand, status: convo.status, language: convo.language }, messages }} />;
+  return (
+    <CustomerChat
+      token={token}
+      initial={{ conversation: { brand: convo.brand, status: convo.status, language: convo.language }, messages }}
+      voiceEnabled={process.env.NEXT_PUBLIC_VOICE_ENABLED === "true"}
+    />
+  );
 }
 
 function ChatSkeleton() {
   return (
-    <div className="flex h-dvh flex-col bg-zinc-200 sm:items-center sm:justify-center sm:p-6">
-      <div className="flex h-full w-full flex-col overflow-hidden bg-white sm:h-[min(860px,100%)] sm:max-w-[440px] sm:rounded-[28px] sm:shadow-2xl">
+    <div className="flex h-dvh flex-col bg-[#dfe3e6] sm:items-center sm:justify-center sm:p-6">
+      <div className="flex h-full w-full flex-col overflow-hidden bg-white sm:h-[min(860px,100%)] sm:max-w-[430px] sm:rounded-[26px] sm:shadow-2xl">
         <div className="h-14 bg-wa-header" />
         <div className="wa-wallpaper flex-1" />
         <div className="h-14 bg-[#f0f2f5]" />

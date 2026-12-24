@@ -323,28 +323,43 @@ async function main() {
       const state: Record<string, unknown> = { step: "start" };
 
       const bot = (key: string, extra: Record<string, string | number> = {}, template = key) => {
+        const before = t;
         step(2_000, 6_000);
         const text = fill(T[key][lang], { ...vars, ...extra });
-        msgs.push({ direction: "out", author: "bot", text, at: at(), meta: { template } });
-        evs.push({ type: "message_out", payload: { author: "bot", template, chars: text.length }, at: at() });
+        const afterCustomer = msgs.at(-1)?.author === "customer";
+        msgs.push({ direction: "out", author: "bot", text, at: at(), meta: afterCustomer ? { template, turn_ms: t - before } : { template } });
+        evs.push({ type: "message_out", payload: { author: "bot", preview: text.slice(0, 60) }, at: at() });
       };
       const cust = (key: string, extra: Record<string, string | number> = {}, gapMin = 1, gapMax = 25) => {
         step(gapMin * 60_000, gapMax * 60_000);
         const text = fill(T[key][lang], { ...vars, ...extra });
-        msgs.push({ direction: "in", author: "customer", text, at: at() });
+        const channel = voice ? "voice" : "chat";
+        msgs.push({ direction: "in", author: "customer", text, at: at(), meta: { channel } });
         if (!firstReplyAt) firstReplyAt = at();
-        evs.push({ type: "message_in", payload: { chars: text.length, detected_language: lang }, at: at() });
+        evs.push({ type: "message_in", payload: { preview: "(masked)", channel }, at: at() });
+      };
+      // Mirrors the engine: decisions are { kind, ...detail } and land after the TMS calls of the same turn.
+      const dec = (kind: string, detail: Record<string, unknown> = {}) => {
+        step(20, 120);
+        evs.push({ type: "decision", payload: { kind, ...detail }, at: at() });
       };
       const decide = (intent: string, extra: Record<string, unknown> = {}) => {
         step(300, 1500);
-        evs.push({ type: "decision", payload: { intent, by: rand() < 0.8 ? "rules" : "llm", confidence: Number((0.82 + rand() * 0.17).toFixed(2)), ...extra }, at: at() });
+        dec("understood", { intents: [intent], lang });
+        if (rand() < 0.3) {
+          dec("llm_understood", { intent, dayOffset: extra.dayOffset ?? null, weekday: null, slot: extra.slot ?? null });
+          llm("understand");
+        }
+        if (extra.date) dec("slot_proposed", { dayOffset: extra.dayOffset ?? 1, slot: extra.slot, date: extra.date });
       };
-      const llm = (purpose: string) => llmRows.push({ purpose, at: at() });
       const llmRows: { purpose: string; at: Date }[] = [];
+      const llm = (purpose: string) => llmRows.push({ purpose, at: at() });
+      // A few chats were escalated to a voice call; their customer turns come in as speech.
+      const voice = sc === "reattempt" && n % 4 === 0;
 
       // TMS write with a realistic mix of transient failures, so the timeline shows retries and verification.
       const tmsWrite = (action: string, path: string, payload: Record<string, unknown>) => {
-        const key = `${action}:${awb}:${hex(12)}`;
+        const key = `ndr-${hex(8)}-${action}-${hex(6)}`;
         const pattern = pick(["ok", "ok", "ok", "500-then-ok", "429-then-ok", "timeout-verified", "replayed"] as const);
         const start = new Date(t);
         let attempts = 0;
@@ -368,30 +383,34 @@ async function main() {
           step(2000, 2600);
           call(200);
         } else if (pattern === "timeout-verified") {
-          call(null, { error_code: "TIMEOUT", error: "response lost after 8s" });
+          call(null, { error_code: "timeout" });
           step(400, 900);
           verified = true;
-          evs.push({ type: "tms_call", payload: { method: "GET", path: `/v1/shipments/${awb}`, action: "verify_read", http_status: 200, attempt: 1, idempotency_key: key, verified_by_read: true, latency_ms: 180, note: "write had landed; not retried" }, at: at() });
+          evs.push({ type: "tms_call", payload: { method: "GET", path: `/v1/shipments/${awb}`, http_status: 200, attempt: 1, idempotency_key: key, verified_by_read: true, latency_ms: 180, note: "verify_after_ambiguous_write" }, at: at() });
         } else if (pattern === "replayed") {
           call(500, { error_code: "INTERNAL_ERROR" });
+          step(300, 600);
+          evs.push({ type: "tms_call", payload: { method: "GET", path: `/v1/shipments/${awb}`, http_status: 200, attempt: 1, idempotency_key: key, latency_ms: 160, note: "verify_after_ambiguous_write" }, at: at() });
           step(700, 1400);
           replayed = true;
-          call(200, { replayed: true, note: "TMS returned the stored result for this Idempotency-Key" });
+          call(200, { replayed: true });
         } else {
           call(200);
         }
         step(100, 400);
-        evs.push({ type: "tms_write", payload: { action, status: "succeeded", idempotency_key: key, attempts, replayed, verified_by_read: verified, payload }, at: at() });
+        evs.push({ type: "tms_write", payload: { action, idempotency_key: key, result: "succeeded", attempts, replayed, verified_by_read: verified }, at: at() });
         writes.push({ key, action, payload, status: "succeeded", attempts, http: 200, error: null, at: start, updated: at() });
         if (pattern === "replayed" && rand() < 0.5) {
-          evs.push({ type: "tms_write_deduped", payload: { action, idempotency_key: key, note: "second confirm from customer matched the ledger; no new write" }, at: at() });
+          evs.push({ type: "tms_write_deduped", payload: { action, idempotency_key: key, result: "cached", attempts: 0, note: "Customer confirmed twice: the ledger already had this write, nothing sent" }, at: at() });
         }
       };
 
       step(-((3 + rand() * 12) * 60_000), -((1 + rand()) * 60_000)); // NDR lands a few minutes before the first message
       evs.push({ type: "ndr_received", payload: { ndr_id: ndrId, reason_code: reason, courier_remark: remark, attempt_no: 1 + Math.floor(rand() * 2), via: pick(["poll", "poll", "webhook"]) }, at: at() });
       t = startMs;
-      evs.push({ type: "conversation_started", payload: { conversation_id: id, channel: "web_chat", language_hint: rand() < 0.5 ? lang : null }, at: at() });
+      evs.push({ type: "conversation_started", payload: { language: lang, channel: "web_chat" }, at: at() });
+      dec("conversation_started", { reason, lang, openQuestion: reason === "ADDRESS_ISSUE" ? "address" : reason === "COD_NOT_READY" ? "prepaid_or_slot" : reason === "CUSTOMER_REFUSED" ? "still_want" : "slot" });
+      if (voice) evs.push({ type: "voice_call_started", payload: { reason: "customer asked for a call" }, at: at() });
       bot("greet");
 
       const slotAsk = () => bot("ask_slot");
@@ -404,14 +423,18 @@ async function main() {
           const slotKey = future ? "morning" : "evening";
           decide("reattempt", { date: d.toISOString().slice(0, 10), slot: slotKey });
           if (rand() < 0.3) llm("intent_fallback");
+          dec("confirmation_requested", { action: { type: "reattempt", date: d.toISOString().slice(0, 10), slot: slotKey, dayOffset: future ? 2 : 1 } });
           bot("confirm_slot", { date: dayLabel(d), slot: SLOT_WORDS[lang][slotKey] });
           state.pending = { action: "reattempt", date: d.toISOString().slice(0, 10), slot: slotKey };
           if (sc === "confirming") {
             status = "awaiting_confirmation";
           } else {
             cust("yes", {}, 0.2, 3);
-            evs.push({ type: "confirmed", payload: { action: "reattempt" }, at: at() });
-            tmsWrite("reattempt", `/v1/shipments/${awb}/reattempt`, { date: d.toISOString().slice(0, 10), slot: slotKey });
+            const act = { type: "reattempt", date: d.toISOString().slice(0, 10), slot: slotKey, dayOffset: future ? 2 : 1 };
+            tmsWrite("reattempt", `/v1/shipments/${awb}/reattempt`, { date: act.date, slot: slotKey });
+            dec("understood", { intents: ["confirm_yes"], lang });
+            dec("write_requested", { action: act });
+            dec("write_succeeded", { action: act });
             bot("booked", { date: dayLabel(d), slot: SLOT_WORDS[lang][slotKey] });
             status = "resolved";
             outcome = "reattempt";
@@ -445,16 +468,21 @@ async function main() {
       } else if (sc === "address") {
         bot("ask_address");
         cust("cust_address");
-        decide("address_update", { pincode_digits: 5 });
+        decide("provide_address");
+        dec("pincode_rejected", { pincode: pin.slice(0, 5), reason: "invalid" });
         bot("bad_pin");
         cust("cust_pin", {}, 0.5, 4);
         step(300, 900);
-        evs.push({ type: "tms_call", payload: { method: "GET", path: `/v1/pincodes/${pin}`, action: "pincode_check", http_status: 200, attempt: 1, latency_ms: 140, serviceable: true }, at: at() });
-        decide("address_update", { pincode_valid: true, serviceable: true });
+        evs.push({ type: "tms_call", payload: { method: "GET", path: `/v1/pincodes/${pin}`, http_status: 200, attempt: 1, latency_ms: 140 }, at: at() });
+        evs.push({ type: "pincode_checked", payload: { pincode: pin, valid: true, serviceable: true }, at: at() });
+        decide("provide_pincode");
+        dec("address_proposed", { line1: "(masked)", landmark: "SBI ATM", city, pincode: pin });
+        dec("confirmation_requested", { action: { type: "address_update", landmark: "SBI ATM", city, pincode: pin } });
         bot("confirm_address");
         cust("yes", {}, 0.2, 3);
-        evs.push({ type: "confirmed", payload: { action: "address_update" }, at: at() });
         tmsWrite("address", `/v1/shipments/${awb}/address`, { line1: "Flat ••• , ••••• Apartments, Sector ••", landmark: "SBI ATM", city, pincode: pin });
+        dec("understood", { intents: ["confirm_yes"], lang });
+        dec("write_succeeded", { action: { type: "address_update", city, pincode: pin } });
         bot("address_done");
         status = "resolved";
         outcome = "address_update";
@@ -462,11 +490,13 @@ async function main() {
       } else if (sc === "prepaid") {
         bot("ask_cod");
         cust("cust_prepaid");
-        decide("prepaid");
+        decide("want_prepaid");
+        dec("confirmation_requested", { action: { type: "prepaid" } });
         bot("confirm_prepaid");
         cust("yes", {}, 0.2, 3);
-        evs.push({ type: "confirmed", payload: { action: "prepaid" }, at: at() });
         tmsWrite("payment_mode", `/v1/shipments/${awb}/payment-mode`, { mode: "prepaid" });
+        dec("understood", { intents: ["confirm_yes"], lang });
+        dec("write_succeeded", { action: { type: "prepaid" } });
         bot("prepaid_done");
         status = "resolved";
         outcome = "prepaid";
@@ -474,19 +504,24 @@ async function main() {
       } else if (sc === "rto") {
         bot("ask_refused");
         cust("cust_refuse");
-        decide("rto");
+        decide("never_ordered");
+        dec("refusal_check", { kind: "never_ordered" });
+        dec("confirmation_requested", { action: { type: "rto", reason: "customer_says_not_ordered" } });
         bot("confirm_rto");
         cust("yes", {}, 0.2, 3);
-        evs.push({ type: "confirmed", payload: { action: "rto" }, at: at() });
-        tmsWrite("rto", `/v1/shipments/${awb}/rto`, { reason: "customer_refused" });
+        tmsWrite("rto", `/v1/shipments/${awb}/rto`, { reason: "customer_says_not_ordered" });
+        dec("understood", { intents: ["confirm_yes"], lang });
+        dec("write_succeeded", { action: { type: "rto", reason: "customer_says_not_ordered" } });
         bot("rto_done");
         status = "resolved";
         outcome = "rto";
         resolvedAt = at();
       } else if (sc === "optout") {
         cust("stop", {}, 1, 10);
-        decide("opt_out");
         tmsWrite("opt_out", `/v1/shipments/${awb}/opt-out`, {});
+        decide("opt_out");
+        dec("opted_out", { tmsAcknowledged: true });
+        evs.push({ type: "opt_out", payload: {}, at: at() });
         bot("optout_ack");
         status = "opted_out";
         outcome = "opt_out";
@@ -495,8 +530,9 @@ async function main() {
         if (reason === "CUSTOMER_REFUSED") bot("ask_refused");
         else slotAsk();
         cust(sc === "refund_handoff" ? "cust_refund" : "cust_abuse", {}, 1, 8);
-        decide(sc === "refund_handoff" ? "refund_or_discount_request" : "abuse");
-        llm("classify");
+        decide(sc === "refund_handoff" ? "discount_or_refund_ask" : "abuse");
+        if (sc === "refund_handoff") dec("no_promise", { count: 1 });
+        else dec("closed_abuse", {});
         bot(sc === "refund_handoff" ? "handoff_refund" : "handoff_abuse");
         handoffReason = sc === "refund_handoff" ? "refund_or_discount_request" : "abusive_language";
         evs.push({ type: "handoff", payload: { reason: handoffReason }, at: at() });
@@ -518,7 +554,8 @@ async function main() {
         if (reason === "CUSTOMER_REFUSED") bot("ask_refused");
         else bot("ask_address");
         cust("cust_refund", {}, 1, 6);
-        decide("refund_or_discount_request");
+        decide("discount_or_refund_ask");
+        dec("no_promise", { count: 1 });
         bot("handoff_refund");
         handoffReason = "refund_or_discount_request";
         evs.push({ type: "handoff", payload: { reason: handoffReason }, at: at() });

@@ -18,10 +18,19 @@ export interface QueueRow {
   needsAttention: boolean;
 }
 
+/** Row counts for the saved views, under the current filters. */
+export interface QueueCounts {
+  all: number;
+  attention: number;
+  confirming: number;
+  resolvedToday: number;
+  optedOut: number;
+}
+
 export interface QueuePage {
   rows: QueueRow[];
   nextCursor: string | null;
-  counts: { all: number; attention: number };
+  counts: QueueCounts;
   generatedAt: string;
 }
 
@@ -131,6 +140,20 @@ export interface Metrics {
   medianResolveSec: number | null;
   p90ResolveSec: number | null;
   medianFirstReplySec: number | null;
+  /** Bot or desk answers within this long of the customer's first message (median / p90). */
+  medianFirstResponseSec: number | null;
+  p90FirstResponseSec: number | null;
+  firstResponseBuckets: { label: string; count: number }[];
+  /** Resolved with no desk message and no takeover, over contacted. */
+  autoResolved: number;
+  autoResolvedPct: number | null;
+  /** Bot handed off, or a desk agent took over or replied. */
+  handedToHuman: number;
+  escalatedVoice: number;
+  channels: { chat: number; voice: number };
+  /** Rescued × assumed RTO cost per shipment (shown with its assumption). */
+  rtoAvoidedInr: number;
+  rtoCostAssumptionInr: number;
   resolveBuckets: { label: string; count: number }[];
   byReason: Breakdown[];
   byLanguage: Breakdown[];
@@ -161,7 +184,24 @@ export interface Metrics {
     replayed: number;
     verifiedByRead: number;
     duplicatesPrevented: number;
+    /** Writes that hit a 5xx, timeout or dropped connection, so they might have landed. */
+    ambiguousWrites: number;
+    timeouts: number;
+    /** Shipments with more than one successful re-attempt write. Must be 0. */
+    doubleReattempts: number;
     byAction: { action: string; succeeded: number; failed: number; other: number }[];
   };
   generatedAt: string;
+}
+
+/** One line of the live activity feed: the latest notable event across all shipments. */
+export interface ActivityItem {
+  id: number;
+  type: string;
+  conversationId: string | null;
+  awb: string;
+  customerFirstName: string;
+  brand: string | null;
+  payload: Record<string, unknown>;
+  createdAt: string;
 }

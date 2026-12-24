@@ -1,6 +1,10 @@
 // Queue filters live in the URL so a desk agent can share or bookmark a view.
 import { z } from "zod";
 
+/** Saved views on the queue. Each is a server-side filter with its own count. */
+export const QUEUE_VIEWS = ["all", "attention", "confirming", "resolved_today", "opted_out"] as const;
+export type QueueView = (typeof QUEUE_VIEWS)[number];
+
 const opt = z
   .string()
   .trim()
@@ -17,7 +21,7 @@ export const queueFilterSchema = z.object({
   source: opt,
   q: opt,
   takeover: z.enum(["any", "mine", "taken", "bot"]).optional().catch(undefined),
-  view: z.enum(["all", "attention"]).optional().catch(undefined),
+  view: z.enum(QUEUE_VIEWS).optional().catch(undefined),
   cursor: opt,
   limit: z.coerce.number().int().min(1).max(200).optional().catch(undefined),
 });

@@ -12,10 +12,33 @@ export interface MetricsInput {
 }
 
 export const COST_THRESHOLD_INR = 10; // finance's line per rescued shipment (client brief)
+/** Assumed cost of one RTO (return to origin) for a COD shipment: forward + reverse freight and handling. Shown next to every figure that uses it. */
+export const RTO_COST_INR = 175;
 
 const RESOLVED_SQL = `(c.outcome IS NOT NULL AND c.status IN ('resolved','closed','opted_out','handed_off'))`;
 const RESCUED_SQL = `(c.outcome IN (${RESCUED_OUTCOMES.map((o) => `'${o}'`).join(",")}))`;
 const CONTACTED_SQL = `EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id AND m.author = 'bot')`;
+const DESK_TOUCHED_SQL = `(c.takeover_by IS NOT NULL
+  OR EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id AND m.author = 'ops')
+  OR EXISTS (SELECT 1 FROM events e WHERE e.conversation_id = c.id AND e.type = 'takeover'))`;
+const VOICE_SQL = `(EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id AND m.meta->>'channel' = 'voice')
+  OR EXISTS (SELECT 1 FROM events e WHERE e.conversation_id = c.id AND e.type = 'voice_call_started'))`;
+
+const FIRST_RESPONSE_BUCKETS: { label: string; max: number }[] = [
+  { label: "< 5s", max: 5 },
+  { label: "5–15s", max: 15 },
+  { label: "15–30s", max: 30 },
+  { label: "30s–1m", max: 60 },
+  { label: "1–5m", max: 300 },
+  { label: "> 5m", max: Infinity },
+];
+
+export function bucketize(values: number[], buckets: { label: string; max: number }[]) {
+  return buckets.map((b, i) => ({
+    label: b.label,
+    count: values.filter((s) => s < b.max && (i === 0 || s >= buckets[i - 1].max)).length,
+  }));
+}
 
 const RESOLVE_BUCKETS: { label: string; max: number }[] = [
   { label: "< 5m", max: 300 },
@@ -56,7 +79,7 @@ export async function metrics(input: MetricsInput = {}): Promise<Metrics> {
   const timeParams: unknown[] = from ? [to, from] : [to];
   const timeCond = (col: string) => (from ? `${col} <= $1 AND ${col} >= $2` : `${col} <= $1`);
 
-  const [head, durations, byReason, byLanguage, byBrand, outcomes, ndrs, llm, outbound, writes, writesByAction, calls] = await Promise.all([
+  const [head, durations, firstResponses, byReason, byLanguage, byBrand, outcomes, ndrs, llm, outbound, writes, writesByAction, calls] = await Promise.all([
     sql(
       `WITH fc AS (${fc})
        SELECT count(*) AS conversations,
@@ -70,7 +93,10 @@ export async function metrics(input: MetricsInput = {}): Promise<Metrics> {
               count(*) FILTER (WHERE c.status = 'handed_off' OR (c.takeover_by IS NOT NULL AND c.status NOT IN ('resolved','closed','opted_out'))) AS needs_human,
               count(*) FILTER (WHERE c.takeover_by IS NOT NULL) AS takeovers,
               percentile_cont(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM c.first_reply_at - c.started_at))
-                FILTER (WHERE c.first_reply_at IS NOT NULL) AS median_first_reply
+                FILTER (WHERE c.first_reply_at IS NOT NULL) AS median_first_reply,
+              count(*) FILTER (WHERE ${RESOLVED_SQL} AND NOT ${DESK_TOUCHED_SQL} AND c.outcome <> 'no_reply' AND c.status <> 'handed_off') AS auto_resolved,
+              count(*) FILTER (WHERE c.status = 'handed_off' OR c.handoff_reason IS NOT NULL OR ${DESK_TOUCHED_SQL}) AS handed_to_human,
+              count(*) FILTER (WHERE ${VOICE_SQL}) AS voice
          FROM fc c`,
       params,
     ),
@@ -78,6 +104,15 @@ export async function metrics(input: MetricsInput = {}): Promise<Metrics> {
       `WITH fc AS (${fc})
        SELECT EXTRACT(EPOCH FROM c.resolved_at - c.started_at) AS secs FROM fc c
         WHERE ${RESOLVED_SQL} AND c.resolved_at IS NOT NULL AND c.resolved_at >= c.started_at`,
+      params,
+    ),
+    // First response: the first bot or desk message after the customer's first message.
+    sql<{ secs: string }>(
+      `WITH fc AS (${fc})
+       SELECT EXTRACT(EPOCH FROM r.created_at - f.created_at) AS secs
+         FROM fc c
+         JOIN LATERAL (SELECT m.id, m.created_at FROM messages m WHERE m.conversation_id = c.id AND m.author = 'customer' ORDER BY m.id LIMIT 1) f ON true
+         JOIN LATERAL (SELECT m.created_at FROM messages m WHERE m.conversation_id = c.id AND m.author IN ('bot','ops') AND m.id > f.id ORDER BY m.id LIMIT 1) r ON true`,
       params,
     ),
     breakdown(fc, params, "c.reason_code"),
@@ -136,6 +171,10 @@ export async function metrics(input: MetricsInput = {}): Promise<Metrics> {
   const contacted = Number(h.contacted ?? 0);
   const rescued = Number(h.rescued ?? 0);
   const secs = durations.rows.map((r) => Number(r.secs)).filter((n) => Number.isFinite(n));
+  const fr = firstResponses.rows.map((r) => Number(r.secs)).filter((n) => Number.isFinite(n) && n >= 0);
+  const conversations = Number(h.conversations ?? 0);
+  const voice = Number(h.voice ?? 0);
+  const autoResolved = Number(h.auto_resolved ?? 0);
 
   const l = llm.rows[0] ?? {};
   const llmCostInr = Number(l.cost ?? 0);
@@ -182,10 +221,17 @@ export async function metrics(input: MetricsInput = {}): Promise<Metrics> {
     medianResolveSec: percentile(secs, 0.5),
     p90ResolveSec: percentile(secs, 0.9),
     medianFirstReplySec: h.median_first_reply === null || h.median_first_reply === undefined ? null : Number(h.median_first_reply),
-    resolveBuckets: RESOLVE_BUCKETS.map((b, i) => ({
-      label: b.label,
-      count: secs.filter((s) => s < b.max && (i === 0 || s >= RESOLVE_BUCKETS[i - 1].max)).length,
-    })),
+    medianFirstResponseSec: percentile(fr, 0.5),
+    p90FirstResponseSec: percentile(fr, 0.9),
+    firstResponseBuckets: bucketize(fr, FIRST_RESPONSE_BUCKETS),
+    autoResolved,
+    autoResolvedPct: ratio(autoResolved, contacted),
+    handedToHuman: Number(h.handed_to_human ?? 0),
+    escalatedVoice: voice,
+    channels: { chat: Math.max(conversations - voice, 0), voice },
+    rtoAvoidedInr: rescued * RTO_COST_INR,
+    rtoCostAssumptionInr: RTO_COST_INR,
+    resolveBuckets: bucketize(secs, RESOLVE_BUCKETS),
     byReason,
     byLanguage,
     byBrand,
@@ -252,7 +298,9 @@ async function tmsCallStats(fc: string, params: unknown[], scoped: boolean, time
          count(*) FILTER (WHERE e.type = 'tms_call' AND ${HTTP_INT} IS NULL) AS cnet,
          count(DISTINCT ${KEY}) FILTER (WHERE ${TRUE("replayed", "replayed")}) AS replayed,
          count(DISTINCT ${KEY}) FILTER (WHERE ${TRUE("verified_by_read", "verifiedByRead")}) AS verified,
-         count(DISTINCT ${KEY}) FILTER (WHERE e.type IN ${DEDUP_TYPES} OR ${TRUE("replayed", "replayed")} OR ${TRUE("deduped", "deduped")}) AS dedup
+         count(DISTINCT ${KEY}) FILTER (WHERE e.type IN ${DEDUP_TYPES} OR ${TRUE("replayed", "replayed")} OR ${TRUE("deduped", "deduped")}) AS dedup,
+         count(*) FILTER (WHERE e.type = 'tms_call' AND ${HTTP_INT} IS NULL AND COALESCE(e.payload->>'error_code', e.payload->>'error', '') ~* 'timeout') AS timeouts,
+         count(DISTINCT ${KEY}) FILTER (WHERE e.type = 'tms_call' AND COALESCE(e.payload->>'method','') <> 'GET' AND (${HTTP_INT} >= 500 OR ${HTTP_INT} IS NULL)) AS ambiguous
     FROM ev e`;
   const res = await sql(query, scoped ? params : timeParams);
   const r = res.rows[0] ?? {};
@@ -266,5 +314,25 @@ async function tmsCallStats(fc: string, params: unknown[], scoped: boolean, time
     replayed: Number(r.replayed ?? 0),
     verifiedByRead: Number(r.verified ?? 0),
     duplicatesPrevented: Number(r.dedup ?? 0),
+    timeouts: Number(r.timeouts ?? 0),
+    ambiguousWrites: Number(r.ambiguous ?? 0),
+    doubleReattempts: await doubleReattempts(fc, params, scoped, timeParams, timeCond),
   };
+}
+
+/** The "never double-book" proof: shipments with two or more successful re-attempt writes. */
+async function doubleReattempts(fc: string, params: unknown[], scoped: boolean, timeParams: unknown[], timeCond: string): Promise<number> {
+  const cond = timeCond.replaceAll("e.created_at", "w.created_at");
+  const query = scoped
+    ? `WITH fc AS (${fc}) SELECT count(*) AS n FROM (
+         SELECT w.tms_key_id, w.awb FROM tms_writes w
+          WHERE w.action = 'reattempt' AND w.status = 'succeeded'
+            AND EXISTS (SELECT 1 FROM fc c WHERE c.tms_key_id = w.tms_key_id AND c.awb = w.awb)
+          GROUP BY 1, 2 HAVING count(*) > 1) d`
+    : `SELECT count(*) AS n FROM (
+         SELECT w.tms_key_id, w.awb FROM tms_writes w
+          WHERE w.action = 'reattempt' AND w.status = 'succeeded' AND ${cond}
+          GROUP BY 1, 2 HAVING count(*) > 1) d`;
+  const res = await sql<{ n: string }>(query, scoped ? params : timeParams);
+  return Number(res.rows[0]?.n ?? 0);
 }

@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import clsx from "clsx";
-import { Bot, Headset, UserRound } from "lucide-react";
+import { Bot, Headset, Phone, UserRound } from "lucide-react";
 import { detectScript, displayName, formatClock, formatDay } from "@/lib/ops/format";
-import type { ChatMessage } from "@/lib/ops/types";
-import { LangBadge } from "@/components/ui/primitives";
+import { splitTurns, turnHasReasoning } from "@/lib/ops/turns";
+import type { ChatMessage, TimelineEvent } from "@/lib/ops/types";
+import { ReasoningCard } from "./ReasoningCard";
 
 export interface PendingMessage {
   key: string;
@@ -13,49 +14,88 @@ export interface PendingMessage {
   failed?: boolean;
 }
 
-export function Transcript({ messages, customerName, pending = [] }: { messages: ChatMessage[]; customerName: string; pending?: PendingMessage[] }) {
+/**
+ * The desk's view of the chat. With `showReasoning`, each customer message is followed by the
+ * agent's reasoning card for that turn (built from the shipment's event log).
+ */
+export function Transcript({
+  messages,
+  events,
+  customerName,
+  lang,
+  pending = [],
+  showReasoning = true,
+}: {
+  messages: ChatMessage[];
+  events: TimelineEvent[];
+  customerName: string;
+  lang?: string | null;
+  pending?: PendingMessage[];
+  showReasoning?: boolean;
+}) {
   const box = useRef<HTMLDivElement>(null);
-  const count = messages.length + pending.length;
   const nearBottom = useRef(true);
+  // Only messages that arrive after the first render animate in; history appears at rest.
+  const firstMaxId = useRef(messages.at(-1)?.id ?? 0);
+  const count = messages.length + pending.length;
+  const turns = useMemo(() => splitTurns(events, lang), [events, lang]);
+  const lastReasoned = [...turns].reverse().find(turnHasReasoning)?.index ?? -1;
 
   useEffect(() => {
-    // Follow new messages only if the agent hasn't scrolled up to read history.
-    // Scroll the panel itself; scrollIntoView would also scroll the page on phones.
+    // Follow new messages only if the agent hasn't scrolled up to read history; scroll the panel
+    // itself, since scrollIntoView would also scroll the page on phones.
     if (nearBottom.current && box.current) box.current.scrollTop = box.current.scrollHeight;
-  }, [count]);
+  }, [count, showReasoning, turns.length]);
 
-  const dayBreaks = messages.map((m, i) => i === 0 || formatDay(m.createdAt) !== formatDay(messages[i - 1].createdAt));
+  let customerSeen = 0;
+  const card = (i: number) => {
+    const t = turns[i];
+    if (!showReasoning || !t || !turnHasReasoning(t)) return null;
+    return (
+      <div className="py-1">
+        <ReasoningCard key={`${t.index}-${t.events.length}`} turn={t} defaultOpen={t.index === lastReasoned} />
+      </div>
+    );
+  };
+
   return (
     <div
       ref={box}
       onScroll={(e) => {
         const el = e.currentTarget;
-        nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+        nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 140;
       }}
-      className="scrollbar-thin flex-1 space-y-3 overflow-y-auto bg-zinc-50/60 px-4 py-5 sm:px-6"
+      className="scrollbar-thin flex-1 space-y-2.5 overflow-y-auto px-4 py-5 sm:px-6"
+      role="log"
+      aria-label="Conversation transcript"
+      aria-live="polite"
     >
-      {messages.length === 0 && pending.length === 0 && <p className="py-10 text-center text-sm text-zinc-400">No messages yet.</p>}
+      {messages.length === 0 && pending.length === 0 && <p className="py-10 text-center text-[13px] text-ink-3">No messages yet.</p>}
+      {card(0)}
       {messages.map((m, i) => {
         const day = formatDay(m.createdAt);
-        const divider = dayBreaks[i];
+        const divider = i === 0 || day !== formatDay(messages[i - 1].createdAt);
+        const isCustomer = m.author === "customer";
+        if (isCustomer) customerSeen++;
         return (
           <div key={m.id}>
             {divider && (
-              <div className="my-4 flex items-center gap-3 text-[11px] font-medium text-zinc-400">
-                <span className="h-px flex-1 bg-zinc-200" />
+              <div className="my-3 flex items-center gap-3 text-[11px] font-medium text-ink-3">
+                <span className="h-px flex-1 bg-line" />
                 {day}
-                <span className="h-px flex-1 bg-zinc-200" />
+                <span className="h-px flex-1 bg-line" />
               </div>
             )}
-            <Bubble m={m} customerName={customerName} />
+            <Bubble m={m} customerName={customerName} fresh={m.id > firstMaxId.current} />
+            {isCustomer && card(customerSeen)}
           </div>
         );
       })}
       {pending.map((p) => (
         <div key={p.key} className="flex justify-end">
-          <div className={clsx("max-w-[80%] rounded-2xl rounded-br-md px-3.5 py-2 text-sm text-white", p.failed ? "bg-rose-600" : "bg-zinc-900 opacity-70")}>
+          <div className={clsx("max-w-[78%] rounded-xl rounded-br-sm px-3 py-2 text-sm", p.failed ? "bg-bad-soft text-bad-text" : "bg-ink text-canvas opacity-70")}>
             <p className="whitespace-pre-wrap">{p.text}</p>
-            <p className="mt-1 text-right text-[10px] text-white/70">{p.failed ? "Not sent" : "Sending…"}</p>
+            <p className="mt-1 text-right text-[10px] opacity-70">{p.failed ? "Not sent" : "Sending…"}</p>
           </div>
         </div>
       ))}
@@ -63,11 +103,11 @@ export function Transcript({ messages, customerName, pending = [] }: { messages:
   );
 }
 
-function Bubble({ m, customerName }: { m: ChatMessage; customerName: string }) {
+function Bubble({ m, customerName, fresh }: { m: ChatMessage; customerName: string; fresh: boolean }) {
   if (m.author === "system") {
     return (
       <div className="flex justify-center">
-        <span className="rounded-full bg-white px-3 py-1 text-[11px] text-zinc-500 ring-1 ring-zinc-200">
+        <span className="rounded-full border border-line bg-surface px-3 py-1 text-[11px] text-ink-3">
           {m.text} · {formatClock(m.createdAt)}
         </span>
       </div>
@@ -75,48 +115,48 @@ function Bubble({ m, customerName }: { m: ChatMessage; customerName: string }) {
   }
   const customer = m.author === "customer";
   const ops = m.author === "ops";
+  const voice = m.meta?.channel === "voice";
   const indic = detectScript(m.text) !== "latin";
   const opsUser = typeof m.meta?.user === "string" ? displayName(m.meta.user) : null;
+  const turnMs = typeof m.meta?.turn_ms === "number" ? m.meta.turn_ms : null;
   return (
-    <div className={clsx("fade-up flex items-end gap-2", customer ? "justify-start" : "justify-end")}>
+    <div className={clsx("flex items-end gap-2", customer ? "justify-start" : "justify-end", fresh && "enter")}>
       {customer && (
-        <span className="mb-5 flex size-7 shrink-0 items-center justify-center rounded-full bg-sky-100 text-sky-700">
-          <UserRound className="size-3.5" />
+        <span className="mb-5 flex size-6 shrink-0 items-center justify-center rounded-full bg-subtle text-ink-3 ring-1 ring-line" aria-hidden>
+          {voice ? <Phone className="size-3" /> : <UserRound className="size-3" />}
         </span>
       )}
-      <div className={clsx("flex max-w-[82%] flex-col", customer ? "items-start" : "items-end")}>
+      <div className={clsx("flex max-w-[78%] flex-col", customer ? "items-start" : "items-end")}>
         <div
           className={clsx(
-            "rounded-2xl px-3.5 py-2 text-sm shadow-[0_1px_1px_rgba(0,0,0,0.04)]",
-            customer && "rounded-bl-md bg-white text-zinc-900 ring-1 ring-zinc-200",
-            m.author === "bot" && "rounded-br-md bg-emerald-50 text-zinc-900 ring-1 ring-emerald-100",
-            ops && "rounded-br-md bg-zinc-900 text-white",
+            "rounded-xl px-3 py-2 text-[13.5px] leading-relaxed",
+            customer && "rounded-bl-sm border border-line bg-surface text-ink",
+            m.author === "bot" && "rounded-br-sm bg-accent-soft text-ink ring-1 ring-accent-line ring-inset",
+            ops && "rounded-br-sm bg-ink text-canvas",
           )}
         >
-          <p className={clsx("whitespace-pre-wrap break-words", indic && "indic")}>{m.text}</p>
+          <p className={clsx("break-words whitespace-pre-wrap", indic && "indic")}>{m.text}</p>
         </div>
-        <div className="mt-1 flex items-center gap-1.5 px-1 text-[11px] text-zinc-400">
+        <div className="mt-1 flex items-center gap-1.5 px-1 text-[11px] text-ink-3">
           {customer ? (
-            <span className="font-medium text-zinc-500">{customerName}</span>
+            <span className="font-medium text-ink-2">
+              {customerName}
+              {voice && " · on a call"}
+            </span>
           ) : ops ? (
-            <span className="inline-flex items-center gap-1 font-medium text-zinc-600">
-              <Headset className="size-3" /> {opsUser ? `${opsUser} · Dellivery desk` : "Dellivery desk"}
+            <span className="inline-flex items-center gap-1 font-medium text-ink-2">
+              <Headset className="size-3" aria-hidden /> {opsUser ? `${opsUser}, Dellivery desk` : "Dellivery desk"}
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
-              <Bot className="size-3" /> Agent
-              {typeof m.meta?.template === "string" && <span className="font-normal text-zinc-400">· {m.meta.template}</span>}
+            <span className="inline-flex items-center gap-1 font-medium text-accent-text">
+              <Bot className="size-3" aria-hidden /> Agent
+              {typeof m.meta?.template === "string" && <span className="font-normal text-ink-3">· {m.meta.template}</span>}
             </span>
           )}
-          <span>{formatClock(m.createdAt)}</span>
-          {m.language && <LangBadge lang={m.language} />}
+          <span className="num font-mono">{formatClock(m.createdAt, true)}</span>
+          {turnMs !== null && <span className="num font-mono">· replied in {(turnMs / 1000).toFixed(1)}s</span>}
         </div>
       </div>
-      {!customer && (
-        <span className={clsx("mb-5 flex size-7 shrink-0 items-center justify-center rounded-full", ops ? "bg-zinc-900 text-white" : "bg-emerald-100 text-emerald-700")}>
-          {ops ? <Headset className="size-3.5" /> : <Bot className="size-3.5" />}
-        </span>
-      )}
     </div>
   );
 }

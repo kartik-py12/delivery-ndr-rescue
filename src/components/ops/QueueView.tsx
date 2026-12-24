@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import clsx from "clsx";
-import { Bot, Headset, Inbox, Search, User, UserRound, X } from "lucide-react";
+import { Bot, Headset, Inbox, Search, UserPlus, UserRound, X } from "lucide-react";
 import {
   LANGUAGE_NAMES,
   OUTCOMES,
@@ -14,288 +14,338 @@ import {
   SOURCES,
   STATUSES,
   STATUS_LABELS,
+  displayName,
   label,
   outcomeTone,
   statusTone,
   timeAgo,
-  displayName,
 } from "@/lib/ops/format";
-import { filtersToSearch, type QueueFilters } from "@/lib/ops/filters";
-import type { Metrics, QueuePage, QueueRow } from "@/lib/ops/types";
-import { EmptyState, LangBadge, Pill } from "@/components/ui/primitives";
+import { filtersToSearch, type QueueFilters, type QueueView as View } from "@/lib/ops/filters";
+import type { ActivityItem, Metrics, QueueCounts, QueuePage, QueueRow } from "@/lib/ops/types";
+import { Button, EmptyState, Kbd, LangBadge, Pill } from "@/components/ui/primitives";
+import { ActivityFeed } from "./ActivityFeed";
 import { LiveIndicator } from "./LiveIndicator";
-import { MetricCards } from "./MetricCards";
+import { MetricStrip } from "./MetricStrip";
+import { useChrome } from "./OpsChrome";
+import { useHotkeys } from "./useHotkeys";
 import { usePoll } from "./usePoll";
 
 interface Props {
   initial: QueuePage;
   initialMetrics: Metrics;
   initialFilters: QueueFilters;
+  initialActivity: ActivityItem[];
   brands: string[];
 }
 
 const PAGE = 50;
 
-export function QueueView({ initial, initialMetrics, initialFilters, brands }: Props) {
+const VIEWS: { value: View; label: string; count: keyof QueueCounts; empty: [string, string] }[] = [
+  { value: "all", label: "All", count: "all", empty: ["No conversations match", "Clear a filter, or simulate a customer to start one."] },
+  { value: "attention", label: "Needs a human", count: "attention", empty: ["Nobody is waiting for the desk", "Hand-offs and taken-over chats land here."] },
+  { value: "confirming", label: "Awaiting confirmation", count: "confirming", empty: ["Nothing waiting on a yes", "Chats where the agent read a change back appear here."] },
+  { value: "resolved_today", label: "Resolved today", count: "resolvedToday", empty: ["Nothing resolved yet today", "Resolved chats since midnight IST show here."] },
+  { value: "opted_out", label: "Opted out", count: "optedOut", empty: ["No opt-outs", "Customers who replied STOP are listed here; they're never messaged again."] },
+];
+
+export function QueueView({ initial, initialMetrics, initialFilters, initialActivity, brands }: Props) {
   const router = useRouter();
+  const { openSimulate } = useChrome();
   const [filters, setFilters] = useState<QueueFilters>({ ...initialFilters, cursor: undefined });
   const [limit, setLimit] = useState(initialFilters.limit ?? PAGE);
   const [q, setQ] = useState(initialFilters.q ?? "");
+  const [selected, setSelected] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const rowRefs = useRef(new Map<string, HTMLElement>());
 
   const search = filtersToSearch({ ...filters, limit: limit === PAGE ? undefined : limit });
-  // Briefly highlight rows whose activity changed since the previous poll.
+  // Rows that changed or appeared since the previous poll get a brief highlight.
   const [flash, setFlash] = useState<Set<string>>(new Set());
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const queue = usePoll<QueuePage>(`/api/ops/conversations${search}`, 3000, initial, (next, prevPage) => {
-    const before = new Map(prevPage.rows.map((r) => [r.id, r.lastActivityAt]));
-    const changed = new Set(next.rows.filter((r) => before.has(r.id) && before.get(r.id) !== r.lastActivityAt).map((r) => r.id));
-    if (!changed.size) return;
+  const queue = usePoll<QueuePage>(`/api/ops/conversations${search}`, 3000, initial, (next, prev) => {
+    const before = new Map(prev.rows.map((r) => [r.id, r.lastActivityAt]));
+    const changed = new Set(next.rows.filter((r) => before.get(r.id) !== r.lastActivityAt).map((r) => r.id));
+    if (!changed.size || prev.rows.length === 0) return;
     setFlash(changed);
     if (flashTimer.current) clearTimeout(flashTimer.current);
-    flashTimer.current = setTimeout(() => setFlash(new Set()), 2000);
+    flashTimer.current = setTimeout(() => setFlash(new Set()), 2300);
   });
-  const metricsUrl = `/api/ops/metrics${filtersToSearch({ brand: filters.brand, source: filters.source })}`;
-  const metrics = usePoll<Metrics>(metricsUrl, 6000, initialMetrics);
+  const metrics = usePoll<Metrics>(`/api/ops/metrics${filtersToSearch({ brand: filters.brand, source: filters.source })}`, 6000, initialMetrics);
 
-  // Keep the URL in sync so views can be shared and survive reloads, without a server round trip.
+  // Filters live in the URL so a view can be shared and survives reloads, without a server round trip.
   useEffect(() => {
     const url = `/ops${filtersToSearch({ ...filters, limit: undefined })}`;
     if (url !== window.location.pathname + window.location.search) window.history.replaceState(null, "", url);
   }, [filters]);
 
-  // Debounce the AWB search so each keystroke doesn't hit the database.
+  // Debounce the search so each keystroke doesn't hit the database.
   useEffect(() => {
     const t = setTimeout(() => setFilters((f) => (f.q === (q.trim() || undefined) ? f : { ...f, q: q.trim() || undefined })), 250);
     return () => clearTimeout(t);
   }, [q]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement;
-      if (e.key === "/" && !["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) {
-        e.preventDefault();
-        searchRef.current?.focus();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  const rows = queue.data.rows;
+  const now = useMemo(() => queue.updatedAt ?? Date.parse(queue.data.generatedAt), [queue.updatedAt, queue.data.generatedAt]);
+  const view = filters.view ?? "all";
+  const activeView = VIEWS.find((v) => v.value === view) ?? VIEWS[0];
+  const selectedIndex = rows.findIndex((r) => r.id === selected);
 
-  const now = useMemo(() => (queue.updatedAt ?? Date.parse(queue.data.generatedAt)), [queue.updatedAt, queue.data.generatedAt]);
   const set = (k: keyof QueueFilters, v: string | undefined) => {
     setLimit(PAGE);
     setFilters((f) => ({ ...f, [k]: v || undefined }));
   };
+  const move = (delta: number) => {
+    if (!rows.length) return;
+    const i = selectedIndex < 0 ? (delta > 0 ? 0 : rows.length - 1) : Math.min(Math.max(selectedIndex + delta, 0), rows.length - 1);
+    setSelected(rows[i].id);
+    rowRefs.current.get(rows[i].id)?.scrollIntoView({ block: "nearest" });
+  };
+
+  useHotkeys({
+    j: () => move(1),
+    k: () => move(-1),
+    Enter: () => {
+      const a = document.activeElement;
+      if (!selected || !(a === document.body || a?.closest("tbody"))) return false;
+      router.push(`/ops/c/${selected}`);
+    },
+    "/": () => searchRef.current?.focus(),
+    ...Object.fromEntries(VIEWS.map((v, i) => [String(i + 1), () => set("view", v.value === "all" ? undefined : v.value)])),
+  });
+
   const activeCount = (["status", "reason", "brand", "language", "outcome", "source", "takeover", "q"] as const).filter((k) => filters[k]).length;
-  const view = filters.view ?? "all";
-  const rows = queue.data.rows;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">NDR queue</h1>
-          <p className="mt-1 text-sm text-zinc-500">Every failed COD delivery the agent is working on, newest activity first.</p>
+          <div className="flex items-center gap-3">
+            <h1 className="text-[19px] font-semibold tracking-[-0.01em]">NDR queue</h1>
+            <LiveIndicator state={queue.state === "offline" || metrics.state === "offline" ? "offline" : queue.state} updatedAt={queue.updatedAt} />
+          </div>
+          <p className="mt-1 text-[13px] text-ink-3">Every failed COD delivery the agent is working on, latest activity first.</p>
         </div>
-        <LiveIndicator state={queue.state === "offline" || metrics.state === "offline" ? "offline" : queue.state} updatedAt={queue.updatedAt} />
+        <Button variant="secondary" onClick={openSimulate}>
+          <UserPlus className="size-3.5" aria-hidden /> Simulate a customer <Kbd className="ml-1">N</Kbd>
+        </Button>
       </div>
 
-      <MetricCards m={metrics.data} />
+      <MetricStrip m={metrics.data} />
 
-      <div className="rounded-xl border border-zinc-200 bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
-        {/* Tabs */}
-        <div className="flex items-center gap-1 border-b border-zinc-100 px-3 pt-2">
-          {(
-            [
-              ["all", "All conversations", queue.data.counts.all],
-              ["attention", "Needs attention", queue.data.counts.attention],
-            ] as const
-          ).map(([v, text, count]) => (
-            <button
-              key={v}
-              type="button"
-              onClick={() => set("view", v === "all" ? undefined : v)}
-              className={clsx(
-                "relative -mb-px flex h-10 items-center gap-2 border-b-2 px-3 text-[13px] font-medium transition-colors",
-                view === v ? "border-zinc-900 text-zinc-900" : "border-transparent text-zinc-500 hover:text-zinc-800",
-              )}
-            >
-              {text}
-              <span
-                className={clsx(
-                  "rounded-full px-1.5 py-px text-[11px] tabular-nums",
-                  v === "attention" && count > 0 ? "bg-amber-100 text-amber-800" : "bg-zinc-100 text-zinc-600",
-                )}
-              >
-                {count}
-              </span>
-            </button>
-          ))}
-        </div>
-
-        {/* Filters */}
-        <div className="flex flex-wrap items-center gap-2 border-b border-zinc-100 p-3">
-          <div className="relative w-full sm:w-64">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-zinc-400" />
-            <input
-              ref={searchRef}
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Search AWB or NDR id"
-              aria-label="Search AWB"
-              className="h-8 w-full rounded-lg border border-zinc-200 bg-zinc-50/60 pl-8 pr-8 text-[13px] outline-none placeholder:text-zinc-400 focus:border-zinc-400 focus:bg-white"
-            />
-            <kbd className="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 rounded border border-zinc-200 bg-white px-1 font-mono text-[10px] text-zinc-400 sm:block">/</kbd>
-          </div>
-          <FilterSelect label="Status" value={filters.status} onChange={(v) => set("status", v)} options={STATUSES.map((s) => [s, STATUS_LABELS[s]])} />
-          <FilterSelect label="Reason" value={filters.reason} onChange={(v) => set("reason", v)} options={REASONS.map((r) => [r, REASON_LABELS[r]])} />
-          <FilterSelect label="Brand" value={filters.brand} onChange={(v) => set("brand", v)} options={brands.map((b) => [b, b])} />
-          <FilterSelect label="Language" value={filters.language} onChange={(v) => set("language", v)} options={Object.entries(LANGUAGE_NAMES)} />
-          <FilterSelect
-            label="Outcome"
-            value={filters.outcome}
-            onChange={(v) => set("outcome", v)}
-            options={[["none", "No outcome yet"], ...OUTCOMES.map((o) => [o, OUTCOME_LABELS[o]] as [string, string])]}
-          />
-          <FilterSelect label="Source" value={filters.source} onChange={(v) => set("source", v)} options={SOURCES.map((s) => [s, s[0].toUpperCase() + s.slice(1)])} />
-          <FilterSelect
-            label="Owner"
-            value={filters.takeover}
-            onChange={(v) => set("takeover", v)}
-            options={[
-              ["bot", "Bot"],
-              ["taken", "Taken over"],
-              ["mine", "Taken over by me"],
-            ]}
-          />
-          {activeCount > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                setQ("");
-                setLimit(PAGE);
-                setFilters({ view: filters.view });
-              }}
-              className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[13px] text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
-            >
-              <X className="size-3.5" /> Clear {activeCount}
-            </button>
-          )}
-        </div>
-
-        {rows.length === 0 ? (
-          <EmptyState icon={<Inbox className="size-5" />} title={view === "attention" ? "Nothing needs a human right now" : "No conversations match"}>
-            {view === "attention" ? "Hand-offs and taken-over chats will show up here." : "Try clearing a filter, or start a demo chat from the home page."}
-          </EmptyState>
-        ) : (
-          <>
-            {/* Desktop table */}
-            <div className="hidden overflow-x-auto md:block">
-              <table className="w-full text-left text-[13px]">
-                <thead className="sticky top-0 z-10 bg-zinc-50/95 text-[11px] font-medium uppercase tracking-wide text-zinc-500 backdrop-blur">
-                  <tr>
-                    <th className="py-2 pl-4 pr-3 font-medium">Customer · AWB</th>
-                    <th className="px-3 py-2 font-medium">Reason</th>
-                    <th className="px-3 py-2 font-medium">Status</th>
-                    <th className="px-3 py-2 font-medium">Outcome</th>
-                    <th className="w-[34%] px-3 py-2 font-medium">Last message</th>
-                    <th className="py-2 pl-3 pr-4 text-right font-medium">Activity</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-zinc-100">
-                  {rows.map((r) => (
-                    <tr
-                      key={r.id}
-                      onClick={(e) => {
-                        if ((e.target as HTMLElement).closest("a")) return;
-                        router.push(`/ops/c/${r.id}`);
-                      }}
-                      className={clsx(
-                        "group cursor-pointer transition-colors hover:bg-zinc-50",
-                        flash.has(r.id) && "bg-emerald-50/70",
-                        r.needsAttention && "shadow-[inset_3px_0_0_#f59e0b]",
-                      )}
-                    >
-                      <td className="py-2.5 pl-4 pr-3">
-                        <Link href={`/ops/c/${r.id}`} className="block outline-none">
-                          <div className="flex items-center gap-2">
-                            <span className="font-medium text-zinc-900">{r.customerFirstName}</span>
-                            <LangBadge lang={r.language} />
-                          </div>
-                          <div className="mt-0.5 flex items-center gap-1.5 text-xs text-zinc-500">
-                            <span className="font-mono">{r.awb}</span>
-                            <span className="text-zinc-300">·</span>
-                            <span className="truncate">{r.brand}</span>
-                          </div>
-                        </Link>
-                      </td>
-                      <td className="px-3 py-2.5 text-zinc-700">{label(REASON_LABELS, r.reason)}</td>
-                      <td className="px-3 py-2.5">
-                        <div className="flex flex-col items-start gap-1">
-                          <Pill tone={statusTone(r.status)} dot>
-                            {label(STATUS_LABELS, r.status)}
-                          </Pill>
-                          {r.takeoverBy && <TakeoverMarker user={r.takeoverBy} />}
-                        </div>
-                      </td>
-                      <td className="px-3 py-2.5">{r.outcome ? <Pill tone={outcomeTone(r.outcome)}>{label(OUTCOME_LABELS, r.outcome)}</Pill> : <span className="text-zinc-400">—</span>}</td>
-                      <td className="max-w-0 px-3 py-2.5">
-                        <MessagePreview row={r} />
-                      </td>
-                      <td className="whitespace-nowrap py-2.5 pl-3 pr-4 text-right text-xs tabular-nums text-zinc-500">
-                        {timeAgo(r.lastActivityAt, now)}
-                        {r.source !== "live" && <div className="mt-0.5 text-[10px] uppercase tracking-wide text-zinc-400">{r.source}</div>}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Phone list */}
-            <ul className="divide-y divide-zinc-100 md:hidden">
-              {rows.map((r) => (
-                <li key={r.id} className={clsx(flash.has(r.id) && "bg-emerald-50/70", r.needsAttention && "shadow-[inset_3px_0_0_#f59e0b]")}>
-                  <Link href={`/ops/c/${r.id}`} className="block px-4 py-3 active:bg-zinc-50">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span className="font-medium text-zinc-900">{r.customerFirstName}</span>
-                        <LangBadge lang={r.language} />
-                        <span className="truncate font-mono text-xs text-zinc-500">{r.awb}</span>
-                      </div>
-                      <span className="shrink-0 text-xs text-zinc-500">{timeAgo(r.lastActivityAt, now)}</span>
-                    </div>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                      <Pill tone={statusTone(r.status)} dot>
-                        {label(STATUS_LABELS, r.status)}
-                      </Pill>
-                      {r.outcome && <Pill tone={outcomeTone(r.outcome)}>{label(OUTCOME_LABELS, r.outcome)}</Pill>}
-                      <span className="text-xs text-zinc-500">
-                        {label(REASON_LABELS, r.reason)} · {r.brand}
-                      </span>
-                      {r.takeoverBy && <TakeoverMarker user={r.takeoverBy} />}
-                    </div>
-                    <div className="mt-1.5">
-                      <MessagePreview row={r} />
-                    </div>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-
-            <div className="flex items-center justify-between border-t border-zinc-100 px-4 py-2.5 text-xs text-zinc-500">
-              <span>
-                Showing {rows.length} of {view === "attention" ? queue.data.counts.attention : queue.data.counts.all}
-              </span>
-              {queue.data.nextCursor && (
-                <button type="button" onClick={() => setLimit((l) => Math.min(l + PAGE, 200))} className="rounded-md px-2 py-1 font-medium text-zinc-700 hover:bg-zinc-100">
-                  Load more
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <section aria-label="Conversations" className="min-w-0 rounded-lg border border-line bg-surface">
+          {/* Saved views */}
+          <div className="scrollbar-thin flex items-center gap-0.5 overflow-x-auto border-b border-line px-2" role="tablist" aria-label="Saved views">
+            {VIEWS.map((v, i) => {
+              const count = queue.data.counts[v.count] ?? 0;
+              const on = view === v.value;
+              return (
+                <button
+                  key={v.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={on}
+                  title={`Press ${i + 1}`}
+                  onClick={() => set("view", v.value === "all" ? undefined : v.value)}
+                  className={clsx(
+                    "relative -mb-px flex h-10 shrink-0 items-center gap-1.5 border-b-2 px-2.5 text-[13px] font-medium transition-colors",
+                    on ? "border-ink text-ink" : "border-transparent text-ink-3 hover:text-ink",
+                  )}
+                >
+                  {v.label}
+                  <span
+                    className={clsx(
+                      "num rounded px-1.5 py-px text-[11px]",
+                      v.value === "attention" && count > 0 ? "bg-warn-soft text-warn-text" : "bg-subtle text-ink-3",
+                    )}
+                  >
+                    {count}
+                  </span>
                 </button>
-              )}
+              );
+            })}
+          </div>
+
+          {/* Filters */}
+          <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-3 py-2.5">
+            <div className="relative w-full sm:w-60">
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-ink-3" aria-hidden />
+              <input
+                ref={searchRef}
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                onKeyDown={(e) => e.key === "Escape" && (e.currentTarget.blur(), setQ(""))}
+                placeholder="Search AWB or NDR id"
+                aria-label="Search AWB or NDR id"
+                className="h-8 w-full rounded-md border border-line bg-subtle pr-8 pl-8 text-[13px] text-ink outline-none placeholder:text-ink-3 focus:border-accent focus:bg-surface"
+              />
+              <Kbd className="pointer-events-none absolute top-1/2 right-2 hidden -translate-y-1/2 sm:inline-flex">/</Kbd>
             </div>
-          </>
-        )}
+            <FilterSelect label="Status" value={filters.status} onChange={(v) => set("status", v)} options={STATUSES.map((s) => [s, STATUS_LABELS[s]])} />
+            <FilterSelect label="Reason" value={filters.reason} onChange={(v) => set("reason", v)} options={REASONS.map((r) => [r, REASON_LABELS[r]])} />
+            <FilterSelect label="Brand" value={filters.brand} onChange={(v) => set("brand", v)} options={brands.map((b) => [b, b])} />
+            <FilterSelect label="Language" value={filters.language} onChange={(v) => set("language", v)} options={Object.entries(LANGUAGE_NAMES)} />
+            <FilterSelect
+              label="Outcome"
+              value={filters.outcome}
+              onChange={(v) => set("outcome", v)}
+              options={[["none", "No outcome yet"], ...OUTCOMES.map((o) => [o, OUTCOME_LABELS[o]] as [string, string])]}
+            />
+            <FilterSelect label="Source" value={filters.source} onChange={(v) => set("source", v)} options={SOURCES.map((s) => [s, s[0].toUpperCase() + s.slice(1)])} />
+            <FilterSelect
+              label="Owner"
+              value={filters.takeover}
+              onChange={(v) => set("takeover", v)}
+              options={[
+                ["bot", "Bot"],
+                ["taken", "Desk"],
+                ["mine", "Me"],
+              ]}
+            />
+            {activeCount > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQ("");
+                  setLimit(PAGE);
+                  setFilters({ view: filters.view });
+                }}
+                className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-[13px] text-ink-3 hover:bg-subtle hover:text-ink"
+              >
+                <X className="size-3.5" aria-hidden /> Clear {activeCount}
+              </button>
+            )}
+          </div>
+
+          {rows.length === 0 ? (
+            <EmptyState icon={<Inbox className="size-4" />} title={activeCount ? "No conversations match these filters" : activeView.empty[0]}>
+              {activeCount ? "Clear a filter to see more." : activeView.empty[1]}
+            </EmptyState>
+          ) : (
+            <>
+              {/* Desktop table */}
+              <div className="hidden md:block">
+                <table className="w-full table-fixed text-left text-[13px]">
+                  <caption className="sr-only">Conversations, latest activity first. Use J and K to move, Enter to open.</caption>
+                  <thead className="text-[11.5px] text-ink-3">
+                    <tr className="border-b border-line">
+                      <th scope="col" className="w-[24%] py-2 pr-3 pl-4 font-medium">Customer · AWB</th>
+                      <th scope="col" className="w-[12%] px-3 py-2 font-medium">Reason</th>
+                      <th scope="col" className="w-[15%] px-3 py-2 font-medium">Status</th>
+                      <th scope="col" className="w-[14%] px-3 py-2 font-medium">Outcome</th>
+                      <th scope="col" className="px-3 py-2 font-medium">Last message</th>
+                      <th scope="col" className="w-[92px] py-2 pr-4 pl-3 text-right font-medium">Activity</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((r) => (
+                      <tr
+                        key={r.id}
+                        ref={(el) => {
+                          if (el) rowRefs.current.set(r.id, el);
+                          else rowRefs.current.delete(r.id);
+                        }}
+                        aria-selected={selected === r.id}
+                        onClick={(e) => {
+                          if ((e.target as HTMLElement).closest("a")) return;
+                          router.push(`/ops/c/${r.id}`);
+                        }}
+                        className={clsx(
+                          "group cursor-pointer border-b border-line transition-colors last:border-0 hover:bg-subtle",
+                          flash.has(r.id) && "row-flash",
+                          selected === r.id && "bg-accent-soft/60 hover:bg-accent-soft",
+                        )}
+                      >
+                        <td className="relative py-2.5 pr-3 pl-4">
+                          {(r.needsAttention || selected === r.id) && (
+                            <span className={clsx("absolute inset-y-0 left-0 w-[3px]", selected === r.id ? "bg-accent" : "bg-warn")} aria-hidden />
+                          )}
+                          <Link href={`/ops/c/${r.id}`} className="block min-w-0 outline-none" onFocus={() => setSelected(r.id)}>
+                            <span className="flex items-center gap-1.5">
+                              <span className="truncate font-medium text-ink">{r.customerFirstName}</span>
+                              <LangBadge lang={r.language} />
+                              {r.needsAttention && <span className="sr-only">needs a human</span>}
+                            </span>
+                            <span className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-3">
+                              <span className="num font-mono">{r.awb}</span>
+                              <span aria-hidden>·</span>
+                              <span className="truncate">{r.brand}</span>
+                            </span>
+                          </Link>
+                        </td>
+                        <td className="truncate px-3 py-2.5 text-ink-2">{label(REASON_LABELS, r.reason)}</td>
+                        <td className="px-3 py-2.5">
+                          <div className="flex flex-col items-start gap-1">
+                            <Pill tone={statusTone(r.status)} dot>
+                              {label(STATUS_LABELS, r.status)}
+                            </Pill>
+                            {r.takeoverBy && <TakeoverMarker user={r.takeoverBy} />}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2.5">{r.outcome ? <Pill tone={outcomeTone(r.outcome)}>{label(OUTCOME_LABELS, r.outcome)}</Pill> : <span className="text-ink-3">—</span>}</td>
+                        <td className="px-3 py-2.5">
+                          <MessagePreview row={r} />
+                        </td>
+                        <td className="num py-2.5 pr-4 pl-3 text-right text-xs whitespace-nowrap text-ink-3">
+                          {timeAgo(r.lastActivityAt, now)}
+                          {r.source !== "live" && <div className="mt-0.5 text-[10px] text-ink-3/80">{r.source}</div>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Phone list */}
+              <ul className="divide-y divide-line md:hidden">
+                {rows.map((r) => (
+                  <li key={r.id} className={clsx("relative", flash.has(r.id) && "row-flash")}>
+                    {r.needsAttention && <span className="absolute inset-y-0 left-0 w-[3px] bg-warn" aria-hidden />}
+                    <Link href={`/ops/c/${r.id}`} className="block px-4 py-3 active:bg-subtle">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <span className="font-medium text-ink">{r.customerFirstName}</span>
+                          <LangBadge lang={r.language} />
+                          <span className="num truncate font-mono text-xs text-ink-3">{r.awb}</span>
+                        </div>
+                        <span className="num shrink-0 text-xs text-ink-3">{timeAgo(r.lastActivityAt, now)}</span>
+                      </div>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        <Pill tone={statusTone(r.status)} dot>
+                          {label(STATUS_LABELS, r.status)}
+                        </Pill>
+                        {r.outcome && <Pill tone={outcomeTone(r.outcome)}>{label(OUTCOME_LABELS, r.outcome)}</Pill>}
+                        {r.takeoverBy && <TakeoverMarker user={r.takeoverBy} />}
+                        <span className="text-xs text-ink-3">
+                          {label(REASON_LABELS, r.reason)} · {r.brand}
+                        </span>
+                      </div>
+                      <div className="mt-1.5">
+                        <MessagePreview row={r} />
+                      </div>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="flex items-center justify-between border-t border-line px-4 py-2 text-xs text-ink-3">
+                <span className="num">
+                  {rows.length} of {queue.data.counts[activeView.count] ?? rows.length}
+                  <span className="ml-3 hidden lg:inline">
+                    <Kbd>J</Kbd> <Kbd>K</Kbd> move · <Kbd>↵</Kbd> open
+                  </span>
+                </span>
+                {queue.data.nextCursor && (
+                  <Button variant="ghost" size="sm" onClick={() => setLimit((l) => Math.min(l + PAGE, 200))}>
+                    Load more
+                  </Button>
+                )}
+              </div>
+            </>
+          )}
+        </section>
+
+        <ActivityFeed initial={initialActivity} className="xl:sticky xl:top-4 xl:max-h-[calc(100dvh-2rem)]" />
       </div>
     </div>
   );
@@ -303,30 +353,29 @@ export function QueueView({ initial, initialMetrics, initialFilters, brands }: P
 
 function TakeoverMarker({ user }: { user: string }) {
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-zinc-900 px-2 py-0.5 text-[11px] font-medium text-white">
-      <Headset className="size-3" /> Taken over by {displayName(user)}
+    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-warn-text">
+      <Headset className="size-3" aria-hidden /> {displayName(user)} has it
     </span>
   );
 }
 
 function MessagePreview({ row }: { row: QueueRow }) {
   const m = row.lastMessage;
-  if (!m) return <span className="text-xs text-zinc-400">No messages yet</span>;
-  const Icon = m.author === "customer" ? UserRound : m.author === "ops" ? Headset : m.author === "bot" ? Bot : User;
+  if (!m) return <span className="text-xs text-ink-3">No messages yet</span>;
+  const Icon = m.author === "customer" ? UserRound : m.author === "ops" ? Headset : Bot;
+  const who = m.author === "customer" ? "Customer" : m.author === "ops" ? "Desk" : "Agent";
   return (
     <div className="flex min-w-0 items-center gap-1.5">
-      <Icon className={clsx("size-3.5 shrink-0", m.author === "customer" ? "text-sky-500" : m.author === "ops" ? "text-zinc-900" : "text-zinc-400")} />
-      <span className={clsx("truncate text-[13px]", m.author === "customer" ? "text-zinc-900" : "text-zinc-500")}>{m.text}</span>
+      <Icon className={clsx("size-3.5 shrink-0", m.author === "customer" ? "text-accent-text" : "text-ink-3")} aria-label={who} />
+      <span className={clsx("truncate text-[13px]", m.author === "customer" ? "text-ink" : "text-ink-3")}>{m.text}</span>
       {row.handoffReason && row.status === "handed_off" && (
-        <span className="ml-auto hidden shrink-0 rounded bg-amber-50 px-1.5 py-px text-[10px] font-medium text-amber-700 ring-1 ring-inset ring-amber-200 lg:inline">
-          {row.handoffReason.replace(/_/g, " ")}
-        </span>
+        <span className="ml-auto hidden shrink-0 rounded bg-warn-soft px-1.5 py-px text-[10.5px] font-medium text-warn-text lg:inline">{row.handoffReason.replace(/_/g, " ")}</span>
       )}
     </div>
   );
 }
 
-function FilterSelect({ label: text, value, onChange, options }: { label: string; value: string | undefined; onChange: (v: string | undefined) => void; options: [string, string][] | readonly (readonly [string, string])[] }) {
+function FilterSelect({ label: text, value, onChange, options }: { label: string; value: string | undefined; onChange: (v: string | undefined) => void; options: readonly (readonly [string, string])[] }) {
   return (
     <label className="relative">
       <span className="sr-only">{text}</span>
@@ -334,18 +383,18 @@ function FilterSelect({ label: text, value, onChange, options }: { label: string
         value={value ?? ""}
         onChange={(e) => onChange(e.target.value || undefined)}
         className={clsx(
-          "h-8 appearance-none rounded-lg border bg-white pl-2.5 pr-7 text-[13px] outline-none transition-colors focus:border-zinc-400",
-          value ? "border-zinc-900 font-medium text-zinc-900" : "border-zinc-200 text-zinc-600",
+          "h-8 max-w-[11rem] appearance-none truncate rounded-md border bg-surface pr-7 pl-2.5 text-[13px] outline-none transition-colors focus:border-accent",
+          value ? "border-accent-line bg-accent-soft font-medium text-accent-text" : "border-line text-ink-2 hover:border-line-strong",
         )}
       >
-        <option value="">{text}: all</option>
+        <option value="">{text}</option>
         {options.map(([v, l]) => (
           <option key={v} value={v}>
             {l}
           </option>
         ))}
       </select>
-      <svg className="pointer-events-none absolute right-2 top-1/2 size-3 -translate-y-1/2 text-zinc-400" viewBox="0 0 12 12" aria-hidden>
+      <svg className="pointer-events-none absolute top-1/2 right-2 size-3 -translate-y-1/2 text-ink-3" viewBox="0 0 12 12" aria-hidden>
         <path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
       </svg>
     </label>
