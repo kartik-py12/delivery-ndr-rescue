@@ -1,0 +1,18 @@
+# Drives the periodic work (one reminder after silence, no-reply hand-off, unfinished write
+# resumes, NDR polling). Vercel Hobby cron only runs daily, so this nudges every 5 minutes.
+# The endpoint is secret-free and runs at most once a minute, so no repository secret is needed.
+name: periodic-tick
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  nudge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Nudge the app
+        run: curl -fsS --max-time 70 "${APP_URL}/api/cron/nudge"
+        env:
+          APP_URL: https://ndr-rescue-kartik.vercel.app
