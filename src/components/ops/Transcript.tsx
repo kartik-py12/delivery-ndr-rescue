@@ -6,6 +6,7 @@ import { Bot, Headset, Phone, UserRound } from "lucide-react";
 import { detectScript, displayName, formatClock, formatDay } from "@/lib/ops/format";
 import { splitTurns, turnHasReasoning } from "@/lib/ops/turns";
 import type { ChatMessage, TimelineEvent } from "@/lib/ops/types";
+import { Linkify } from "@/components/ui/Linkify";
 import { ReasoningCard } from "./ReasoningCard";
 
 export interface PendingMessage {
@@ -135,7 +136,9 @@ function Bubble({ m, customerName, fresh }: { m: ChatMessage; customerName: stri
             ops && "rounded-br-sm bg-ink text-canvas",
           )}
         >
-          <p className={clsx("break-words whitespace-pre-wrap", indic && "indic")}>{m.text}</p>
+          <p className={clsx("break-words whitespace-pre-wrap", indic && "indic")}>
+            {customer ? m.text : <Linkify text={m.text} className={clsx("break-all underline underline-offset-2", m.author === "bot" && "text-accent-text")} />}
+          </p>
         </div>
         <div className="mt-1 flex items-center gap-1.5 px-1 text-[11px] text-ink-3">
           {customer ? (

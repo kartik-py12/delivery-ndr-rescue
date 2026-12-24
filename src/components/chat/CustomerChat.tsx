@@ -7,6 +7,7 @@ import Link from "next/link";
 import clsx from "clsx";
 import { BadgeCheck, CheckCheck, ChevronLeft, Clock, Info, Phone, SendHorizontal } from "lucide-react";
 import { detectScript, formatClock, formatDay } from "@/lib/ops/format";
+import { Linkify } from "@/components/ui/Linkify";
 
 export interface ChatMsg {
   id: number;
@@ -393,7 +394,7 @@ function Bubble({ m, tail, read, fresh }: { m: ChatMsg; tail: boolean; read: boo
       >
         {tail && <Tail side={mine ? "right" : "left"} className={mine ? "text-wa-out" : "text-white"} />}
         {m.author === "ops" && tail && <p className="mb-0.5 text-[12.5px] font-semibold text-wa-teal">Dellivery desk</p>}
-        <span className={clsx("break-words whitespace-pre-wrap", indic && "indic")}>{m.text}</span>
+        <span className={clsx("break-words whitespace-pre-wrap", indic && "indic")}>{mine ? m.text : <Linkify text={m.text} className="break-all text-wa-teal underline underline-offset-2" />}</span>
         <span className="float-right mt-1.5 ml-2 inline-flex translate-y-0.5 items-center gap-0.5 text-[10.5px] leading-none text-zinc-500">
           {formatClock(m.created_at)}
           {mine && <CheckCheck className={clsx("size-3.5", read ? "text-wa-tick" : "text-zinc-400")} aria-label={read ? "Read" : "Delivered"} />}
