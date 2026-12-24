@@ -1,14 +1,16 @@
 // Offline eval harness: replays labelled conversations through the engine with fake TMS ports and
 // scores the outcome (what would have been written), the reply language and the promise guard.
-// Deterministic: fixed clock, no network.
+// Deterministic for rules / stub runs: fixed clock, no network. The same code runs server-side with
+// the real LLM (src/app/api/admin/eval/route.ts), where only the understander differs.
 
 import { readFileSync } from "node:fs";
 import { resolveBrandConfig, type AgentActionKind, type Lang, type Tone } from "@/lib/brands/config";
 import { handleCustomerMessage, noReplyHandoff, reminder, startConversation } from "@/lib/agent/engine";
 import { findForbiddenPromises } from "@/lib/agent/guard";
-import { buildUnderstandMessages, DEFAULT_LLM_MODEL, estimateTokens, llmCostInr } from "@/lib/agent/llm";
+import { DEFAULT_LLM_MODEL, EST_OUTPUT_TOKENS, estimatePromptTokens, llmCostInr } from "@/lib/agent/llm";
 import { detectLanguage } from "@/lib/agent/nlu/lang";
-import type { AgentContext, AgentPorts, AgentState, Decision, LlmUnderstandInput, PendingAction } from "@/lib/agent/types";
+import type { AgentContext, AgentPorts, AgentState, Decision, LlmUnderstandInput, NluMode, PendingAction, PromptVariant } from "@/lib/agent/types";
+import { createStubUnderstander, type TurnParse } from "./stub";
 import type { ReasonCode } from "@/lib/tms/types";
 
 export interface Gold {
@@ -38,6 +40,37 @@ export interface ConvRecord {
   allowed_actions?: Partial<Record<AgentActionKind, boolean>>;
   tone?: Tone;
   cod_amount?: number;
+  /** Hand-labelled reading of each customer turn (what a correct LLM should return), for the stub. */
+  turn_parses?: (TurnParse | null)[];
+}
+
+/** none: no LLM port. null: a port that is asked but never answers (counts would-be calls). stub: deterministic stand-in. */
+export type UnderstanderKind = "none" | "null" | "stub";
+
+/** A real (or custom) understander for one conversation, plus the usage it measured. */
+export interface UnderstanderHandle {
+  understand: NonNullable<AgentPorts["understand"]>;
+  usage?: () => { inputTokens: number; outputTokens: number; costInr: number; failures: number };
+}
+export type UnderstanderFactory = (rec: ConvRecord, ctx: AgentContext) => UnderstanderHandle;
+
+export interface RunOptions {
+  now?: string;
+  mode?: NluMode;
+  variant?: PromptVariant;
+  understander?: UnderstanderKind | UnderstanderFactory;
+  model?: string;
+}
+
+export interface LlmStats {
+  calls: number;
+  failures: number;
+  inputTokens: number;
+  outputTokens: number;
+  costInr: number;
+  /** true when tokens are estimated from the prompt (stub / null runs), false for real usage. */
+  estimated: boolean;
+  latenciesMs: number[];
 }
 
 export interface TranscriptLine {
@@ -59,8 +92,11 @@ export interface ConvResult {
   writes: PendingAction[];
   llmCalls: number;
   llmInputTokens: number;
+  llm: LlmStats;
   transcript: TranscriptLine[];
   finalPhase: string;
+  /** Arbitration notes recorded on the timeline (where rules and LLM disagreed). */
+  arbitration: string[];
 }
 
 export interface Bucket {
@@ -72,6 +108,10 @@ export interface Bucket {
 export interface EvalReport {
   generatedAt: string;
   clock: string;
+  mode: NluMode;
+  variant: PromptVariant;
+  understander: string;
+  split: string;
   total: number;
   actionAccuracy: number;
   languageAccuracy: number;
@@ -80,13 +120,26 @@ export interface EvalReport {
   byAction: Record<string, Bucket>;
   byLanguage: Record<string, Bucket>;
   bySource: Record<string, Bucket>;
-  llm: { model: string; fallbackCalls: number; turns: number; estInputTokens: number; estOutputTokens: number; estCostInr: number; estCostInrIfEveryTurn: number };
+  llm: {
+    model: string;
+    fallbackCalls: number;
+    calls: number;
+    failures: number;
+    turns: number;
+    estimated: boolean;
+    estInputTokens: number;
+    estOutputTokens: number;
+    estCostInr: number;
+    estCostInrIfEveryTurn: number;
+    latencyP50Ms: number | null;
+    latencyP95Ms: number | null;
+  };
+  arbitration: Record<string, number>;
   failures: ConvResult[];
 }
 
 /** Monday 28 Dec 2026, 10:00 IST: today, +1 (Tue) and +2 (Wed) are all deliverable, and the morning slot is still open. */
 export const DEFAULT_EVAL_NOW = "2026-12-28T04:30:00.000Z";
-const OUTPUT_TOKENS_PER_CALL = 40;
 
 export function loadJsonl(path: string): ConvRecord[] {
   return readFileSync(path, "utf8")
@@ -101,6 +154,7 @@ export function makeFakePorts() {
   const writes: PendingAction[] = [];
   const llmInputs: LlmUnderstandInput[] = [];
   let optOuts = 0;
+  // `understand` is attached by runConversation according to RunOptions.understander.
   const ports: AgentPorts = {
     async checkPincode(pin) {
       if (!/^\d{6}$/.test(pin)) return { valid: false, serviceable: false };
@@ -113,11 +167,6 @@ export function makeFakePorts() {
     async optOut() {
       optOuts++;
       return { ok: true };
-    },
-    // Records when the LLM WOULD be called (rules unsure) without calling anything.
-    async understand(input) {
-      llmInputs.push(input);
-      return null;
     },
   };
   return { ports, writes, llmInputs, optOuts: () => optOuts };
@@ -152,10 +201,64 @@ function bucketAdd(b: Record<string, Bucket>, key: string, r: ConvResult) {
 
 const sameText = (a: string | null | undefined, b: string | null | undefined) => (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();
 
-export async function runConversation(rec: ConvRecord, opts: { now?: string } = {}): Promise<ConvResult> {
+export function percentile(xs: number[], p: number): number | null {
+  if (!xs.length) return null;
+  const s = [...xs].sort((a, b) => a - b);
+  return s[Math.min(s.length - 1, Math.max(0, Math.ceil((p / 100) * s.length) - 1))];
+}
+
+function attachUnderstander(rec: ConvRecord, ctx: AgentContext, fake: ReturnType<typeof makeFakePorts>, opts: RunOptions) {
+  const mode: NluMode = opts.mode ?? "rules";
+  const variant: PromptVariant = opts.variant ?? "skills";
+  const kind = opts.understander ?? (mode === "rules" ? "none" : "stub");
+  fake.ports.nluMode = mode;
+  const stats: LlmStats = { calls: 0, failures: 0, inputTokens: 0, outputTokens: 0, costInr: 0, estimated: true, latenciesMs: [] };
+  if (kind === "none") return { stats, finish: () => stats };
+  let handle: UnderstanderHandle;
+  if (kind === "null") handle = { understand: async () => null };
+  else if (kind === "stub") handle = { understand: createStubUnderstander(rec, ctx) };
+  else handle = kind(rec, ctx);
+  const model = opts.model ?? DEFAULT_LLM_MODEL;
+  fake.ports.understand = async (input) => {
+    fake.llmInputs.push(input);
+    stats.calls++;
+    const t0 = performance.now();
+    try {
+      const out = await handle.understand(input);
+      if (!out) stats.failures++;
+      return out;
+    } catch (e) {
+      stats.failures++;
+      throw e;
+    } finally {
+      stats.latenciesMs.push(Math.round(performance.now() - t0));
+      if (!handle.usage) {
+        stats.inputTokens += estimatePromptTokens(input, variant);
+        stats.outputTokens += EST_OUTPUT_TOKENS;
+        stats.costInr = llmCostInr(model, stats.inputTokens, stats.outputTokens);
+      }
+    }
+  };
+  return {
+    stats,
+    finish: () => {
+      if (handle.usage) {
+        const u = handle.usage();
+        stats.inputTokens = u.inputTokens;
+        stats.outputTokens = u.outputTokens;
+        stats.costInr = u.costInr;
+        stats.estimated = false;
+      }
+      return stats;
+    },
+  };
+}
+
+export async function runConversation(rec: ConvRecord, opts: RunOptions = {}): Promise<ConvResult> {
   const now = new Date(rec.now ?? opts.now ?? DEFAULT_EVAL_NOW);
   const ctx = buildContext(rec, now);
   const fake = makeFakePorts();
+  const llm = attachUnderstander(rec, ctx, fake, opts);
   const transcript: TranscriptLine[] = [];
   const allReplies: string[] = [];
   const decisionsByTurn: Decision[][] = [];
@@ -310,7 +413,9 @@ export async function runConversation(rec: ConvRecord, opts: { now?: string } = 
     why = "more than one write";
   }
 
-  const llmInputTokens = fake.llmInputs.reduce((sum, inp) => sum + estimateTokens(buildUnderstandMessages(inp).map((m) => m.content).join("\n")), 0);
+  const llmStats = llm.finish();
+  const arbitration = flat.filter((d) => d.type === "llm_understood").flatMap((d) => (Array.isArray(d.detail.arbitration) ? (d.detail.arbitration as string[]) : []));
+  for (const d of flat) if (d.type === "llm_fallback_rules") arbitration.push(`fallback_${String(d.detail.reason)}`);
   const finalLangOk = langOk as boolean | null;
   return {
     id: rec.conversation_id,
@@ -324,34 +429,51 @@ export async function runConversation(rec: ConvRecord, opts: { now?: string } = 
     langReason,
     guardOk,
     writes: [...writes],
-    llmCalls: fake.llmInputs.length,
-    llmInputTokens,
+    llmCalls: llmStats.calls,
+    llmInputTokens: llmStats.inputTokens,
+    llm: llmStats,
     transcript,
     finalPhase: state.phase,
+    arbitration,
   };
 }
 
-export async function runEval(records: ConvRecord[], opts: { now?: string } = {}): Promise<EvalReport> {
+export async function runEval(records: ConvRecord[], opts: RunOptions & { split?: string } = {}): Promise<EvalReport> {
   const results: ConvResult[] = [];
   for (const rec of records) results.push(await runConversation(rec, opts));
+  return aggregate(results, records, opts);
+}
+
+/** Builds the report from per-conversation results (also used by the remote eval script). */
+export function aggregate(results: ConvResult[], records: Pick<ConvRecord, "customer_turns">[], opts: RunOptions & { split?: string; label?: string } = {}): EvalReport {
   const byAction: Record<string, Bucket> = {};
   const byLanguage: Record<string, Bucket> = {};
   const bySource: Record<string, Bucket> = {};
+  const arbitration: Record<string, number> = {};
   for (const r of results) {
     bucketAdd(byAction, r.action, r);
     bucketAdd(byLanguage, r.language, r);
     bucketAdd(bySource, r.source, r);
+    for (const n of r.arbitration ?? []) arbitration[n] = (arbitration[n] ?? 0) + 1;
   }
   const langScored = results.filter((r) => r.langOk !== null);
-  const fallbackCalls = results.reduce((s, r) => s + r.llmCalls, 0);
-  const estInputTokens = results.reduce((s, r) => s + r.llmInputTokens, 0);
-  const estOutputTokens = fallbackCalls * OUTPUT_TOKENS_PER_CALL;
+  const calls = results.reduce((s, r) => s + r.llm.calls, 0);
+  const inTok = results.reduce((s, r) => s + r.llm.inputTokens, 0);
+  const outTok = results.reduce((s, r) => s + r.llm.outputTokens, 0);
+  const cost = results.reduce((s, r) => s + r.llm.costInr, 0);
+  const lat = results.flatMap((r) => r.llm.latenciesMs);
   const turns = records.reduce((s, r) => s + r.customer_turns.length, 0);
-  // What it would cost if every customer turn went to the LLM (the alternative design).
-  const sampleInput = estimateTokens(buildUnderstandMessages({ reason: "CUSTOMER_NOT_REACHABLE", phase: "collecting", openQuestion: "slot", lang: "en", maskedText: "kal shaam ko bhej do please" }).map((m) => m.content).join("\n"));
+  const model = opts.model ?? DEFAULT_LLM_MODEL;
+  const variant = opts.variant ?? "skills";
+  // What it would cost if every customer turn went to the LLM, at this prompt variant's size.
+  const sampleInput = estimatePromptTokens({ reason: "CUSTOMER_NOT_REACHABLE", phase: "collecting", openQuestion: "slot", lang: "en", maskedText: "kal shaam ko bhej do please" }, variant);
   return {
     generatedAt: new Date(0).toISOString(), // stable output; the run is deterministic
     clock: opts.now ?? DEFAULT_EVAL_NOW,
+    mode: opts.mode ?? "rules",
+    variant,
+    understander: opts.label ?? (typeof opts.understander === "function" ? "custom" : (opts.understander ?? ((opts.mode ?? "rules") === "rules" ? "none" : "stub"))),
+    split: opts.split ?? "all",
     total: results.length,
     actionAccuracy: results.filter((r) => r.actionOk).length / Math.max(1, results.length),
     languageAccuracy: langScored.filter((r) => r.langOk).length / Math.max(1, langScored.length),
@@ -361,14 +483,20 @@ export async function runEval(records: ConvRecord[], opts: { now?: string } = {}
     byLanguage,
     bySource,
     llm: {
-      model: DEFAULT_LLM_MODEL,
-      fallbackCalls,
+      model,
+      fallbackCalls: calls,
+      calls,
+      failures: results.reduce((s, r) => s + r.llm.failures, 0),
       turns,
-      estInputTokens,
-      estOutputTokens,
-      estCostInr: llmCostInr(DEFAULT_LLM_MODEL, estInputTokens, estOutputTokens),
-      estCostInrIfEveryTurn: llmCostInr(DEFAULT_LLM_MODEL, sampleInput * turns, OUTPUT_TOKENS_PER_CALL * turns),
+      estimated: results.every((r) => r.llm.estimated),
+      estInputTokens: inTok,
+      estOutputTokens: outTok,
+      estCostInr: cost,
+      estCostInrIfEveryTurn: llmCostInr(model, sampleInput * turns, EST_OUTPUT_TOKENS * turns),
+      latencyP50Ms: percentile(lat, 50),
+      latencyP95Ms: percentile(lat, 95),
     },
+    arbitration,
     failures: results.filter((r) => !r.pass),
   };
 }
@@ -384,8 +512,9 @@ export function renderMarkdown(reports: { title: string; report: EvalReport }[])
     out.push(`- Reply-language accuracy: ${pct(report.languageAccuracy)}`);
     out.push(`- Guard violations: ${report.guardViolations}`);
     out.push(`- Full pass (action + language + guard): ${pct(report.passRate)}`);
+    out.push(`- Understanding: mode \`${report.mode}\`, prompt \`${report.variant}\`, understander \`${report.understander}\`, split \`${report.split}\``);
     out.push(
-      `- LLM fallback: ${report.llm.fallbackCalls} calls over ${report.llm.turns} customer turns; est. ${report.llm.estInputTokens} in / ${report.llm.estOutputTokens} out tokens ≈ ₹${report.llm.estCostInr.toFixed(4)} (${report.llm.model}); if every turn used the LLM ≈ ₹${report.llm.estCostInrIfEveryTurn.toFixed(4)}`,
+      `- LLM: ${report.llm.calls} calls (${report.llm.failures} failed) over ${report.llm.turns} customer turns; ${report.llm.estimated ? "est. " : ""}${report.llm.estInputTokens} in / ${report.llm.estOutputTokens} out tokens ≈ ₹${report.llm.estCostInr.toFixed(4)} (${report.llm.model}); latency p50 ${report.llm.latencyP50Ms ?? "–"} ms, p95 ${report.llm.latencyP95Ms ?? "–"} ms; every turn on the LLM ≈ ₹${report.llm.estCostInrIfEveryTurn.toFixed(4)}`,
       "",
     );
     out.push("| Action | Total | Action OK | Full pass |", "|---|---|---|---|");
@@ -393,6 +522,8 @@ export function renderMarkdown(reports: { title: string; report: EvalReport }[])
     out.push("", "| Language | Total | Action OK | Full pass |", "|---|---|---|---|");
     for (const [k, b] of Object.entries(report.byLanguage)) out.push(`| ${k} | ${b.total} | ${b.actionOk} (${pct(b.actionOk / b.total)}) | ${b.pass} |`);
     out.push("");
+    const arb = Object.entries(report.arbitration ?? {}).sort((a, b) => b[1] - a[1]);
+    if (arb.length) out.push(`Arbitration notes: ${arb.map(([k, v]) => `${k} ×${v}`).join(", ")}`, "");
     if (report.failures.length) {
       out.push(`### Failures (${report.failures.length})`, "");
       for (const f of report.failures) {

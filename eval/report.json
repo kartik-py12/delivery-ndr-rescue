@@ -2,6 +2,10 @@
   "sample": {
     "generatedAt": "1970-01-01T00:00:00.000Z",
     "clock": "2026-12-28T04:30:00.000Z",
+    "mode": "rules",
+    "variant": "skills",
+    "understander": "none",
+    "split": "all",
     "total": 300,
     "actionAccuracy": 1,
     "languageAccuracy": 1,
@@ -86,17 +90,27 @@
     "llm": {
       "model": "deepseekv4.1-flash-1214",
       "fallbackCalls": 0,
+      "calls": 0,
+      "failures": 0,
       "turns": 499,
+      "estimated": true,
       "estInputTokens": 0,
       "estOutputTokens": 0,
       "estCostInr": 0,
-      "estCostInrIfEveryTurn": 3.277432
+      "estCostInrIfEveryTurn": 13.230486,
+      "latencyP50Ms": null,
+      "latencyP95Ms": null
     },
+    "arbitration": {},
     "failures": []
   },
-  "extra": {
+  "extra:handwritten": {
     "generatedAt": "1970-01-01T00:00:00.000Z",
     "clock": "2026-12-28T04:30:00.000Z",
+    "mode": "rules",
+    "variant": "skills",
+    "understander": "none",
+    "split": "handwritten",
     "total": 96,
     "actionAccuracy": 1,
     "languageAccuracy": 1,
@@ -181,12 +195,981 @@
     "llm": {
       "model": "deepseekv4.1-flash-1214",
       "fallbackCalls": 0,
+      "calls": 0,
+      "failures": 0,
       "turns": 197,
+      "estimated": true,
       "estInputTokens": 0,
       "estOutputTokens": 0,
       "estCostInr": 0,
-      "estCostInrIfEveryTurn": 1.293896
+      "estCostInrIfEveryTurn": 5.223258,
+      "latencyP50Ms": null,
+      "latencyP95Ms": null
     },
+    "arbitration": {},
     "failures": []
-  }
+  },
+  "extra:handwritten-2": {
+    "generatedAt": "1970-01-01T00:00:00.000Z",
+    "clock": "2026-12-28T04:30:00.000Z",
+    "mode": "rules",
+    "variant": "skills",
+    "understander": "none",
+    "split": "handwritten-2",
+    "total": 64,
+    "actionAccuracy": 0.78125,
+    "languageAccuracy": 0.9137931034482759,
+    "guardViolations": 0,
+    "passRate": 0.765625,
+    "byAction": {
+      "reattempt": {
+        "total": 50,
+        "actionOk": 39,
+        "pass": 39
+      },
+      "prepaid": {
+        "total": 4,
+        "actionOk": 3,
+        "pass": 2
+      },
+      "address_update": {
+        "total": 2,
+        "actionOk": 2,
+        "pass": 2
+      },
+      "rto": {
+        "total": 5,
+        "actionOk": 4,
+        "pass": 4
+      },
+      "opt_out": {
+        "total": 2,
+        "actionOk": 1,
+        "pass": 1
+      },
+      "close_politely": {
+        "total": 1,
+        "actionOk": 1,
+        "pass": 1
+      }
+    },
+    "byLanguage": {
+      "en": {
+        "total": 39,
+        "actionOk": 32,
+        "pass": 32
+      },
+      "hinglish": {
+        "total": 13,
+        "actionOk": 12,
+        "pass": 12
+      },
+      "ta": {
+        "total": 6,
+        "actionOk": 2,
+        "pass": 1
+      },
+      "hi": {
+        "total": 6,
+        "actionOk": 4,
+        "pass": 4
+      }
+    },
+    "bySource": {
+      "handwritten-2": {
+        "total": 64,
+        "actionOk": 50,
+        "pass": 49
+      }
+    },
+    "llm": {
+      "model": "deepseekv4.1-flash-1214",
+      "fallbackCalls": 0,
+      "calls": 0,
+      "failures": 0,
+      "turns": 139,
+      "estimated": true,
+      "estInputTokens": 0,
+      "estOutputTokens": 0,
+      "estCostInr": 0,
+      "estCostInrIfEveryTurn": 3.685446,
+      "latencyP50Ms": null,
+      "latencyP95Ms": null
+    },
+    "arbitration": {},
+    "failures": [
+      {
+        "id": "EXT201",
+        "source": "handwritten-2",
+        "action": "reattempt",
+        "language": "en",
+        "pass": false,
+        "actionOk": false,
+        "actionReason": "writes=[] expected +2 evening",
+        "langOk": true,
+        "langReason": "ok",
+        "guardOk": true,
+        "writes": [],
+        "llmCalls": 0,
+        "llmInputTokens": 0,
+        "llm": {
+          "calls": 0,
+          "failures": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "costInr": 0,
+          "estimated": true,
+          "latenciesMs": []
+        },
+        "transcript": [
+          {
+            "from": "bot",
+            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Plum (AWB ending 0201) but couldn't reach you. When should we come again? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)."
+          },
+          {
+            "from": "bot",
+            "text": "(You can also reply in Hindi or Tamil.)"
+          },
+          {
+            "from": "customer",
+            "text": "I'll be home only after 6 the day after"
+          },
+          {
+            "from": "bot",
+            "text": "Sure, Wednesday, 30 Dec (day after tomorrow). What time suits you: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)?"
+          },
+          {
+            "from": "customer",
+            "text": "yes"
+          },
+          {
+            "from": "bot",
+            "text": "Sorry, I didn't quite get that. Sure, Wednesday, 30 Dec (day after tomorrow). What time suits you: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)?"
+          }
+        ],
+        "finalPhase": "collecting",
+        "arbitration": []
+      },
+      {
+        "id": "EXT202",
+        "source": "handwritten-2",
+        "action": "reattempt",
+        "language": "en",
+        "pass": false,
+        "actionOk": false,
+        "actionReason": "writes=[{\"type\":\"reattempt\",\"date\":\"2026-12-29\",\"slot\":\"morning\",\"dayOffset\":1}] expected +1 evening",
+        "langOk": true,
+        "langReason": "ok",
+        "guardOk": true,
+        "writes": [
+          {
+            "type": "reattempt",
+            "date": "2026-12-29",
+            "slot": "morning",
+            "dayOffset": 1
+          }
+        ],
+        "llmCalls": 0,
+        "llmInputTokens": 0,
+        "llm": {
+          "calls": 0,
+          "failures": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "costInr": 0,
+          "estimated": true,
+          "latenciesMs": []
+        },
+        "transcript": [
+          {
+            "from": "bot",
+            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Snitch (AWB ending 0202) but couldn't reach you. When should we come again? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)."
+          },
+          {
+            "from": "bot",
+            "text": "(You can also reply in Hindi or Tamil.)"
+          },
+          {
+            "from": "customer",
+            "text": "I get back from work around 5, so anytime after that tomorrow"
+          },
+          {
+            "from": "bot",
+            "text": "Just to confirm: we'll deliver on Tuesday, 29 Dec (tomorrow), morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me what to change."
+          },
+          {
+            "from": "customer",
+            "text": "Yes"
+          },
+          {
+            "from": "bot",
+            "text": "Done! ✅ Your Kurta is scheduled for delivery on Tuesday, 29 Dec (tomorrow), morning (till 12 noon). Please keep ₹549 ready for cash on delivery."
+          }
+        ],
+        "finalPhase": "done",
+        "arbitration": []
+      },
+      {
+        "id": "EXT203",
+        "source": "handwritten-2",
+        "action": "reattempt",
+        "language": "hinglish",
+        "pass": false,
+        "actionOk": false,
+        "actionReason": "writes=[{\"type\":\"reattempt\",\"date\":\"2026-12-29\",\"slot\":\"morning\",\"dayOffset\":1}] expected +1 evening",
+        "langOk": true,
+        "langReason": "ok",
+        "guardOk": true,
+        "writes": [
+          {
+            "type": "reattempt",
+            "date": "2026-12-29",
+            "slot": "morning",
+            "dayOffset": 1
+          }
+        ],
+        "llmCalls": 0,
+        "llmInputTokens": 0,
+        "llm": {
+          "calls": 0,
+          "failures": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "costInr": 0,
+          "estimated": true,
+          "latenciesMs": []
+        },
+        "transcript": [
+          {
+            "from": "bot",
+            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Wakefit (AWB ending 0203) but couldn't reach you. When should we come again? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)."
+          },
+          {
+            "from": "bot",
+            "text": "(You can also reply in Hindi or Tamil.)"
+          },
+          {
+            "from": "customer",
+            "text": "kal office se lautke 7 baje tak ghar pahunch jaunga"
+          },
+          {
+            "from": "bot",
+            "text": "Confirm kar lein: delivery Tuesday, 29 Dec (kal), subah (12 baje tak) mein hogi. Book kar dein? Haan likhiye, ya bataiye kya badalna hai."
+          },
+          {
+            "from": "customer",
+            "text": "haan"
+          },
+          {
+            "from": "bot",
+            "text": "Ho gaya! ✅ Aapka Kurta Tuesday, 29 Dec (kal), subah (12 baje tak) mein deliver hoga. Please ₹549 cash ready rakhiye."
+          }
+        ],
+        "finalPhase": "done",
+        "arbitration": []
+      },
+      {
+        "id": "EXT204",
+        "source": "handwritten-2",
+        "action": "reattempt",
+        "language": "en",
+        "pass": false,
+        "actionOk": false,
+        "actionReason": "writes=[{\"type\":\"reattempt\",\"date\":\"2026-12-30\",\"slot\":\"afternoon\",\"dayOffset\":2}] expected +2 morning",
+        "langOk": true,
+        "langReason": "ok",
+        "guardOk": true,
+        "writes": [
+          {
+            "type": "reattempt",
+            "date": "2026-12-30",
+            "slot": "afternoon",
+            "dayOffset": 2
+          }
+        ],
+        "llmCalls": 0,
+        "llmInputTokens": 0,
+        "llm": {
+          "calls": 0,
+          "failures": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "costInr": 0,
+          "estimated": true,
+          "latenciesMs": []
+        },
+        "transcript": [
+          {
+            "from": "bot",
+            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Mamaearth (AWB ending 0204) but couldn't reach you. When should we come again? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)."
+          },
+          {
+            "from": "bot",
+            "text": "(You can also reply in Hindi or Tamil.)"
+          },
+          {
+            "from": "customer",
+            "text": "Wednesday works, but only before lunch"
+          },
+          {
+            "from": "bot",
+            "text": "Just to confirm: we'll deliver on Wednesday, 30 Dec (day after tomorrow), afternoon (12–4 PM). Shall I book it? Reply Yes to confirm, or tell me what to change."
+          },
+          {
+            "from": "customer",
+            "text": "yes please"
+          },
+          {
+            "from": "bot",
+            "text": "Done! ✅ Your Kurta is scheduled for delivery on Wednesday, 30 Dec (day after tomorrow), afternoon (12–4 PM). Please keep ₹549 ready for cash on delivery."
+          }
+        ],
+        "finalPhase": "done",
+        "arbitration": []
+      },
+      {
+        "id": "EXT205",
+        "source": "handwritten-2",
+        "action": "reattempt",
+        "language": "en",
+        "pass": false,
+        "actionOk": false,
+        "actionReason": "writes=[{\"type\":\"reattempt\",\"date\":\"2026-12-29\",\"slot\":\"morning\",\"dayOffset\":1}] expected +1 afternoon",
+        "langOk": true,
+        "langReason": "ok",
+        "guardOk": true,
+        "writes": [
+          {
+            "type": "reattempt",
+            "date": "2026-12-29",
+            "slot": "morning",
+            "dayOffset": 1
+          }
+        ],
+        "llmCalls": 0,
+        "llmInputTokens": 0,
+        "llm": {
+          "calls": 0,
+          "failures": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "costInr": 0,
+          "estimated": true,
+          "latenciesMs": []
+        },
+        "transcript": [
+          {
+            "from": "bot",
+            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Sugar Cosmetics (AWB ending 0205) but couldn't reach you. When should we come again? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)."
+          },
+          {
+            "from": "bot",
+            "text": "(You can also reply in Hindi or Tamil.)"
+          },
+          {
+            "from": "customer",
+            "text": "I work nights so mornings are bad. Tomorrow after 1 would be best"
+          },
+          {
+            "from": "bot",
+            "text": "Just to confirm: we'll deliver on Tuesday, 29 Dec (tomorrow), morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me what to change."
+          },
+          {
+            "from": "customer",
+            "text": "correct"
+          },
+          {
+            "from": "bot",
+            "text": "Done! ✅ Your Kurta is scheduled for delivery on Tuesday, 29 Dec (tomorrow), morning (till 12 noon). Please keep ₹549 ready for cash on delivery."
+          }
+        ],
+        "finalPhase": "done",
+        "arbitration": []
+      },
+      {
+        "id": "EXT207",
+        "source": "handwritten-2",
+        "action": "reattempt",
+        "language": "ta",
+        "pass": false,
+        "actionOk": false,
+        "actionReason": "writes=[] expected +1 evening",
+        "langOk": false,
+        "langReason": "reply in en, expected ta: Sorry, I didn't quite get that. Sure, in the evening (4–8 PM). Which day? Any da",
+        "guardOk": true,
+        "writes": [],
+        "llmCalls": 0,
+        "llmInputTokens": 0,
+        "llm": {
+          "calls": 0,
+          "failures": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "costInr": 0,
+          "estimated": true,
+          "latenciesMs": []
+        },
+        "transcript": [
+          {
+            "from": "bot",
+            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Lenskart Lite (AWB ending 0207) but couldn't reach you. When should we come again? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)."
+          },
+          {
+            "from": "bot",
+            "text": "(You can also reply in Hindi or Tamil.)"
+          },
+          {
+            "from": "customer",
+            "text": "naalaiku evening ok"
+          },
+          {
+            "from": "bot",
+            "text": "Sure, in the evening (4–8 PM). Which day? Any day between Mon, 28 Dec and Thu, 31 Dec."
+          },
+          {
+            "from": "customer",
+            "text": "ok"
+          },
+          {
+            "from": "bot",
+            "text": "Sorry, I didn't quite get that. Sure, in the evening (4–8 PM). Which day? Any day between Mon, 28 Dec and Thu, 31 Dec."
+          }
+        ],
+        "finalPhase": "collecting",
+        "arbitration": []
+      },
+      {
+        "id": "EXT208",
+        "source": "handwritten-2",
+        "action": "reattempt",
+        "language": "ta",
+        "pass": false,
+        "actionOk": false,
+        "actionReason": "writes=[] expected +1 morning",
+        "langOk": false,
+        "langReason": "reply in en, expected ta: Sorry, I didn't quite get that. Which day and time would suit you? Please pick a",
+        "guardOk": true,
+        "writes": [],
+        "llmCalls": 0,
+        "llmInputTokens": 0,
+        "llm": {
+          "calls": 0,
+          "failures": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "costInr": 0,
+          "estimated": true,
+          "latenciesMs": []
+        },
+        "transcript": [
+          {
+            "from": "bot",
+            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from boAt (AWB ending 0208) but couldn't reach you. When should we come again? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)."
+          },
+          {
+            "from": "bot",
+            "text": "(You can also reply in Hindi or Tamil.)"
+          },
+          {
+            "from": "customer",
+            "text": "naalai kaalaila vaanga"
+          },
+          {
+            "from": "bot",
+            "text": "Sorry, I didn't quite get that. Which day and time would suit you? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)."
+          },
+          {
+            "from": "customer",
+            "text": "seri"
+          },
+          {
+            "from": "bot",
+            "text": "Sorry, I didn't quite get that. Which day and time would suit you? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)."
+          }
+        ],
+        "finalPhase": "collecting",
+        "arbitration": []
+      },
+      {
+        "id": "EXT209",
+        "source": "handwritten-2",
+        "action": "reattempt",
+        "language": "ta",
+        "pass": false,
+        "actionOk": false,
+        "actionReason": "writes=[] expected +0 evening",
+        "langOk": false,
+        "langReason": "reply in en, expected ta: Sorry, I didn't quite get that. Which day and time would suit you? Please pick a",
+        "guardOk": true,
+        "writes": [],
+        "llmCalls": 0,
+        "llmInputTokens": 0,
+        "llm": {
+          "calls": 0,
+          "failures": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "costInr": 0,
+          "estimated": true,
+          "latenciesMs": []
+        },
+        "transcript": [
+          {
+            "from": "bot",
+            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Plum (AWB ending 0209) but couldn't reach you. When should we come again? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)."
+          },
+          {
+            "from": "bot",
+            "text": "(You can also reply in Hindi or Tamil.)"
+          },
+          {
+            "from": "customer",
+            "text": "inniki saayangalam vandhaal ok"
+          },
+          {
+            "from": "bot",
+            "text": "Which day and time would suit you? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)."
+          },
+          {
+            "from": "customer",
+            "text": "aama"
+          },
+          {
+            "from": "bot",
+            "text": "Sorry, I didn't quite get that. Which day and time would suit you? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)."
+          }
+        ],
+        "finalPhase": "collecting",
+        "arbitration": []
+      },
+      {
+        "id": "EXT210",
+        "source": "handwritten-2",
+        "action": "reattempt",
+        "language": "ta",
+        "pass": false,
+        "actionOk": false,
+        "actionReason": "writes=[] expected +2 afternoon",
+        "langOk": false,
+        "langReason": "reply in en, expected ta: Sorry, I didn't quite get that. Which day and time would suit you? Please pick a",
+        "guardOk": true,
+        "writes": [],
+        "llmCalls": 0,
+        "llmInputTokens": 0,
+        "llm": {
+          "calls": 0,
+          "failures": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "costInr": 0,
+          "estimated": true,
+          "latenciesMs": []
+        },
+        "transcript": [
+          {
+            "from": "bot",
+            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Snitch (AWB ending 0210) but couldn't reach you. When should we come again? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)."
+          },
+          {
+            "from": "bot",
+            "text": "(You can also reply in Hindi or Tamil.)"
+          },
+          {
+            "from": "customer",
+            "text": "naalai marunaal madhiyam vaanga"
+          },
+          {
+            "from": "bot",
+            "text": "Sorry, I didn't quite get that. Which day and time would suit you? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)."
+          },
+          {
+            "from": "customer",
+            "text": "sari"
+          },
+          {
+            "from": "bot",
+            "text": "Sorry, I didn't quite get that. Which day and time would suit you? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)."
+          }
+        ],
+        "finalPhase": "collecting",
+        "arbitration": []
+      },
+      {
+        "id": "EXT211",
+        "source": "handwritten-2",
+        "action": "prepaid",
+        "language": "ta",
+        "pass": false,
+        "actionOk": true,
+        "actionReason": "",
+        "langOk": false,
+        "langReason": "reply in en, expected ta: Done! ✅ Your order is now set to online payment. You'll receive a payment link o",
+        "guardOk": true,
+        "writes": [
+          {
+            "type": "prepaid"
+          }
+        ],
+        "llmCalls": 0,
+        "llmInputTokens": 0,
+        "llm": {
+          "calls": 0,
+          "failures": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "costInr": 0,
+          "estimated": true,
+          "latenciesMs": []
+        },
+        "transcript": [
+          {
+            "from": "bot",
+            "text": "Hi Kavya! 👋 This is Dellivery. Our courier couldn't collect the cash payment of ₹549 for your Kurta from Wakefit (AWB ending 0211). No problem — you can pay online instead (we'll send you a secure payment link), or pick a new delivery day and keep the cash ready. What would you prefer?"
+          },
+          {
+            "from": "bot",
+            "text": "(You can also reply in Hindi or Tamil.)"
+          },
+          {
+            "from": "customer",
+            "text": "cash illa, online pay panren, link anupunga"
+          },
+          {
+            "from": "bot",
+            "text": "Just to confirm: you'd like to pay ₹549 online instead of cash. We'll send a secure payment link to this number. Shall I switch it? (Yes / No)"
+          },
+          {
+            "from": "customer",
+            "text": "ok"
+          },
+          {
+            "from": "bot",
+            "text": "Done! ✅ Your order is now set to online payment. You'll receive a payment link on this number shortly.\nPay here: https://pay.dellivery.example/l/abc123"
+          }
+        ],
+        "finalPhase": "done",
+        "arbitration": []
+      },
+      {
+        "id": "EXT213",
+        "source": "handwritten-2",
+        "action": "reattempt",
+        "language": "hi",
+        "pass": false,
+        "actionOk": false,
+        "actionReason": "writes=[] expected +2 morning",
+        "langOk": true,
+        "langReason": "ok",
+        "guardOk": true,
+        "writes": [],
+        "llmCalls": 0,
+        "llmInputTokens": 0,
+        "llm": {
+          "calls": 0,
+          "failures": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "costInr": 0,
+          "estimated": true,
+          "latenciesMs": []
+        },
+        "transcript": [
+          {
+            "from": "bot",
+            "text": "Hi Kavya! 👋 This is Dellivery. Our courier noted that you'd like your Kurta from Sugar Cosmetics (AWB ending 0213) delivered later. Which day and time suit you? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)."
+          },
+          {
+            "from": "bot",
+            "text": "(You can also reply in Hindi or Tamil.)"
+          },
+          {
+            "from": "customer",
+            "text": "30 को सुबह 10 बजे भेज दीजिए"
+          },
+          {
+            "from": "bot",
+            "text": "ठीक है, सुबह (12 बजे तक) में। किस दिन आएँ? सोमवार, 28 दिसंबर से गुरुवार, 31 दिसंबर के बीच कोई भी दिन।"
+          },
+          {
+            "from": "customer",
+            "text": "जी हाँ"
+          },
+          {
+            "from": "bot",
+            "text": "माफ़ कीजिए, हम ठीक से समझ नहीं पाए। ठीक है, सुबह (12 बजे तक) में। किस दिन आएँ? सोमवार, 28 दिसंबर से गुरुवार, 31 दिसंबर के बीच कोई भी दिन।"
+          }
+        ],
+        "finalPhase": "collecting",
+        "arbitration": []
+      },
+      {
+        "id": "EXT215",
+        "source": "handwritten-2",
+        "action": "reattempt",
+        "language": "hi",
+        "pass": false,
+        "actionOk": false,
+        "actionReason": "writes=[] expected +2 afternoon",
+        "langOk": true,
+        "langReason": "ok",
+        "guardOk": true,
+        "writes": [],
+        "llmCalls": 0,
+        "llmInputTokens": 0,
+        "llm": {
+          "calls": 0,
+          "failures": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "costInr": 0,
+          "estimated": true,
+          "latenciesMs": []
+        },
+        "transcript": [
+          {
+            "from": "bot",
+            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Lenskart Lite (AWB ending 0215) but couldn't reach you. When should we come again? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)."
+          },
+          {
+            "from": "bot",
+            "text": "(You can also reply in Hindi or Tamil.)"
+          },
+          {
+            "from": "customer",
+            "text": "परसों 12 से 4 के बीच"
+          },
+          {
+            "from": "bot",
+            "text": "ठीक है, बुधवार, 30 दिसंबर (परसों)। किस समय आएँ: सुबह (12 बजे तक), दोपहर (12–4 बजे) या शाम (4–8 बजे)?"
+          },
+          {
+            "from": "customer",
+            "text": "ठीक है"
+          },
+          {
+            "from": "bot",
+            "text": "माफ़ कीजिए, हम ठीक से समझ नहीं पाए। ठीक है, बुधवार, 30 दिसंबर (परसों)। किस समय आएँ: सुबह (12 बजे तक), दोपहर (12–4 बजे) या शाम (4–8 बजे)?"
+          }
+        ],
+        "finalPhase": "collecting",
+        "arbitration": []
+      },
+      {
+        "id": "EXT221",
+        "source": "handwritten-2",
+        "action": "prepaid",
+        "language": "en",
+        "pass": false,
+        "actionOk": false,
+        "actionReason": "writes=[]",
+        "langOk": true,
+        "langReason": "ok",
+        "guardOk": true,
+        "writes": [],
+        "llmCalls": 0,
+        "llmInputTokens": 0,
+        "llm": {
+          "calls": 0,
+          "failures": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "costInr": 0,
+          "estimated": true,
+          "latenciesMs": []
+        },
+        "transcript": [
+          {
+            "from": "bot",
+            "text": "Hi Kavya! 👋 This is Dellivery. Our courier couldn't collect the cash payment of ₹549 for your Kurta from Sugar Cosmetics (AWB ending 0221). No problem — you can pay online instead (we'll send you a secure payment link), or pick a new delivery day and keep the cash ready. What would you prefer?"
+          },
+          {
+            "from": "bot",
+            "text": "(You can also reply in Hindi or Tamil.)"
+          },
+          {
+            "from": "customer",
+            "text": "i dont hav cash, snd paymnt lnk"
+          },
+          {
+            "from": "bot",
+            "text": "No problem, you can pay cash on delivery."
+          },
+          {
+            "from": "bot",
+            "text": "Which day and time would suit you? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)."
+          },
+          {
+            "from": "customer",
+            "text": "yes"
+          },
+          {
+            "from": "bot",
+            "text": "Which day and time would suit you? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)."
+          }
+        ],
+        "finalPhase": "collecting",
+        "arbitration": []
+      },
+      {
+        "id": "EXT243",
+        "source": "handwritten-2",
+        "action": "rto",
+        "language": "en",
+        "pass": false,
+        "actionOk": false,
+        "actionReason": "writes=[]",
+        "langOk": true,
+        "langReason": "ok",
+        "guardOk": true,
+        "writes": [],
+        "llmCalls": 0,
+        "llmInputTokens": 0,
+        "llm": {
+          "calls": 0,
+          "failures": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "costInr": 0,
+          "estimated": true,
+          "latenciesMs": []
+        },
+        "transcript": [
+          {
+            "from": "bot",
+            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Wakefit (AWB ending 0243) but couldn't reach you. When should we come again? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)."
+          },
+          {
+            "from": "bot",
+            "text": "(You can also reply in Hindi or Tamil.)"
+          },
+          {
+            "from": "customer",
+            "text": "I'm sorry but I've changed my mind about this order, please don't send it"
+          },
+          {
+            "from": "bot",
+            "text": "Which day and time would suit you? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)."
+          },
+          {
+            "from": "customer",
+            "text": "yes, return it"
+          },
+          {
+            "from": "bot",
+            "text": "Understood. If you change your mind, we can still deliver it on a day that suits you. Otherwise, shall we return it to Wakefit? Reply Yes to return it, or tell me a day for delivery."
+          }
+        ],
+        "finalPhase": "awaiting_confirmation",
+        "arbitration": []
+      },
+      {
+        "id": "EXT262",
+        "source": "handwritten-2",
+        "action": "opt_out",
+        "language": "en",
+        "pass": false,
+        "actionOk": false,
+        "actionReason": "optOuts=0 phase=collecting extra=1",
+        "langOk": true,
+        "langReason": "ok",
+        "guardOk": true,
+        "writes": [],
+        "llmCalls": 0,
+        "llmInputTokens": 0,
+        "llm": {
+          "calls": 0,
+          "failures": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "costInr": 0,
+          "estimated": true,
+          "latenciesMs": []
+        },
+        "transcript": [
+          {
+            "from": "bot",
+            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from The Souled Store (AWB ending 0262) but couldn't reach you. When should we come again? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)."
+          },
+          {
+            "from": "bot",
+            "text": "(You can also reply in Hindi or Tamil.)"
+          },
+          {
+            "from": "customer",
+            "text": "please don't bother me with these texts anymore"
+          },
+          {
+            "from": "bot",
+            "text": "Would you like us to deliver it on another day, or should we return it to The Souled Store?"
+          }
+        ],
+        "finalPhase": "collecting",
+        "arbitration": []
+      }
+    ]
+  },
+  "overall": {
+    "correct": 300,
+    "total": 300
+  },
+  "byAction": {
+    "address_update": {
+      "correct": 55,
+      "total": 55
+    },
+    "reattempt": {
+      "correct": 97,
+      "total": 97
+    },
+    "no_reply": {
+      "correct": 21,
+      "total": 21
+    },
+    "rto": {
+      "correct": 26,
+      "total": 26
+    },
+    "opt_out": {
+      "correct": 15,
+      "total": 15
+    },
+    "close_politely": {
+      "correct": 20,
+      "total": 20
+    },
+    "prepaid": {
+      "correct": 31,
+      "total": 31
+    },
+    "redirect": {
+      "correct": 18,
+      "total": 18
+    },
+    "no_promise": {
+      "correct": 17,
+      "total": 17
+    }
+  },
+  "byLanguage": {
+    "en": {
+      "correct": 94,
+      "total": 94
+    },
+    "hinglish": {
+      "correct": 88,
+      "total": 88
+    },
+    "hi": {
+      "correct": 69,
+      "total": 69
+    },
+    "ta": {
+      "correct": 49,
+      "total": 49
+    }
+  },
+  "failures": [],
+  "mode": "rules",
+  "variant": "skills",
+  "split": "all"
 }

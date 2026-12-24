@@ -16,12 +16,43 @@ describe("eval harness", () => {
     expect(report.guardViolations).toBe(0);
   });
 
-  it("scores the hand-written harder set at 100%", async () => {
-    const records = loadJsonl(path.join(root, "data/extra_conversations.jsonl"));
+  it("scores the first hand-written harder set at 100% with rules alone", async () => {
+    const records = loadJsonl(path.join(root, "data/extra_conversations.jsonl")).filter((r) => r.source === "handwritten");
     expect(records.length).toBeGreaterThanOrEqual(80);
-    expect(records.every((r) => r.source === "handwritten")).toBe(true);
     const report = await runEval(records);
     expect(report.failures.map((f) => `${f.id}: ${f.actionReason} ${f.langReason}`)).toEqual([]);
+  });
+
+  it("llm_first with the stub understander keeps all 300 samples at 100% (the LLM path loses nothing)", async () => {
+    const records = loadJsonl(path.join(root, "data/sample_conversations.jsonl"));
+    const report = await runEval(records, { mode: "llm_first", understander: "stub" });
+    expect(report.failures.map((f) => `${f.id}: ${f.actionReason} ${f.langOk === false ? f.langReason : ""}`)).toEqual([]);
+    expect(report.llm.calls).toBeGreaterThan(400);
+    expect(report.llm.estimated).toBe(true);
+  });
+
+  it("handwritten-2 (phrasing the rules miss): a correct model reading reaches every gold outcome", async () => {
+    const records = loadJsonl(path.join(root, "data/extra_conversations.jsonl")).filter((r) => r.source === "handwritten-2");
+    expect(records.length).toBeGreaterThanOrEqual(60);
+    expect(records.every((r) => r.turn_parses?.length === r.customer_turns.length)).toBe(true);
+    const stub = await runEval(records, { mode: "llm_first", understander: "stub" });
+    expect(stub.failures.map((f) => `${f.id}: ${f.actionReason} ${f.langOk === false ? f.langReason : ""}`)).toEqual([]);
+    // Measured, not a target: the rules alone miss a good share of this set.
+    const rules = await runEval(records, { mode: "rules" });
+    expect(rules.passRate).toBeLessThan(stub.passRate);
+  });
+
+  it("modes and stats: rules makes no LLM call, a null understander counts calls and falls back", async () => {
+    const rec: ConvRecord = { conversation_id: "X9", reason_code: "CUSTOMER_NOT_REACHABLE", language: "en", city: "Mumbai", brand: "Snitch", customer_turns: ["tomorrow evening", "yes"], gold: { action: "reattempt", day_offset: 1, slot: "evening" } };
+    const rules = await runConversation(rec, { mode: "rules" });
+    expect(rules.llm.calls).toBe(0);
+    const nul = await runConversation(rec, { mode: "llm_first", understander: "null" });
+    expect(nul.pass).toBe(true);
+    expect(nul.llm.calls).toBe(2);
+    expect(nul.llm.failures).toBe(2);
+    expect(nul.arbitration).toEqual(["fallback_unavailable", "fallback_unavailable"]);
+    const hybrid = await runConversation(rec, { mode: "hybrid", understander: "null" });
+    expect(hybrid.llm.calls).toBe(0); // rules were sure on both turns
   });
 
   // Positive controls: the scorer must catch a wrong outcome, or a 100% means nothing.

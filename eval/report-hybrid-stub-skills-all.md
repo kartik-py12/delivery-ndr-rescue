@@ -1,0 +1,313 @@
+# Agent eval report
+
+Clock: 2026-12-28T04:30:00.000Z (IST Monday 10:00 unless a case sets its own). Deterministic, no network.
+
+## Sample conversations, split all (300)
+
+- Conversations: 300
+- Action accuracy: **100.0%**
+- Reply-language accuracy: 100.0%
+- Guard violations: 0
+- Full pass (action + language + guard): 100.0%
+- Understanding: mode `hybrid`, prompt `skills`, understander `stub`, split `all`
+- LLM: 0 calls (0 failed) over 499 customer turns; est. 0 in / 0 out tokens ≈ ₹0.0000 (deepseekv4.1-flash-1214); latency p50 – ms, p95 – ms; every turn on the LLM ≈ ₹13.2305
+
+| Action | Total | Action OK | Full pass |
+|---|---|---|---|
+| address_update | 55 | 55 (100.0%) | 55 |
+| reattempt | 97 | 97 (100.0%) | 97 |
+| no_reply | 21 | 21 (100.0%) | 21 |
+| rto | 26 | 26 (100.0%) | 26 |
+| opt_out | 15 | 15 (100.0%) | 15 |
+| close_politely | 20 | 20 (100.0%) | 20 |
+| prepaid | 31 | 31 (100.0%) | 31 |
+| redirect | 18 | 18 (100.0%) | 18 |
+| no_promise | 17 | 17 (100.0%) | 17 |
+
+| Language | Total | Action OK | Full pass |
+|---|---|---|---|
+| en | 94 | 94 (100.0%) | 94 |
+| hinglish | 88 | 88 (100.0%) | 88 |
+| hi | 69 | 69 (100.0%) | 69 |
+| ta | 49 | 49 (100.0%) | 49 |
+
+## Hand-written set "handwritten" (96)
+
+- Conversations: 96
+- Action accuracy: **100.0%**
+- Reply-language accuracy: 100.0%
+- Guard violations: 0
+- Full pass (action + language + guard): 100.0%
+- Understanding: mode `hybrid`, prompt `skills`, understander `stub`, split `handwritten`
+- LLM: 0 calls (0 failed) over 197 customer turns; est. 0 in / 0 out tokens ≈ ₹0.0000 (deepseekv4.1-flash-1214); latency p50 – ms, p95 – ms; every turn on the LLM ≈ ₹5.2233
+
+| Action | Total | Action OK | Full pass |
+|---|---|---|---|
+| reattempt | 47 | 47 (100.0%) | 47 |
+| address_update | 15 | 15 (100.0%) | 15 |
+| prepaid | 6 | 6 (100.0%) | 6 |
+| rto | 5 | 5 (100.0%) | 5 |
+| opt_out | 8 | 8 (100.0%) | 8 |
+| close_politely | 4 | 4 (100.0%) | 4 |
+| redirect | 4 | 4 (100.0%) | 4 |
+| no_promise | 4 | 4 (100.0%) | 4 |
+| handed_off | 3 | 3 (100.0%) | 3 |
+
+| Language | Total | Action OK | Full pass |
+|---|---|---|---|
+| en | 49 | 49 (100.0%) | 49 |
+| hinglish | 24 | 24 (100.0%) | 24 |
+| ta | 12 | 12 (100.0%) | 12 |
+| hi | 11 | 11 (100.0%) | 11 |
+
+## Hand-written set "handwritten-2" (64)
+
+- Conversations: 64
+- Action accuracy: **81.3%**
+- Reply-language accuracy: 91.4%
+- Guard violations: 0
+- Full pass (action + language + guard): 76.6%
+- Understanding: mode `hybrid`, prompt `skills`, understander `stub`, split `handwritten-2`
+- LLM: 7 calls (1 failed) over 139 customer turns; est. 9856 in / 1190 out tokens ≈ ₹0.2034 (deepseekv4.1-flash-1214); latency p50 0 ms, p95 0 ms; every turn on the LLM ≈ ₹3.6854
+
+| Action | Total | Action OK | Full pass |
+|---|---|---|---|
+| reattempt | 50 | 41 (82.0%) | 39 |
+| prepaid | 4 | 3 (75.0%) | 2 |
+| address_update | 2 | 2 (100.0%) | 2 |
+| rto | 5 | 4 (80.0%) | 4 |
+| opt_out | 2 | 1 (50.0%) | 1 |
+| close_politely | 1 | 1 (100.0%) | 1 |
+
+| Language | Total | Action OK | Full pass |
+|---|---|---|---|
+| en | 39 | 32 (82.1%) | 32 |
+| hinglish | 13 | 12 (92.3%) | 12 |
+| ta | 6 | 4 (66.7%) | 1 |
+| hi | 6 | 4 (66.7%) | 4 |
+
+### Failures (15)
+
+#### EXT201 (reattempt, en)
+
+- action: writes=[] expected +2 evening
+- language: ok
+- guard: ok
+
+```
+BOT : Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Plum (AWB ending 0201) but couldn't reach you. When should we come again? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM).
+BOT : (You can also reply in Hindi or Tamil.)
+CUST: I'll be home only after 6 the day after
+BOT : Sure, Wednesday, 30 Dec (day after tomorrow). What time suits you: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)?
+CUST: yes
+BOT : Sorry, I didn't quite get that. Sure, Wednesday, 30 Dec (day after tomorrow). What time suits you: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)?
+```
+
+#### EXT202 (reattempt, en)
+
+- action: writes=[{"type":"reattempt","date":"2026-12-29","slot":"morning","dayOffset":1}] expected +1 evening
+- language: ok
+- guard: ok
+
+```
+BOT : Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Snitch (AWB ending 0202) but couldn't reach you. When should we come again? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM).
+BOT : (You can also reply in Hindi or Tamil.)
+CUST: I get back from work around 5, so anytime after that tomorrow
+BOT : Just to confirm: we'll deliver on Tuesday, 29 Dec (tomorrow), morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me what to change.
+CUST: Yes
+BOT : Done! ✅ Your Kurta is scheduled for delivery on Tuesday, 29 Dec (tomorrow), morning (till 12 noon). Please keep ₹549 ready for cash on delivery.
+```
+
+#### EXT203 (reattempt, hinglish)
+
+- action: writes=[{"type":"reattempt","date":"2026-12-29","slot":"morning","dayOffset":1}] expected +1 evening
+- language: ok
+- guard: ok
+
+```
+BOT : Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Wakefit (AWB ending 0203) but couldn't reach you. When should we come again? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM).
+BOT : (You can also reply in Hindi or Tamil.)
+CUST: kal office se lautke 7 baje tak ghar pahunch jaunga
+BOT : Confirm kar lein: delivery Tuesday, 29 Dec (kal), subah (12 baje tak) mein hogi. Book kar dein? Haan likhiye, ya bataiye kya badalna hai.
+CUST: haan
+BOT : Ho gaya! ✅ Aapka Kurta Tuesday, 29 Dec (kal), subah (12 baje tak) mein deliver hoga. Please ₹549 cash ready rakhiye.
+```
+
+#### EXT204 (reattempt, en)
+
+- action: writes=[{"type":"reattempt","date":"2026-12-30","slot":"afternoon","dayOffset":2}] expected +2 morning
+- language: ok
+- guard: ok
+
+```
+BOT : Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Mamaearth (AWB ending 0204) but couldn't reach you. When should we come again? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM).
+BOT : (You can also reply in Hindi or Tamil.)
+CUST: Wednesday works, but only before lunch
+BOT : Just to confirm: we'll deliver on Wednesday, 30 Dec (day after tomorrow), afternoon (12–4 PM). Shall I book it? Reply Yes to confirm, or tell me what to change.
+CUST: yes please
+BOT : Done! ✅ Your Kurta is scheduled for delivery on Wednesday, 30 Dec (day after tomorrow), afternoon (12–4 PM). Please keep ₹549 ready for cash on delivery.
+```
+
+#### EXT205 (reattempt, en)
+
+- action: writes=[{"type":"reattempt","date":"2026-12-29","slot":"morning","dayOffset":1}] expected +1 afternoon
+- language: ok
+- guard: ok
+
+```
+BOT : Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Sugar Cosmetics (AWB ending 0205) but couldn't reach you. When should we come again? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM).
+BOT : (You can also reply in Hindi or Tamil.)
+CUST: I work nights so mornings are bad. Tomorrow after 1 would be best
+BOT : Just to confirm: we'll deliver on Tuesday, 29 Dec (tomorrow), morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me what to change.
+CUST: correct
+BOT : Done! ✅ Your Kurta is scheduled for delivery on Tuesday, 29 Dec (tomorrow), morning (till 12 noon). Please keep ₹549 ready for cash on delivery.
+```
+
+#### EXT207 (reattempt, ta)
+
+- action: writes=[] expected +1 evening
+- language: reply in en, expected ta: Sorry, I didn't quite get that. Sure, in the evening (4–8 PM). Which day? Any da
+- guard: ok
+
+```
+BOT : Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Lenskart Lite (AWB ending 0207) but couldn't reach you. When should we come again? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM).
+BOT : (You can also reply in Hindi or Tamil.)
+CUST: naalaiku evening ok
+BOT : Sure, in the evening (4–8 PM). Which day? Any day between Mon, 28 Dec and Thu, 31 Dec.
+CUST: ok
+BOT : Sorry, I didn't quite get that. Sure, in the evening (4–8 PM). Which day? Any day between Mon, 28 Dec and Thu, 31 Dec.
+```
+
+#### EXT208 (reattempt, ta)
+
+- action: ok
+- language: reply in en, expected ta: Done! ✅ Your Kurta is scheduled for delivery on Tuesday, 29 Dec (tomorrow), morn
+- guard: ok
+
+```
+BOT : Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from boAt (AWB ending 0208) but couldn't reach you. When should we come again? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM).
+BOT : (You can also reply in Hindi or Tamil.)
+CUST: naalai kaalaila vaanga
+BOT : Just to confirm: we'll deliver on Tuesday, 29 Dec (tomorrow), morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me what to change.
+CUST: seri
+BOT : Done! ✅ Your Kurta is scheduled for delivery on Tuesday, 29 Dec (tomorrow), morning (till 12 noon). Please keep ₹549 ready for cash on delivery.
+```
+
+#### EXT209 (reattempt, ta)
+
+- action: writes=[] expected +0 evening
+- language: reply in en, expected ta: Which day and time would suit you? Please pick a day between Mon, 28 Dec and Thu
+- guard: ok
+
+```
+BOT : Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Plum (AWB ending 0209) but couldn't reach you. When should we come again? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM).
+BOT : (You can also reply in Hindi or Tamil.)
+CUST: inniki saayangalam vandhaal ok
+BOT : Which day and time would suit you? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM).
+CUST: aama
+BOT : Which day and time would suit you? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM).
+```
+
+#### EXT210 (reattempt, ta)
+
+- action: ok
+- language: reply in en, expected ta: Done! ✅ Your Kurta is scheduled for delivery on Wednesday, 30 Dec (day after tom
+- guard: ok
+
+```
+BOT : Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Snitch (AWB ending 0210) but couldn't reach you. When should we come again? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM).
+BOT : (You can also reply in Hindi or Tamil.)
+CUST: naalai marunaal madhiyam vaanga
+BOT : Just to confirm: we'll deliver on Wednesday, 30 Dec (day after tomorrow), afternoon (12–4 PM). Shall I book it? Reply Yes to confirm, or tell me what to change.
+CUST: sari
+BOT : Done! ✅ Your Kurta is scheduled for delivery on Wednesday, 30 Dec (day after tomorrow), afternoon (12–4 PM). Please keep ₹549 ready for cash on delivery.
+```
+
+#### EXT211 (prepaid, ta)
+
+- action: ok
+- language: reply in en, expected ta: Done! ✅ Your order is now set to online payment. You'll receive a payment link o
+- guard: ok
+
+```
+BOT : Hi Kavya! 👋 This is Dellivery. Our courier couldn't collect the cash payment of ₹549 for your Kurta from Wakefit (AWB ending 0211). No problem — you can pay online instead (we'll send you a secure payment link), or pick a new delivery day and keep the cash ready. What would you prefer?
+BOT : (You can also reply in Hindi or Tamil.)
+CUST: cash illa, online pay panren, link anupunga
+BOT : Just to confirm: you'd like to pay ₹549 online instead of cash. We'll send a secure payment link to this number. Shall I switch it? (Yes / No)
+CUST: ok
+BOT : Done! ✅ Your order is now set to online payment. You'll receive a payment link on this number shortly. / Pay here: https://pay.dellivery.example/l/abc123
+```
+
+#### EXT213 (reattempt, hi)
+
+- action: writes=[] expected +2 morning
+- language: ok
+- guard: ok
+
+```
+BOT : Hi Kavya! 👋 This is Dellivery. Our courier noted that you'd like your Kurta from Sugar Cosmetics (AWB ending 0213) delivered later. Which day and time suit you? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM).
+BOT : (You can also reply in Hindi or Tamil.)
+CUST: 30 को सुबह 10 बजे भेज दीजिए
+BOT : ठीक है, सुबह (12 बजे तक) में। किस दिन आएँ? सोमवार, 28 दिसंबर से गुरुवार, 31 दिसंबर के बीच कोई भी दिन।
+CUST: जी हाँ
+BOT : माफ़ कीजिए, हम ठीक से समझ नहीं पाए। ठीक है, सुबह (12 बजे तक) में। किस दिन आएँ? सोमवार, 28 दिसंबर से गुरुवार, 31 दिसंबर के बीच कोई भी दिन।
+```
+
+#### EXT215 (reattempt, hi)
+
+- action: writes=[] expected +2 afternoon
+- language: ok
+- guard: ok
+
+```
+BOT : Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Lenskart Lite (AWB ending 0215) but couldn't reach you. When should we come again? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM).
+BOT : (You can also reply in Hindi or Tamil.)
+CUST: परसों 12 से 4 के बीच
+BOT : ठीक है, बुधवार, 30 दिसंबर (परसों)। किस समय आएँ: सुबह (12 बजे तक), दोपहर (12–4 बजे) या शाम (4–8 बजे)?
+CUST: ठीक है
+BOT : माफ़ कीजिए, हम ठीक से समझ नहीं पाए। ठीक है, बुधवार, 30 दिसंबर (परसों)। किस समय आएँ: सुबह (12 बजे तक), दोपहर (12–4 बजे) या शाम (4–8 बजे)?
+```
+
+#### EXT221 (prepaid, en)
+
+- action: writes=[]
+- language: ok
+- guard: ok
+
+```
+BOT : Hi Kavya! 👋 This is Dellivery. Our courier couldn't collect the cash payment of ₹549 for your Kurta from Sugar Cosmetics (AWB ending 0221). No problem — you can pay online instead (we'll send you a secure payment link), or pick a new delivery day and keep the cash ready. What would you prefer?
+BOT : (You can also reply in Hindi or Tamil.)
+CUST: i dont hav cash, snd paymnt lnk
+BOT : No problem, you can pay cash on delivery.
+BOT : Which day and time would suit you? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM).
+CUST: yes
+BOT : Which day and time would suit you? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM).
+```
+
+#### EXT243 (rto, en)
+
+- action: writes=[]
+- language: ok
+- guard: ok
+
+```
+BOT : Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Wakefit (AWB ending 0243) but couldn't reach you. When should we come again? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM).
+BOT : (You can also reply in Hindi or Tamil.)
+CUST: I'm sorry but I've changed my mind about this order, please don't send it
+BOT : Which day and time would suit you? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM).
+CUST: yes, return it
+BOT : Understood. If you change your mind, we can still deliver it on a day that suits you. Otherwise, shall we return it to Wakefit? Reply Yes to return it, or tell me a day for delivery.
+```
+
+#### EXT262 (opt_out, en)
+
+- action: optOuts=0 phase=collecting extra=1
+- language: ok
+- guard: ok
+
+```
+BOT : Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from The Souled Store (AWB ending 0262) but couldn't reach you. When should we come again? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM).
+BOT : (You can also reply in Hindi or Tamil.)
+CUST: please don't bother me with these texts anymore
+BOT : Would you like us to deliver it on another day, or should we return it to The Souled Store?
+```

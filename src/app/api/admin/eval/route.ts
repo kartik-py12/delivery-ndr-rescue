@@ -1,0 +1,134 @@
+// POST /api/admin/eval: runs labelled conversations through the engine with fake TMS ports and the
+// REAL LLM understander, server-side where SARVAM_API_KEY lives. Used by scripts/eval-remote.ts.
+// Auth: Authorization: Bearer <CRON_SECRET> (constant-time); 404 when CRON_SECRET is unset, so the
+// endpoint does not exist unless configured. Body: { split, mode, variant, offset, limit<=25, ids? }.
+// Runs 3 conversations at a time and stops starting new ones in time to answer before ~55 s; what
+// did not finish comes back in pending_ids for the caller to resend.
+
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { z } from "zod";
+import { createSarvamUnderstander, DEFAULT_LLM_MODEL } from "@/lib/agent/llm";
+import { runConversation, type ConvRecord, type ConvResult, type UnderstanderFactory } from "@/lib/eval/runner";
+import { bearerMatches } from "@/lib/eval/auth";
+import type { SplitsFile } from "@/lib/eval/splits";
+
+export const maxDuration = 60;
+
+/** No new conversation starts after this; one in flight can still take a few LLM turns. */
+const START_CUTOFF_MS = 32_000;
+/** Answer by then whatever is still running (its result is dropped and its id goes back as pending). */
+const HARD_DEADLINE_MS = 54_000;
+const CONCURRENCY = 3;
+
+const Body = z.object({
+  split: z.enum(["dev", "heldout", "all", "extra"]).default("dev"),
+  mode: z.enum(["rules", "hybrid", "llm_first"]).default("llm_first"),
+  variant: z.enum(["skills", "combined"]).default("skills"),
+  offset: z.number().int().min(0).default(0),
+  limit: z.number().int().min(1).max(25).default(25),
+  ids: z.array(z.string().max(40)).max(25).optional(),
+});
+
+function noStore(data: unknown, status = 200) {
+  return Response.json(data, { status, headers: { "cache-control": "no-store" } });
+}
+
+function loadRecords(split: string): ConvRecord[] {
+  const parse = (file: string) =>
+    readFileSync(file, "utf8")
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .map((l) => JSON.parse(l) as ConvRecord);
+  if (split === "extra") {
+    const file = path.join(process.cwd(), "data", "extra_conversations.jsonl");
+    return existsSync(file) ? parse(file) : [];
+  }
+  const all = parse(path.join(process.cwd(), "data", "sample_conversations.jsonl"));
+  if (split === "all") return all;
+  const splits = JSON.parse(readFileSync(path.join(process.cwd(), "data", "splits.json"), "utf8")) as SplitsFile;
+  return all.filter((r) => splits.assignments[r.conversation_id] === split);
+}
+
+export async function POST(request: Request) {
+  const secret = process.env.CRON_SECRET;
+  if (!secret) return noStore({ error: "not_found" }, 404);
+  if (!bearerMatches(request.headers.get("authorization"), secret)) return noStore({ error: "unauthorized", message: "Send Authorization: Bearer <CRON_SECRET>." }, 401);
+
+  let body: z.infer<typeof Body>;
+  try {
+    body = Body.parse(await request.json());
+  } catch (e) {
+    return noStore({ error: "bad_request", message: e instanceof Error ? e.message.slice(0, 300) : "invalid body" }, 400);
+  }
+  const apiKey = process.env.SARVAM_API_KEY;
+  if (body.mode !== "rules" && !apiKey) return noStore({ error: "no_llm_key", message: "SARVAM_API_KEY is not set on this deployment." }, 503);
+
+  const started = Date.now();
+  const all = loadRecords(body.split);
+  const batch = body.ids?.length ? all.filter((r) => body.ids!.includes(r.conversation_id)) : all.slice(body.offset, body.offset + body.limit);
+  const model = process.env.LLM_MODEL || DEFAULT_LLM_MODEL;
+
+  const factory: UnderstanderFactory = () => {
+    let inputTokens = 0;
+    let outputTokens = 0;
+    let costInr = 0;
+    let failures = 0;
+    const understand = createSarvamUnderstander({
+      apiKey: apiKey!,
+      model,
+      variant: body.variant,
+      onUsage: (u) => {
+        inputTokens += u.inputTokens;
+        outputTokens += u.outputTokens;
+        costInr += u.costInr;
+      },
+      onAttempt: (a) => {
+        if (!a.ok) failures++;
+      },
+    });
+    return { understand, usage: () => ({ inputTokens, outputTokens, costInr, failures }) };
+  };
+
+  const results = new Map<string, ConvResult>();
+  const errors: Record<string, string> = {};
+  let next = 0;
+  async function worker() {
+    while (next < batch.length && Date.now() - started < START_CUTOFF_MS) {
+      const rec = batch[next++];
+      try {
+        results.set(rec.conversation_id, await runConversation(rec, { mode: body.mode, variant: body.variant, model, understander: body.mode === "rules" ? "none" : factory }));
+      } catch (e) {
+        errors[rec.conversation_id] = e instanceof Error ? e.message.slice(0, 200) : "error";
+      }
+    }
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<void>((resolve) => (timer = setTimeout(resolve, Math.max(0, HARD_DEADLINE_MS - (Date.now() - started)))));
+  await Promise.race([Promise.all(Array.from({ length: Math.min(CONCURRENCY, batch.length) }, worker)), deadline]);
+  clearTimeout(timer);
+
+  const done = batch.filter((r) => results.has(r.conversation_id));
+  const ordered = done.map((r) => results.get(r.conversation_id)!);
+  const pending = batch.filter((r) => !results.has(r.conversation_id) && !errors[r.conversation_id]).map((r) => r.conversation_id);
+  const usage = ordered.reduce(
+    (s, r) => ({ calls: s.calls + r.llm.calls, failures: s.failures + r.llm.failures, inputTokens: s.inputTokens + r.llm.inputTokens, outputTokens: s.outputTokens + r.llm.outputTokens, costInr: s.costInr + r.llm.costInr }),
+    { calls: 0, failures: 0, inputTokens: 0, outputTokens: 0, costInr: 0 },
+  );
+  const nextOffset = body.ids?.length ? body.offset : body.offset + batch.length;
+  return noStore({
+    split: body.split,
+    mode: body.mode,
+    variant: body.variant,
+    model,
+    offset: body.offset,
+    total: all.length,
+    next_offset: nextOffset < all.length ? nextOffset : null,
+    pending_ids: pending,
+    errors,
+    elapsed_ms: Date.now() - started,
+    usage,
+    results: ordered,
+  });
+}
