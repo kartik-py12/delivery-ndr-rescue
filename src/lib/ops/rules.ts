@@ -46,7 +46,7 @@ export interface LockedGuardrail {
 /** Shown read-only on the rules page: no brand setting can switch these off. */
 export const LOCKED_GUARDRAILS: LockedGuardrail[] = [
   { title: "STOP is always honoured", reason: "Opt-outs are stored by hashed phone and never messaged again, across every brand." },
-  { title: "PII is masked before any AI call and in logs", reason: "The model and the timeline only ever see masked text and first names." },
+  { title: "PII is masked before any AI call and in logs", reason: "The model and the server logs only ever see masked text and first names; full details stay in the desk-only console." },
   { title: "No refunds, discounts, free delivery or cashback", reason: "Every reply and every override passes the promise guard in all four languages." },
   { title: "TMS limits: today to 3 days, no Sundays, 3 slots", reason: "The TMS rejects anything else; the window can only shrink." },
   { title: "Every change is read back and confirmed", reason: "Dates, addresses and payment switches get a yes before any write." },

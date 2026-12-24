@@ -82,10 +82,10 @@ export function requiredPlaceholders(): Record<string, Placeholder[]> {
 /** Sample values for the live preview, localised where the real value would be. */
 export function previewSamples(lang: Lang, brand: { displayName: string; opsContact: string }): Record<Placeholder, string> {
   const day: Record<Lang, string> = {
-    en: "Friday, 27 Dec (tomorrow)",
-    hinglish: "Friday, 27 Dec (kal)",
-    hi: "शुक्रवार, 27 दिसंबर (कल)",
-    ta: "27 டிசம்பர், வெள்ளி (நாளை)",
+    en: "Friday, 25 Dec (tomorrow)",
+    hinglish: "Friday, 25 Dec (kal)",
+    hi: "शुक्रवार, 25 दिसंबर (कल)",
+    ta: "25 டிசம்பர், வெள்ளி (நாளை)",
   };
   return {
     name: lang === "ta" ? "கவியா" : lang === "hi" ? "प्रिया" : "Priya",
