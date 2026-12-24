@@ -57,7 +57,7 @@ interface CallRow {
 
 export async function loadCallByToken(token: string): Promise<CallRow | null> {
   const { rows } = await sql<CallRow>(
-    `SELECT c.id, c.status, c.language, c.brand, c.tms_key_id, c.awb, c.takeover_by, s.phone_hash, s.items
+    `SELECT c.id, CASE WHEN c.status = 'handed_off' AND c.handoff_reason = 'no_reply' THEN 'active' ELSE c.status END AS status, c.language, c.brand, c.tms_key_id, c.awb, c.takeover_by, s.phone_hash, s.items
        FROM conversations c
        LEFT JOIN shipments s ON s.tms_key_id = c.tms_key_id AND s.awb = c.awb
       WHERE c.channel_token = $1`,

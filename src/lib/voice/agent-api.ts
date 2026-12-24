@@ -30,7 +30,7 @@ interface ConvRow {
 
 async function loadConv(conversationId: string): Promise<ConvRow> {
   const { rows } = await sql<ConvRow>(
-    `SELECT c.id, c.tms_key_id, c.awb, c.status, c.language, c.brand, c.takeover_by, s.customer_name, s.items
+    `SELECT c.id, c.tms_key_id, c.awb, CASE WHEN c.status = 'handed_off' AND c.handoff_reason = 'no_reply' THEN 'active' ELSE c.status END AS status, c.language, c.brand, c.takeover_by, s.customer_name, s.items
        FROM conversations c
        LEFT JOIN shipments s ON s.tms_key_id = c.tms_key_id AND s.awb = c.awb
       WHERE c.id = $1`,

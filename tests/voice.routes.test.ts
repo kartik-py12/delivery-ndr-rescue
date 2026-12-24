@@ -18,7 +18,7 @@ const db = {
 
 const sqlMock = vi.fn(async (text: string, params: unknown[] = []) => {
   const q = text.replace(/\s+/g, " ").trim();
-  if (q.startsWith("SELECT c.id, c.tms_key_id, c.awb, c.status")) return { rows: params[0] === db.conv.id ? [db.conv] : [], rowCount: 1 };
+  if (q.startsWith("SELECT c.id, c.tms_key_id, c.awb, CASE WHEN c.status")) return { rows: params[0] === db.conv.id ? [db.conv] : [], rowCount: 1 };
   if (q.startsWith("SELECT max(id)")) return { rows: [{ max: db.messages.length ? String(Math.max(...db.messages.map((m) => m.id))) : null }], rowCount: 1 };
   if (q.startsWith("SELECT payload FROM events")) {
     const hit = [...db.events].reverse().find((e) => e.type === "voice_turn" && e.payload.turn_id === params[1]);

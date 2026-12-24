@@ -21,6 +21,8 @@ import {
   type ReasonCode,
 } from "@/lib/agent";
 import { maskPii } from "@/lib/pii/mask";
+import { suggestPincodes } from "@/lib/geo";
+import { escalateToVoice } from "@/lib/voice/escalate";
 import {
   createTmsClient,
   defaultLedger,
@@ -294,6 +296,12 @@ function buildPorts(client: TmsClient, sh: ShipmentRow, conversationId: string, 
       return { ok: res.ok || !res.permanent };
     },
     understand: llmUnderstander(conversationId),
+    suggestPincodes(text, ctx) {
+      const s = suggestPincodes(text, { city: ctx.city });
+      // A far-away match is more likely a collision with an everyday word than the customer's area.
+      if (!s || s.relationToCurrent === "other_state") return null;
+      return { place: s.place, candidates: s.candidates.slice(0, 3) };
+    },
   };
 }
 
@@ -508,7 +516,7 @@ export async function handleInbound(
     if (result.state.phase === "done" && conv.state.phase !== "done") tl.add("resolved", { outcome: result.state.outcome });
     if (result.state.phase === "opted_out" && conv.state.phase !== "opted_out") tl.add("opt_out", {});
 
-    await insertMessages(conv.id, "bot", result.replies, result.state.lang, { turn_ms: Date.now() - started });
+    await insertMessages(conv.id, "bot", result.replies, result.state.lang, { turn_ms: Date.now() - started, channel: opts.channel ?? "chat" });
     for (const r of result.replies) tl.add("message_out", { author: "bot", preview: r.slice(0, 160) });
     await persistTurn(conv, result.state, brand, { outcome: result.outcome, handoff: result.handoff, inbound: true, outbound: result.replies.length > 0 });
     await tl.flush(conv.tms_key_id, conv.awb, conv.id);
@@ -630,6 +638,10 @@ export async function runTick(opts: { pollPages?: number; maxNewConversations?: 
           [conv.id, JSON.stringify(r.state)],
         );
         out.handedOff++;
+        // Bonus: still silent after the one reminder -> offer an outbound voice call (browser call
+        // link) alongside the hand-off, if the brand allows it. Not a second reminder: it is the
+        // escalation channel the desk would otherwise use (a phone call).
+        if (brand.escalateToVoice) await escalateToVoice(conv.id).catch(() => {});
       }
       await tl.flush(conv.tms_key_id, conv.awb, conv.id);
     });

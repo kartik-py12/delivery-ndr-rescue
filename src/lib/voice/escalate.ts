@@ -21,7 +21,7 @@ export async function escalateToVoice(conversationId: string, env: Record<string
   if (env.NEXT_PUBLIC_VOICE_ENABLED !== "true" || !liveKitEnv(env)) return { offered: false, reason: "voice_disabled" };
 
   const { rows } = await sql<{ id: string; tms_key_id: string; awb: string; status: string; language: string | null; channel_token: string; takeover_by: string | null; phone_hash: string | null }>(
-    `SELECT c.id, c.tms_key_id, c.awb, c.status, c.language, c.channel_token, c.takeover_by, s.phone_hash
+    `SELECT c.id, c.tms_key_id, c.awb, CASE WHEN c.status = 'handed_off' AND c.handoff_reason = 'no_reply' THEN 'active' ELSE c.status END AS status, c.language, c.channel_token, c.takeover_by, s.phone_hash
        FROM conversations c
        LEFT JOIN shipments s ON s.tms_key_id = c.tms_key_id AND s.awb = c.awb
       WHERE c.id = $1`,
