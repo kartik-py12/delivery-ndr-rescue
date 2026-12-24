@@ -1,0 +1,154 @@
+// Rule-based understanding of one customer message. Produces flags and entities; the engine
+// decides what to do with them (with an explicit priority order) based on the dialogue state.
+
+import type { Lang } from "@/lib/brands/config";
+import type { Slot } from "@/lib/tms/types";
+import type { Goal, Intent, OpenQuestion } from "../types";
+import { extractPincode, looksLikeAddress, parseAddress, saysNoLandmark, type ParsedAddress } from "./address";
+import {
+  acceptsDelivery,
+  isAbuse,
+  isAskBot,
+  isAskHuman,
+  isChangeRequest,
+  isDiscountAsk,
+  isGreeting,
+  isOffTopic,
+  isOptOut,
+  isStatusQuestion,
+  isThanks,
+  looksLikeQuestion,
+  mentionsDelivery,
+  refusal,
+  wantsPrepaid,
+  yesNo,
+  type Refusal,
+} from "./intents";
+import { detectLanguage } from "./lang";
+import { extractSlot, type DayRef } from "./slots";
+import { latinTokens, normalizeDigits } from "./text";
+
+export { detectLanguage } from "./lang";
+export { extractSlot, type DayRef } from "./slots";
+export { parseAddress, extractPincode, looksLikeAddress, isCompleteLine1, isAddressish, hasHouseNumber, hasStreet } from "./address";
+
+export interface NluContext {
+  openQuestion: OpenQuestion;
+  goal: Goal | null;
+  brand?: string;
+}
+
+export interface Understanding {
+  lang: Lang | null;
+  optOut: boolean;
+  abuse: boolean;
+  askHuman: boolean;
+  askBot: boolean;
+  discountAsk: boolean;
+  offTopic: boolean;
+  statusQuestion: boolean;
+  greeting: boolean;
+  thanks: boolean;
+  yes: boolean;
+  no: boolean;
+  change: boolean;
+  prepaid: boolean;
+  refusal: Refusal;
+  accept: boolean;
+  day: DayRef | null;
+  slot: Slot | null;
+  anySlot: boolean;
+  /** Address pieces, only when the message reads as an address or we asked for one. */
+  address: ParsedAddress | null;
+  intents: Intent[];
+  /** 0..1; below 0.5 the engine may ask the LLM. */
+  confidence: number;
+}
+
+const ADDRESS_QUESTIONS: OpenQuestion[] = ["address", "pincode", "pincode_or_return"];
+
+export function understand(text: string, ctx: NluContext): Understanding {
+  const t = normalizeDigits(text).trim();
+  const lang = detectLanguage(t).lang;
+  const inAddressFlow = ctx.goal === "address_update" || ADDRESS_QUESTIONS.includes(ctx.openQuestion);
+  const addressy = looksLikeAddress(t);
+
+  let address: ParsedAddress | null = null;
+  if (addressy || inAddressFlow) {
+    address = parseAddress(t);
+    // A short answer like "Sorry, 411021 hai" is a pincode, not a new line1.
+    if (!addressy) {
+      const pin = extractPincode(t, { short: latinTokens(t).length + (t.match(/[\u0900-\u0BFF]+/gu) ?? []).length <= 6 });
+      if (pin) address.pincode = pin.value;
+    }
+    const empty = !address.line1 && !address.landmark && !address.pincode && !address.noLandmark && !address.city;
+    if (empty) address = null;
+  }
+  if (!address && inAddressFlow && saysNoLandmark(t)) address = { line1: null, landmark: null, noLandmark: true, pincode: null, city: null };
+
+  // Day/slot words inside an address ("Sun City Apartments", "2nd Cross") are not a delivery time.
+  const slots = addressy ? { day: null, slot: null, anySlot: false } : extractSlot(t);
+  const yn = yesNo(t);
+  const u: Understanding = {
+    lang,
+    optOut: isOptOut(t),
+    abuse: isAbuse(t, ctx.brand),
+    askHuman: isAskHuman(t),
+    askBot: isAskBot(t),
+    discountAsk: isDiscountAsk(t),
+    offTopic: isOffTopic(t),
+    statusQuestion: isStatusQuestion(t),
+    greeting: isGreeting(t),
+    thanks: isThanks(t),
+    yes: yn.yes,
+    no: yn.no,
+    change: isChangeRequest(t),
+    prepaid: wantsPrepaid(t),
+    refusal: refusal(t),
+    accept: acceptsDelivery(t),
+    day: slots.day,
+    slot: slots.slot,
+    anySlot: slots.anySlot,
+    address,
+    intents: [],
+    confidence: 0,
+  };
+  // Off-topic cues win over a lone "today" ("What is the cricket score today?"), not over a real slot.
+  if (u.offTopic && !u.slot && !u.prepaid && !u.refusal && !address) u.day = null;
+  // "Is it going to rain today?": a question with only a day word and nothing about the delivery is small talk.
+  if (u.day && !u.slot && !u.anySlot && looksLikeQuestion(t) && !mentionsDelivery(t) && !u.prepaid && !u.refusal && !address) {
+    u.day = null;
+    u.offTopic = true;
+  }
+
+  const intents: Intent[] = [];
+  if (u.optOut) intents.push("opt_out");
+  if (u.abuse) intents.push("abuse");
+  if (u.askHuman) intents.push("ask_human");
+  if (u.askBot) intents.push("ask_bot");
+  if (u.discountAsk) intents.push("discount_or_refund_ask");
+  if (u.refusal) intents.push(u.refusal.kind === "never_ordered" ? "never_ordered" : u.refusal.kind === "return" ? "return" : "refuse");
+  if (u.prepaid) intents.push("want_prepaid");
+  if (address?.line1 || address?.landmark) intents.push("provide_address");
+  if (address?.pincode) intents.push("provide_pincode");
+  if (u.day || u.slot) intents.push("provide_slot");
+  if (u.accept) intents.push("accept_delivery");
+  if (u.yes) intents.push("confirm_yes");
+  if (u.no) intents.push("confirm_no");
+  if (u.statusQuestion) intents.push("status_question");
+  if (u.greeting) intents.push("greeting");
+  if (u.thanks) intents.push("thanks");
+  if (u.offTopic) intents.push("off_topic");
+  if (intents.length === 0 && looksLikeQuestion(t)) {
+    u.offTopic = true;
+    intents.push("off_topic");
+    u.confidence = 0.6;
+  } else if (intents.length === 0) {
+    intents.push("unclear");
+    u.confidence = 0.2;
+  } else {
+    u.confidence = 0.9;
+  }
+  u.intents = intents;
+  return u;
+}

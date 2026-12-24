@@ -1,0 +1,197 @@
+// Public types of the conversation engine. AgentState is stored as JSON in conversations.state,
+// so it must stay JSON-serialisable (no Dates, Sets or class instances).
+
+import type { BrandConfig, Lang } from "@/lib/brands/config";
+import type { ReasonCode, Slot } from "@/lib/tms/types";
+
+export type { Lang, Slot, ReasonCode };
+
+export interface AgentContext {
+  awb: string;
+  brand: string;
+  brandConfig: BrandConfig;
+  reason: ReasonCode;
+  courierRemark: string;
+  codAmount: number;
+  itemName: string;
+  customerFirstName: string;
+  currentAddress: { line1: string; city: string; pincode: string };
+  preferredLanguage: string | null;
+  /** The only clock the engine reads: keeps every run deterministic and testable. */
+  now: Date;
+}
+
+export type Phase =
+  | "new"
+  | "awaiting_reply"
+  | "collecting"
+  | "awaiting_confirmation"
+  | "done"
+  | "handed_off"
+  | "opted_out"
+  | "closed";
+
+/** What the bot last asked; used to interpret short answers ("yes", "no", "SBI ATM"). */
+export type OpenQuestion =
+  | "slot"
+  | "time_for_day"
+  | "day_for_slot"
+  | "address"
+  | "pincode"
+  | "pincode_or_return"
+  | "still_want"
+  | "prepaid_or_slot"
+  | "reattempt_or_return"
+  | "confirm"
+  | "change_what"
+  | "none";
+
+export type Goal = "reattempt" | "address_update" | "prepaid" | "rto";
+
+export type PendingAction =
+  | { type: "reattempt"; date: string; slot: Slot; dayOffset: number }
+  | { type: "address_update"; line1: string; landmark: string | null; city: string; pincode: string }
+  | { type: "prepaid" }
+  | { type: "rto"; reason: string };
+
+export interface Draft {
+  dayOffset?: number;
+  slot?: Slot;
+  line1?: string;
+  landmark?: string | null;
+  landmarkAsked?: boolean;
+  city?: string;
+  pincode?: string;
+}
+
+export type Outcome =
+  | "reattempt"
+  | "address_update"
+  | "prepaid"
+  | "rto"
+  | "opt_out"
+  | "close_politely"
+  | "handed_off"
+  | "no_reply"
+  | "redirect"
+  | "no_promise";
+
+export interface AgentState {
+  version: 1;
+  phase: Phase;
+  lang: Lang;
+  goal: Goal | null;
+  openQuestion: OpenQuestion;
+  pending?: PendingAction;
+  draft: Draft;
+  counters: { offTopic: number; unclear: number; noPromise: number; turns: number };
+  /** The gentle "someone at home may have ordered it" check has been made. */
+  refusalChecked: boolean;
+  reminderSent: boolean;
+  writeDone: boolean;
+  /** A write the TMS could not take right now; the service retries it in the background. */
+  pendingWrite?: PendingAction;
+  outcome?: Outcome;
+  handoffReason?: string;
+  rejectedPincodes: string[];
+  /** Serviceability answers already fetched, so one pincode is checked once. */
+  checkedPincodes: Record<string, { valid: boolean; serviceable: boolean }>;
+}
+
+/** One entry on the shipment timeline. Holds structured fields only, never raw customer text. */
+export interface Decision {
+  type: string;
+  detail: Record<string, unknown>;
+}
+
+export type ExecuteResult =
+  | { ok: true; paymentLink?: string | null }
+  | { ok: false; permanent: boolean; code: string };
+
+export type Intent =
+  | "provide_slot"
+  | "provide_address"
+  | "provide_pincode"
+  | "confirm_yes"
+  | "confirm_no"
+  | "want_prepaid"
+  | "refuse"
+  | "never_ordered"
+  | "return"
+  | "accept_delivery"
+  | "opt_out"
+  | "abuse"
+  | "off_topic"
+  | "discount_or_refund_ask"
+  | "ask_bot"
+  | "ask_human"
+  | "status_question"
+  | "greeting"
+  | "thanks"
+  | "unclear";
+
+export const INTENTS: Intent[] = [
+  "provide_slot",
+  "provide_address",
+  "provide_pincode",
+  "confirm_yes",
+  "confirm_no",
+  "want_prepaid",
+  "refuse",
+  "never_ordered",
+  "return",
+  "accept_delivery",
+  "opt_out",
+  "abuse",
+  "off_topic",
+  "discount_or_refund_ask",
+  "ask_bot",
+  "ask_human",
+  "status_question",
+  "greeting",
+  "thanks",
+  "unclear",
+];
+
+export type Weekday = "sunday" | "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday";
+
+/** What the LLM sees: masked text and the dialogue position, never names, phones or addresses. */
+export interface LlmUnderstandInput {
+  reason: ReasonCode;
+  phase: Phase;
+  openQuestion: OpenQuestion;
+  lang: Lang;
+  maskedText: string;
+}
+
+/** What the LLM may return: an intent and slot fields only. Reply text always comes from templates. */
+export interface LlmUnderstanding {
+  intent: Intent;
+  dayOffset: number | null;
+  weekday: Weekday | null;
+  slot: Slot | null;
+  wantsPrepaid: boolean;
+  language: Lang | null;
+}
+
+export interface AgentPorts {
+  /** null = TMS unavailable. */
+  checkPincode(pin: string): Promise<{ valid: boolean; serviceable: boolean } | null>;
+  execute(action: PendingAction): Promise<ExecuteResult>;
+  optOut(): Promise<{ ok: boolean }>;
+  understand?(input: LlmUnderstandInput): Promise<LlmUnderstanding | null>;
+}
+
+export interface StartResult {
+  state: AgentState;
+  replies: string[];
+  decisions: Decision[];
+}
+
+export interface TurnResult {
+  state: AgentState;
+  replies: string[];
+  outcome?: Outcome;
+  handoff?: { reason: string };
+  decisions: Decision[];
+}

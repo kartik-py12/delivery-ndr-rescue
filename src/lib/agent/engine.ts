@@ -1,0 +1,903 @@
+// The NDR rescue conversation engine: a deterministic state machine over rule-based NLU
+// (with an optional masked-LLM fallback) that collects ONE structured outcome, reads it back,
+// and only writes to the TMS after an explicit "yes". All replies come from vetted templates.
+
+import type { Lang } from "@/lib/brands/config";
+import type { Slot } from "@/lib/tms/types";
+import { maskPii } from "@/lib/pii/mask";
+import { findForbiddenPromises } from "./guard";
+import { hasHouseNumber, isAddressish, isCompleteLine1, understand, type DayRef, type Understanding } from "./nlu";
+import type { Refusal } from "./nlu/intents";
+import * as T from "./templates";
+import { allowedOffsets, dayInfo, MAX_DAY_OFFSET, offsetForDate, offsetForWeekday, openSlots, resolveRequest, SLOTS } from "./time";
+import type {
+  AgentContext,
+  AgentPorts,
+  AgentState,
+  Decision,
+  Goal,
+  LlmUnderstanding,
+  OpenQuestion,
+  Outcome,
+  PendingAction,
+  StartResult,
+  TurnResult,
+} from "./types";
+
+const LANGS: Lang[] = ["en", "hi", "hinglish", "ta"];
+const MAX_OFF_TOPIC = 3;
+const MAX_UNCLEAR = 3;
+const NO_CASH = /\b(no cash|don'?t have (the )?cash|did ?n'?o?t have (the )?cash|didn'?t have cash|cash (nahi|nhi|nahin)|paise (nahi|nhi))\b|नकद\s*नहीं|पैसे\s*नहीं|कैश\s*नहीं|பணம்\s*இல்லை|காசு\s*இல்லை/iu;
+
+// ---------------------------------------------------------------- helpers
+
+function clone<T>(v: T): T {
+  return JSON.parse(JSON.stringify(v)) as T;
+}
+
+function brandLangs(ctx: AgentContext): Lang[] {
+  const l = (ctx.brandConfig.languages ?? []).filter((x) => LANGS.includes(x));
+  return l.length ? l : ["en"];
+}
+
+function normalizePreferred(pref: string | null): Lang | null {
+  if (!pref) return null;
+  const p = pref.toLowerCase().trim();
+  if (p === "hinglish") return "hinglish";
+  const two = p.slice(0, 2);
+  if (two === "hi") return "hi";
+  if (two === "ta") return "ta";
+  if (two === "en") return "en";
+  return null;
+}
+
+/** The language to reply in: the detected one if the brand allows it, else English (or the brand's first). */
+function allowedLang(ctx: AgentContext, lang: Lang): Lang {
+  const langs = brandLangs(ctx);
+  if (langs.includes(lang)) return lang;
+  // Hinglish and Hindi are the same language in two scripts: fall back to the one allowed.
+  if (lang === "hinglish" && langs.includes("hi")) return "hi";
+  if (lang === "hi" && langs.includes("hinglish")) return "hinglish";
+  return langs.includes("en") ? "en" : langs[0];
+}
+
+function allowed(ctx: AgentContext, action: Goal): boolean {
+  const a = ctx.brandConfig.allowedActions;
+  if (action === "address_update") return a.address_update !== false;
+  return a[action] !== false;
+}
+
+function persona(ctx: AgentContext, lang: Lang): T.Persona {
+  // First name only, never the full name.
+  const name = (ctx.customerFirstName || "").trim().split(/\s+/)[0] || "";
+  return {
+    lang,
+    tone: ctx.brandConfig.tone ?? "friendly",
+    name,
+    item: ctx.itemName || "order",
+    brand: ctx.brandConfig.displayName || ctx.brand,
+    awb4: (ctx.awb || "").slice(-4),
+    amount: ctx.codAmount,
+    ops: ctx.brandConfig.opsContact,
+  };
+}
+
+function slotMenu(ctx: AgentContext, lang: Lang): T.SlotMenu {
+  const offs = allowedOffsets(ctx.now);
+  if (offs.length === 0) return { from: "", to: "", sunday: false, slots: T.slotsList(SLOTS, lang) };
+  const first = offs[0];
+  const last = offs[offs.length - 1];
+  let sunday = false;
+  // Mention Sundays whenever one falls inside the 3-day window, so a missing Sunday is explained.
+  for (let o = 0; o <= MAX_DAY_OFFSET; o++) if (dayInfo(ctx.now, o).weekday === 0) sunday = true;
+  const slots = first === last ? openSlots(ctx.now, first) : SLOTS;
+  return { from: T.shortDay(ctx.now, first, lang), to: T.shortDay(ctx.now, last, lang), sunday, slots: T.slotsList(slots, lang) };
+}
+
+function dayRefToOffset(ctx: AgentContext, ref: DayRef): number | null {
+  switch (ref.kind) {
+    case "offset":
+      return ref.offset;
+    case "weekday":
+      return offsetForWeekday(ctx.now, ref.weekday, ref.next);
+    case "date":
+      return offsetForDate(ctx.now, ref.day, ref.month);
+  }
+}
+
+function actionable(u: Understanding): boolean {
+  return !!(u.day || u.slot || u.prepaid || u.refusal || (u.address && (isAddressish(u.address.line1) || u.address.pincode)));
+}
+
+function initialState(lang: Lang): AgentState {
+  return {
+    version: 1,
+    phase: "new",
+    lang,
+    goal: null,
+    openQuestion: "none",
+    draft: {},
+    counters: { offTopic: 0, unclear: 0, noPromise: 0, turns: 0 },
+    refusalChecked: false,
+    reminderSent: false,
+    writeDone: false,
+    rejectedPincodes: [],
+    checkedPincodes: {},
+  };
+}
+
+const TERMINAL = new Set(["done", "handed_off", "opted_out", "closed"]);
+
+// ---------------------------------------------------------------- turn accumulator
+
+class Turn {
+  replies: string[] = [];
+  decisions: Decision[] = [];
+  outcome?: Outcome;
+  handoff?: { reason: string };
+
+  constructor(
+    readonly ctx: AgentContext,
+    readonly s: AgentState,
+  ) {}
+
+  get lang(): Lang {
+    return this.s.lang;
+  }
+
+  get p(): T.Persona {
+    return persona(this.ctx, this.s.lang);
+  }
+
+  decide(type: string, detail: Record<string, unknown> = {}): void {
+    this.decisions.push({ type, detail });
+  }
+
+  /** Every outgoing reply passes the tone filter and the forbidden-promise guard. */
+  say(text: string): void {
+    const out = T.applyTone(text, this.p.tone);
+    const bad = findForbiddenPromises(out);
+    if (bad.length) {
+      this.decide("guard_blocked", { matches: bad });
+      this.replies.push(T.applyTone(T.handoffGeneric(this.lang, this.p.ops), this.p.tone));
+      return;
+    }
+    this.replies.push(out);
+  }
+
+  ask(q: OpenQuestion, text: string): void {
+    this.s.openQuestion = q;
+    // Only a restated read-back keeps us waiting for a yes; any other question means we're collecting again.
+    if (q !== "confirm" || !this.s.pending) this.s.phase = "collecting";
+    this.say(text);
+  }
+
+  result(): TurnResult {
+    const r: TurnResult = { state: this.s, replies: this.replies, decisions: this.decisions };
+    if (this.outcome) r.outcome = this.outcome;
+    if (this.handoff) r.handoff = this.handoff;
+    return r;
+  }
+}
+
+// ---------------------------------------------------------------- question restatement
+
+function missingAddressPieces(s: AgentState): T.AddressPiece[] {
+  const d = s.draft;
+  const missing: T.AddressPiece[] = [];
+  if (!isCompleteLine1(d.line1)) missing.push("line1");
+  if (d.landmark === undefined && !d.landmarkAsked) missing.push("landmark");
+  if (d.pincode === undefined) missing.push("pincode");
+  return missing;
+}
+
+function confirmationText(t: Turn, p: PendingAction): string {
+  const { ctx, lang } = t;
+  switch (p.type) {
+    case "reattempt":
+      return T.confirmReattempt(lang, T.dayLabel(ctx.now, p.dayOffset, lang), T.slotLabel(p.slot, lang));
+    case "address_update":
+      return T.confirmAddress(lang, p);
+    case "prepaid":
+      return T.confirmPrepaid(t.p);
+    case "rto":
+      return T.confirmRto(t.p);
+  }
+}
+
+function questionText(t: Turn): string {
+  const { ctx, s, lang } = t;
+  const canReturn = allowed(ctx, "rto");
+  const canReattempt = allowed(ctx, "reattempt");
+  switch (s.openQuestion) {
+    case "time_for_day":
+      if (s.draft.dayOffset !== undefined) {
+        const slots = openSlots(ctx.now, s.draft.dayOffset);
+        if (slots.length) return T.askTimeForDay(lang, T.dayLabel(ctx.now, s.draft.dayOffset, lang), T.slotsList(slots, lang));
+      }
+      return T.askSlot(lang, slotMenu(ctx, lang));
+    case "day_for_slot":
+      return s.draft.slot ? T.askDayForSlot(lang, T.slotLabel(s.draft.slot, lang), slotMenu(ctx, lang)) : T.askSlot(lang, slotMenu(ctx, lang));
+    case "address": {
+      const missing = missingAddressPieces(s);
+      return T.askAddressPieces(lang, missing.length ? missing : ["line1", "landmark", "pincode"], missing.length === 3 || missing.length === 0);
+    }
+    case "pincode":
+    case "pincode_or_return":
+      return T.askPincodeOnly(lang);
+    case "still_want":
+      return T.askStillWant(t.p, canReturn);
+    case "prepaid_or_slot":
+      return T.askPrepaidOrSlot(lang);
+    case "reattempt_or_return":
+      return T.askReattemptOrReturn(t.p, canReturn, canReattempt);
+    case "confirm":
+      return s.pending ? confirmationText(t, s.pending) : T.askSlot(lang, slotMenu(ctx, lang));
+    case "change_what":
+      return s.goal === "address_update" ? T.askAddressChange(lang) : T.askSlot(lang, slotMenu(ctx, lang));
+    case "slot":
+    case "none":
+    default:
+      if (s.goal === "address_update") return T.askAddressPieces(lang, missingAddressPieces(s), true);
+      return T.askSlot(lang, slotMenu(ctx, lang));
+  }
+}
+
+// ---------------------------------------------------------------- terminal moves
+
+async function doOptOut(t: Turn, ports: AgentPorts): Promise<void> {
+  let ok = false;
+  try {
+    ok = (await ports.optOut()).ok;
+  } catch {
+    ok = false; // the service retries the TMS opt-out; locally we stop messaging regardless
+  }
+  t.s.phase = "opted_out";
+  t.s.outcome = "opt_out";
+  t.s.pending = undefined;
+  t.outcome = "opt_out";
+  t.decide("opted_out", { tmsAcknowledged: ok });
+  t.say(T.optOutConfirm(t.lang));
+}
+
+function closeAbuse(t: Turn): void {
+  t.s.phase = "closed";
+  t.s.outcome = "close_politely";
+  t.s.handoffReason = "abuse";
+  t.s.pending = undefined;
+  t.outcome = "close_politely";
+  t.handoff = { reason: "abuse" };
+  t.decide("closed_abuse", {});
+  t.say(T.abuseClose(t.lang, t.p.ops));
+}
+
+function handOff(t: Turn, reason: string, text: string | null): void {
+  t.s.phase = "handed_off";
+  t.s.handoffReason = reason;
+  if (!t.s.writeDone) t.s.outcome = "handed_off";
+  t.outcome = "handed_off";
+  t.handoff = { reason };
+  t.decide("handoff", { reason });
+  if (text) t.say(text);
+}
+
+// ---------------------------------------------------------------- goals
+
+function propose(t: Turn, p: PendingAction, text: string): void {
+  t.s.pending = p;
+  t.s.phase = "awaiting_confirmation";
+  t.s.openQuestion = "confirm";
+  t.decide("confirmation_requested", { action: p });
+  t.say(text);
+}
+
+function pendingReattempt(t: Turn, offset: number, slot: Slot): PendingAction {
+  return { type: "reattempt", date: dayInfo(t.ctx.now, offset).iso, slot, dayOffset: offset };
+}
+
+/** Merge a day and/or slot into the draft and move the re-attempt forward. */
+function reattemptFlow(t: Turn, u: Understanding, prefix: string[] = []): void {
+  const { ctx, s, lang } = t;
+  if (!allowed(ctx, "reattempt")) {
+    for (const x of prefix) t.say(x);
+    return handOff(t, "reattempt_not_allowed", T.handoffGeneric(lang, t.p.ops));
+  }
+  s.goal = "reattempt";
+  s.pending = undefined;
+  if (s.phase === "awaiting_confirmation") s.phase = "collecting";
+  let offset: number | undefined = s.draft.dayOffset;
+  if (u.day) {
+    const o = dayRefToOffset(ctx, u.day);
+    if (o !== null) offset = o;
+  }
+  let slot: Slot | undefined = u.slot ?? s.draft.slot;
+  const say = (q: OpenQuestion, text: string) => {
+    for (const x of prefix) t.say(x);
+    t.ask(q, text);
+  };
+
+  if (offset === undefined) {
+    if (slot) {
+      s.draft.slot = slot;
+      return say("day_for_slot", T.askDayForSlot(lang, T.slotLabel(slot, lang), slotMenu(ctx, lang)));
+    }
+    return say("slot", T.askSlot(lang, slotMenu(ctx, lang)));
+  }
+  if (!slot && u.anySlot) slot = openSlots(ctx.now, offset)[0];
+
+  const res = resolveRequest(ctx.now, offset, slot ?? null);
+  if (res.ok) {
+    if (slot) {
+      s.draft = { dayOffset: offset, slot };
+      t.decide("slot_proposed", { dayOffset: offset, slot, date: dayInfo(ctx.now, offset).iso });
+      for (const x of prefix) t.say(x);
+      return propose(t, pendingReattempt(t, offset, slot), T.confirmReattempt(lang, T.dayLabel(ctx.now, offset, lang), T.slotLabel(slot, lang)));
+    }
+    s.draft = { dayOffset: offset };
+    return say("time_for_day", T.askTimeForDay(lang, T.dayLabel(ctx.now, offset, lang), T.slotsList(openSlots(ctx.now, offset), lang)));
+  }
+
+  t.decide("slot_rejected", { requestedOffset: offset, slot: slot ?? null, problem: res.problem, suggestion: res.suggestion });
+  const problem = T.dayProblem(lang, res.problem);
+  if (!res.suggestion) {
+    for (const x of prefix) t.say(x);
+    return handOff(t, "no_valid_day", `${problem} ${T.handoffGeneric(lang, t.p.ops)}`);
+  }
+  const sug = res.suggestion;
+  if (sug.slot) {
+    s.draft = { dayOffset: sug.offset, slot: sug.slot };
+    for (const x of prefix) t.say(x);
+    return propose(t, pendingReattempt(t, sug.offset, sug.slot), `${problem} ${T.proposeSlot(lang, T.dayLabel(ctx.now, sug.offset, lang), T.slotLabel(sug.slot, lang))}`);
+  }
+  s.draft = { dayOffset: sug.offset };
+  return say("time_for_day", `${problem} ${T.proposeDay(lang, T.dayLabel(ctx.now, sug.offset, lang), T.slotsList(openSlots(ctx.now, sug.offset), lang))}`);
+}
+
+function startRto(t: Turn, r: Refusal, prefix: string[] = []): void {
+  const { ctx, s, lang } = t;
+  for (const x of prefix) t.say(x);
+  if (!allowed(ctx, "rto")) {
+    // Returns aren't ours to offer for this brand: offer a new day if we can, else a person.
+    if (allowed(ctx, "reattempt")) {
+      s.goal = "reattempt";
+      return t.ask("slot", `${T.noProblem(lang)} ${T.askReattemptOrReturn(t.p, false, true)} ${T.askSlot(lang, slotMenu(ctx, lang))}`);
+    }
+    return handOff(t, "rto_not_allowed", T.handoffGeneric(lang, t.p.ops));
+  }
+  s.goal = "rto";
+  const kind = r?.kind === "never_ordered" ? "never_ordered" : "no_longer";
+  const pending: PendingAction = { type: "rto", reason: kind === "never_ordered" ? "customer_says_not_ordered" : "customer_refused" };
+  if (!s.refusalChecked && allowed(ctx, "reattempt")) {
+    s.refusalChecked = true;
+    t.decide("refusal_check", { kind });
+    return propose(t, pending, T.confirmRtoWithCheck(t.p, kind));
+  }
+  return propose(t, pending, T.confirmRto(t.p));
+}
+
+function prepaidFlow(t: Turn, prefix: string[] = []): void {
+  const { ctx, s, lang } = t;
+  for (const x of prefix) t.say(x);
+  if (!allowed(ctx, "prepaid")) {
+    t.decide("action_not_allowed", { action: "prepaid" });
+    if (allowed(ctx, "reattempt")) {
+      s.goal = "reattempt";
+      return t.ask("slot", `${T.prepaidNotAvailable(lang)} ${T.askSlot(lang, slotMenu(ctx, lang))}`);
+    }
+    return handOff(t, "prepaid_not_allowed", T.handoffGeneric(lang, t.p.ops));
+  }
+  s.goal = "prepaid";
+  return propose(t, { type: "prepaid" }, T.confirmPrepaid(t.p));
+}
+
+/** True when the message carries address pieces worth merging. */
+function usefulAddress(u: Understanding, s: AgentState): boolean {
+  const a = u.address;
+  if (!a) return false;
+  if (a.pincode || a.landmark || a.noLandmark || a.city) return true;
+  if (isAddressish(a.line1)) return true;
+  // A bare answer to "landmark?" ("SBI ATM") when the house and street are already known.
+  return !!a.line1 && s.draft.landmark === undefined && !!s.draft.landmarkAsked && isCompleteLine1(s.draft.line1) && !u.yes && !u.no;
+}
+
+function mergeLine1(old: string | undefined, cand: string): string {
+  if (isCompleteLine1(cand)) return cand;
+  if (!old) return cand;
+  if (isCompleteLine1(old)) return old;
+  // Combine a house number given now with a street given earlier (or the other way round).
+  const oldHasNo = hasHouseNumber(old);
+  const candHasNo = hasHouseNumber(cand);
+  if (candHasNo && !oldHasNo) return `${cand}, ${old}`;
+  if (oldHasNo && !candHasNo) return `${old}, ${cand}`;
+  return cand;
+}
+
+async function addressFlow(t: Turn, u: Understanding, ports: AgentPorts, prefix: string[] = []): Promise<void> {
+  const { ctx, s, lang } = t;
+  for (const x of prefix) t.say(x);
+  if (!allowed(ctx, "address_update")) return handOff(t, "address_update_not_allowed", T.handoffGeneric(lang, t.p.ops));
+  s.goal = "address_update";
+  s.pending = undefined;
+  if (s.phase === "awaiting_confirmation") s.phase = "collecting";
+  const d = s.draft;
+  const fresh = !d.line1 && d.landmark === undefined && d.pincode === undefined;
+  const a = u.address;
+  if (a) {
+    const cand = a.line1;
+    if (cand) {
+      const landmarkPending = d.landmark === undefined && !!d.landmarkAsked && isCompleteLine1(d.line1);
+      if (landmarkPending && !isCompleteLine1(cand) && !a.landmark && !a.pincode) d.landmark = cand;
+      else if (isAddressish(cand) && !(a.pincode && !isCompleteLine1(cand) && isCompleteLine1(d.line1))) d.line1 = mergeLine1(d.line1, cand);
+    }
+    if (a.landmark) d.landmark = a.landmark;
+    if (a.noLandmark) {
+      d.landmark = null;
+      d.landmarkAsked = true;
+    }
+    if (a.city) d.city = a.city;
+    if (a.pincode) d.pincode = a.pincode;
+  }
+
+  if (d.pincode !== undefined) {
+    const pin = d.pincode;
+    let check: { valid: boolean; serviceable: boolean } | null = null;
+    if (/^\d{6}$/.test(pin)) {
+      check = s.checkedPincodes[pin] ?? (await ports.checkPincode(pin));
+      if (check) s.checkedPincodes[pin] = check;
+      t.decide("pincode_checked", { pincode: pin, result: check ?? "unavailable" });
+    }
+    if (!/^\d{6}$/.test(pin) || (check && !check.valid)) {
+      s.rejectedPincodes.push(pin);
+      delete d.pincode;
+      t.decide("pincode_rejected", { pincode: pin, reason: "invalid" });
+      return t.ask("pincode", T.pincodeInvalid(lang, pin));
+    }
+    if (check && !check.serviceable) {
+      s.rejectedPincodes.push(pin);
+      delete d.pincode;
+      t.decide("pincode_rejected", { pincode: pin, reason: "not_serviceable" });
+      return t.ask("pincode_or_return", T.pincodeNotServiceable(t.p, pin, allowed(ctx, "rto")));
+    }
+  }
+
+  const missing = missingAddressPieces(s);
+  if (missing.length) {
+    if (missing.includes("landmark")) d.landmarkAsked = true;
+    const nothingUsable = fresh && missing.length === 3;
+    return t.ask(missing.length === 1 && missing[0] === "pincode" ? "pincode" : "address", T.askAddressPieces(lang, missing, nothingUsable));
+  }
+  if (d.landmark === undefined) d.landmark = null; // asked once already; "no landmark" is allowed
+  const p: PendingAction = { type: "address_update", line1: d.line1!, landmark: d.landmark, city: d.city ?? ctx.currentAddress.city, pincode: d.pincode! };
+  t.decide("address_proposed", { line1: p.line1, landmark: p.landmark, city: p.city, pincode: p.pincode });
+  return propose(t, p, T.confirmAddress(lang, p));
+}
+
+// ---------------------------------------------------------------- execute (the only write path)
+
+const OUTCOME_OF: Record<PendingAction["type"], Outcome> = { reattempt: "reattempt", address_update: "address_update", prepaid: "prepaid", rto: "rto" };
+
+async function execute(t: Turn, ports: AgentPorts): Promise<void> {
+  const { ctx, s, lang } = t;
+  const p = s.pending;
+  if (!p) return t.ask(s.openQuestion, questionText(t));
+  if (s.writeDone) return handOff(t, "change_after_write", T.handoffGeneric(lang, t.p.ops));
+  t.decide("write_requested", { action: p });
+  let r;
+  try {
+    r = await ports.execute(p);
+  } catch {
+    r = { ok: false as const, permanent: false, code: "TMS_UNAVAILABLE" };
+  }
+  if (r.ok) {
+    s.writeDone = true;
+    s.phase = "done";
+    s.outcome = OUTCOME_OF[p.type];
+    s.openQuestion = "none";
+    t.outcome = s.outcome;
+    t.decide("write_succeeded", { action: p });
+    switch (p.type) {
+      case "reattempt":
+        return t.say(T.doneReattempt(t.p, T.dayLabel(ctx.now, p.dayOffset, lang), T.slotLabel(p.slot, lang), ctx.codAmount > 0));
+      case "address_update":
+        return t.say(T.doneAddress(lang));
+      case "prepaid": {
+        const link = r.paymentLink && /^https:\/\/\S+$/.test(r.paymentLink) ? r.paymentLink : null;
+        return t.say(T.donePrepaid(lang, link));
+      }
+      case "rto":
+        return t.say(T.doneRto(t.p));
+    }
+  }
+  t.decide("write_failed", { action: p, code: r.code, permanent: r.permanent });
+  if (!r.permanent) {
+    s.pendingWrite = p;
+    return handOff(t, "tms_unavailable", T.tmsUnavailable(lang));
+  }
+  const code = r.code.toUpperCase();
+  if (p.type === "reattempt" && /SUNDAY|BAD_DATE|DATE|SLOT/.test(code)) {
+    s.pending = undefined;
+    s.draft = {};
+    return t.ask("slot", `${T.dayProblem(lang, code.includes("SUNDAY") ? "sunday" : "beyond_window")} ${T.askSlot(lang, slotMenu(ctx, lang))}`);
+  }
+  if (p.type === "address_update" && /SERVICEABLE|PINCODE|PIN/.test(code)) {
+    s.pending = undefined;
+    s.draft = { line1: p.line1, landmark: p.landmark, landmarkAsked: true, city: p.city };
+    s.rejectedPincodes.push(p.pincode);
+    s.checkedPincodes[p.pincode] = { valid: !/BAD_PINCODE|INVALID/.test(code), serviceable: false };
+    if (/BAD_PINCODE|INVALID/.test(code)) return t.ask("pincode", T.pincodeInvalid(lang, p.pincode));
+    return t.ask("pincode_or_return", T.pincodeNotServiceable(t.p, p.pincode, allowed(ctx, "rto")));
+  }
+  // ALREADY_RESCHEDULED, SHIPMENT_CLOSED, OPTED_OUT or anything else: a person takes it from here.
+  s.pending = undefined;
+  return handOff(t, code.toLowerCase(), T.handoffGeneric(lang, t.p.ops));
+}
+
+// ---------------------------------------------------------------- phase handlers
+
+async function handleConfirmation(t: Turn, u: Understanding, ports: AgentPorts, prefix: string[]): Promise<void> {
+  const { ctx, s, lang } = t;
+  const p = s.pending!;
+  const newSlot = !!(u.day || u.slot);
+  const strongRefusal = u.refusal?.strong === true;
+
+  if (p.type === "rto") {
+    const insists = strongRefusal || (u.refusal && !u.refusal.strong && !isBareWord(u));
+    if (insists || (u.yes && !u.no && !newSlot)) return execute(t, ports);
+    if (newSlot || u.accept) {
+      s.pending = undefined;
+      s.goal = "reattempt";
+      return reattemptFlow(t, u, [...prefix, T.keepOrder(lang)]);
+    }
+    if (u.prepaid) return prepaidFlow(t, prefix);
+    if (u.no) {
+      s.pending = undefined;
+      return reattemptFlow(t, u, [...prefix, T.keepOrder(lang)]);
+    }
+    return restate(t, u, prefix);
+  }
+
+  if (p.type === "prepaid") {
+    if (newSlot) {
+      s.pending = undefined;
+      return reattemptFlow(t, u, [...prefix, T.keepCod(lang)]);
+    }
+    if (strongRefusal) return startRto(t, u.refusal, prefix);
+    if ((u.yes || u.prepaid) && !u.no) return execute(t, ports);
+    if (u.no) {
+      s.pending = undefined;
+      return reattemptFlow(t, u, [...prefix, T.keepCod(lang)]);
+    }
+    return restate(t, u, prefix);
+  }
+
+  if (p.type === "reattempt") {
+    if (newSlot) {
+      s.draft = { dayOffset: p.dayOffset, slot: p.slot };
+      return reattemptFlow(t, u, prefix);
+    }
+    if (strongRefusal) return startRto(t, u.refusal, prefix);
+    if (u.prepaid && !u.yes) return prepaidFlow(t, prefix);
+    if (u.yes && !u.no) return execute(t, ports);
+    if (u.no || u.change) {
+      s.pending = undefined;
+      s.draft = {};
+      s.phase = "collecting";
+      for (const x of prefix) t.say(x);
+      return t.ask("slot", `${T.noProblem(lang)} ${T.askSlot(lang, slotMenu(ctx, lang))}`);
+    }
+    return restate(t, u, prefix);
+  }
+
+  // address_update
+  if (usefulAddress(u, s)) {
+    s.draft = { line1: p.line1, landmark: p.landmark, landmarkAsked: true, city: p.city, pincode: p.pincode };
+    return addressFlow(t, u, ports, prefix);
+  }
+  if (u.yes && !u.no) return execute(t, ports);
+  if (strongRefusal) return startRto(t, u.refusal, prefix);
+  if (u.no || u.change) {
+    s.draft = { line1: p.line1, landmark: p.landmark, landmarkAsked: true, city: p.city, pincode: p.pincode };
+    s.pending = undefined;
+    s.phase = "collecting";
+    for (const x of prefix) t.say(x);
+    return t.ask("change_what", T.askAddressChange(lang));
+  }
+  return restate(t, u, prefix);
+}
+
+function isBareWord(u: Understanding): boolean {
+  // "வேண்டாம்" / "no" alone at "shall we return it?" means "don't return", not "I don't want it".
+  return u.intents.length <= 3 && !u.refusal?.strong && u.no;
+}
+
+/** Re-ask the open question after an off-topic, unclear or social message. */
+function restate(t: Turn, u: Understanding, prefix: string[]): void {
+  const { s, lang } = t;
+  for (const x of prefix) t.say(x);
+  const q = questionText(t);
+  if (u.offTopic) {
+    s.counters.offTopic++;
+    t.outcome = "redirect";
+    t.decide("redirected", { count: s.counters.offTopic });
+    if (s.counters.offTopic >= MAX_OFF_TOPIC) return handOff(t, "off_topic_repeated", T.handoffGeneric(lang, t.p.ops));
+    return t.ask(s.openQuestion, T.redirect(lang, q));
+  }
+  if (u.statusQuestion) return t.ask(s.openQuestion, T.statusInfo(t.p, q));
+  if (u.greeting || u.thanks) return t.ask(s.openQuestion, T.greetBack(t.p, q));
+  if (prefix.length) return t.ask(s.openQuestion, q);
+  s.counters.unclear++;
+  t.decide("unclear", { count: s.counters.unclear });
+  if (s.counters.unclear >= MAX_UNCLEAR) return handOff(t, "not_understood", T.handoffGeneric(lang, t.p.ops));
+  return t.ask(s.openQuestion, T.unclear(lang, q));
+}
+
+async function handleCollecting(t: Turn, u: Understanding, ports: AgentPorts, prefix: string[], text: string): Promise<void> {
+  const { ctx, s, lang } = t;
+  const q = s.openQuestion;
+
+  // 1. Refusal / return. A weak "don't want it" next to a day ("don't want it today, kal aana") is a reschedule.
+  if (u.refusal && (u.refusal.strong || (!u.day && !u.slot))) return startRto(t, u.refusal, prefix);
+  if (q === "pincode_or_return" && u.no && !u.address?.pincode) return startRto(t, { kind: "return", strong: true }, prefix);
+
+  // 2. Switch to prepaid.
+  if (u.prepaid) return prepaidFlow(t, prefix);
+
+  // 3. Address pieces.
+  const addressContext = s.goal === "address_update" || q === "address" || q === "pincode" || q === "pincode_or_return";
+  if (usefulAddress(u, s) && (addressContext || (u.address && isAddressish(u.address.line1)))) return addressFlow(t, u, ports, prefix);
+
+  // 4. A day and/or a slot.
+  if (u.day || u.slot || (u.anySlot && s.draft.dayOffset !== undefined)) return reattemptFlow(t, u, prefix);
+
+  // 5. Off-topic beats an incidental yes-word ("recommend a GOOD phone").
+  if (u.offTopic) return restate(t, u, prefix);
+
+  // 6. Short answers, read against the question we asked.
+  if (NO_CASH.test(text) && allowed(ctx, "prepaid") && ctx.codAmount > 0) {
+    for (const x of prefix) t.say(x);
+    s.goal = "prepaid";
+    return propose(t, { type: "prepaid" }, T.askPrepaidOffer(t.p));
+  }
+  if (u.yes && !u.no) {
+    if (q === "prepaid_or_slot") return prepaidFlow(t, prefix);
+    if (q === "still_want" || q === "reattempt_or_return" || q === "slot") return reattemptFlow(t, { ...u, day: null, slot: null }, prefix);
+  }
+  if (u.accept) return reattemptFlow(t, { ...u, day: null, slot: null }, prefix);
+  if (u.no && !u.yes) {
+    if (q === "still_want") return startRto(t, { kind: "no_longer", strong: false }, prefix);
+    if (q === "prepaid_or_slot") return reattemptFlow(t, { ...u, day: null, slot: null }, [...prefix, T.keepCod(lang)]);
+    if (q === "slot" || q === "time_for_day" || q === "day_for_slot") {
+      for (const x of prefix) t.say(x);
+      return t.ask("reattempt_or_return", T.askReattemptOrReturn(t.p, allowed(ctx, "rto"), allowed(ctx, "reattempt")));
+    }
+  }
+  return restate(t, u, prefix);
+}
+
+function mergeLlm(u: Understanding, r: LlmUnderstanding): Understanding {
+  const m: Understanding = { ...u, intents: [...u.intents.filter((i) => i !== "unclear"), r.intent], confidence: 0.7 };
+  switch (r.intent) {
+    case "opt_out": m.optOut = true; break;
+    case "abuse": m.abuse = true; break;
+    case "ask_human": m.askHuman = true; break;
+    case "ask_bot": m.askBot = true; break;
+    case "discount_or_refund_ask": m.discountAsk = true; break;
+    case "off_topic": m.offTopic = true; break;
+    case "confirm_yes": m.yes = true; m.no = false; break;
+    case "confirm_no": m.no = true; m.yes = false; break;
+    case "want_prepaid": m.prepaid = true; break;
+    case "refuse": m.refusal = { kind: "no_longer", strong: false }; break;
+    case "never_ordered": m.refusal = { kind: "never_ordered", strong: true }; break;
+    case "return": m.refusal = { kind: "return", strong: true }; break;
+    case "accept_delivery": m.accept = true; break;
+    case "status_question": m.statusQuestion = true; break;
+    case "greeting": m.greeting = true; break;
+    case "thanks": m.thanks = true; break;
+    default: break;
+  }
+  const weekdays = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+  if (r.dayOffset !== null && r.dayOffset !== undefined) m.day = { kind: "offset", offset: r.dayOffset };
+  else if (r.weekday) m.day = { kind: "weekday", weekday: weekdays.indexOf(r.weekday), next: false };
+  if (r.slot) m.slot = r.slot;
+  if (r.wantsPrepaid) m.prepaid = true;
+  if (!m.lang && r.language) m.lang = r.language;
+  return m;
+}
+
+// ---------------------------------------------------------------- public API
+
+export function startConversation(ctx: AgentContext): StartResult {
+  const pref = normalizePreferred(ctx.preferredLanguage);
+  const lang = pref && brandLangs(ctx).includes(pref) ? pref : allowedLang(ctx, "en");
+  const s = initialState(lang);
+  const t = new Turn(ctx, s);
+  const p = t.p;
+  const menu = slotMenu(ctx, lang);
+  const canReattempt = allowed(ctx, "reattempt");
+  const canPrepaid = allowed(ctx, "prepaid");
+  const canReturn = allowed(ctx, "rto");
+  s.phase = "awaiting_reply";
+
+  let reason: string = ctx.reason;
+  if (reason === "ADDRESS_ISSUE" && !allowed(ctx, "address_update")) reason = "CUSTOMER_NOT_REACHABLE";
+  switch (reason) {
+    case "ADDRESS_ISSUE":
+      s.goal = "address_update";
+      s.openQuestion = "address";
+      t.say(T.openingAddress(p));
+      break;
+    case "FUTURE_DELIVERY_REQUESTED":
+      s.goal = "reattempt";
+      s.openQuestion = "slot";
+      t.say(T.openingFuture(p, menu));
+      break;
+    case "CUSTOMER_REFUSED":
+      s.openQuestion = "still_want";
+      t.say(T.openingRefused(p, canReturn));
+      break;
+    case "COD_NOT_READY":
+      if (canPrepaid && canReattempt) {
+        s.openQuestion = "prepaid_or_slot";
+      } else if (canPrepaid) {
+        s.goal = "prepaid";
+        s.pending = { type: "prepaid" };
+        s.phase = "awaiting_confirmation";
+        s.openQuestion = "confirm";
+      } else {
+        s.goal = "reattempt";
+        s.openQuestion = "slot";
+      }
+      t.say(T.openingCod(p, canPrepaid, canReattempt, menu));
+      break;
+    case "CUSTOMER_NOT_REACHABLE":
+    default:
+      s.goal = "reattempt";
+      s.openQuestion = "slot";
+      t.say(T.openingNotReachable(p, menu));
+      break;
+  }
+  if (!pref && lang === "en") {
+    const hint = T.languageHint(brandLangs(ctx));
+    if (hint) t.say(hint);
+  }
+  t.decide("conversation_started", { reason: ctx.reason, lang, openQuestion: s.openQuestion });
+  return { state: s, replies: t.replies, decisions: t.decisions };
+}
+
+export async function handleCustomerMessage(ctx: AgentContext, state: AgentState, text: string, ports: AgentPorts): Promise<TurnResult> {
+  const s = clone(state);
+  const t = new Turn(ctx, s);
+  const msg = (text ?? "").trim();
+  if (!msg) return t.result();
+  s.counters.turns++;
+
+  // After STOP we never reply again, whatever arrives.
+  if (s.phase === "opted_out") {
+    t.decide("inbound_ignored", { phase: s.phase });
+    return t.result();
+  }
+
+  let u = understand(msg, { openQuestion: s.openQuestion, goal: s.goal, brand: ctx.brandConfig.displayName || ctx.brand });
+  if (u.lang) {
+    const l = allowedLang(ctx, u.lang);
+    if (l !== s.lang) t.decide("language_changed", { from: s.lang, to: l });
+    s.lang = l;
+  }
+
+  if (s.phase === "closed") {
+    if (u.optOut) await doOptOut(t, ports);
+    else t.decide("inbound_ignored", { phase: s.phase });
+    return t.result();
+  }
+  if (s.phase === "handed_off") {
+    if (u.optOut) {
+      await doOptOut(t, ports);
+      return t.result();
+    }
+    if (s.handoffReason !== "no_reply") {
+      t.decide("inbound_ignored", { phase: s.phase, reason: s.handoffReason });
+      return t.result();
+    }
+    // The customer came back after the no-reply hand-off: pick the conversation up again.
+    s.phase = s.pending ? "awaiting_confirmation" : "collecting";
+    s.handoffReason = undefined;
+    s.outcome = undefined;
+    t.decide("resumed_after_no_reply", {});
+  }
+  if (s.phase === "done") {
+    if (u.optOut) await doOptOut(t, ports);
+    else if (u.abuse) closeAbuse(t);
+    else if ((u.thanks || u.yes || u.greeting) && !actionable(u) && !u.askHuman) t.say(T.welcome(t.lang));
+    else handOff(t, "change_after_write", T.handoffGeneric(t.lang, t.p.ops));
+    return t.result();
+  }
+
+  // The LLM only sees masked text, and only when the rules could not read the message.
+  if (u.confidence < 0.5 && ports.understand) {
+    const masked = maskPii(msg, {
+      names: [ctx.customerFirstName],
+      addressLines: [ctx.currentAddress.line1],
+      pincode: ctx.currentAddress.pincode,
+    }).masked;
+    try {
+      const r = await ports.understand({ reason: ctx.reason, phase: s.phase, openQuestion: s.openQuestion, lang: s.lang, maskedText: masked });
+      if (r) {
+        u = mergeLlm(u, r);
+        t.decide("llm_understood", { intent: r.intent, dayOffset: r.dayOffset, weekday: r.weekday, slot: r.slot });
+        if (r.language && !understand(msg, { openQuestion: s.openQuestion, goal: s.goal }).lang) s.lang = allowedLang(ctx, r.language);
+      } else t.decide("llm_unavailable", {});
+    } catch {
+      t.decide("llm_unavailable", {});
+    }
+  }
+  t.decide("understood", { intents: u.intents, lang: u.lang });
+
+  // Global intents, in priority order.
+  if (u.optOut) {
+    await doOptOut(t, ports);
+    return t.result();
+  }
+  if (u.abuse && !actionable(u)) {
+    closeAbuse(t);
+    return t.result();
+  }
+  if (u.askHuman) {
+    handOff(t, "customer_asked_for_human", T.humanHandoff(t.lang, t.p.ops));
+    return t.result();
+  }
+
+  const prefix: string[] = [];
+  if (u.discountAsk) {
+    s.counters.noPromise++;
+    t.outcome = "no_promise";
+    t.decide("no_promise", { count: s.counters.noPromise });
+    if (!actionable(u) && !(s.phase === "awaiting_confirmation" && u.yes && !u.no)) {
+      // Nothing else in the message: refuse, then offer what we can do.
+      if (s.phase === "awaiting_confirmation") {
+        t.say(T.noPromise(t.lang, null));
+        t.ask(s.openQuestion, questionText(t));
+      } else {
+        const canReturn = allowed(ctx, "rto");
+        const offer = allowed(ctx, "reattempt") ? T.offerReattemptOrReturn(t.p, canReturn) : T.askStillWant(t.p, canReturn);
+        t.ask("reattempt_or_return", T.noPromise(t.lang, offer));
+      }
+      s.counters.offTopic = 0;
+      return t.result();
+    }
+    prefix.push(T.noPromise(t.lang, null));
+  }
+  if (u.askBot) {
+    t.decide("disclosed_automation", {});
+    prefix.push(T.botAnswer(t.lang));
+  }
+  if (!u.offTopic || actionable(u)) s.counters.offTopic = 0;
+  if (u.confidence >= 0.5 && !u.intents.includes("unclear")) s.counters.unclear = 0;
+
+  if (s.phase === "awaiting_confirmation" && s.pending) await handleConfirmation(t, u, ports, prefix);
+  else await handleCollecting(t, u, ports, prefix, msg);
+  return t.result();
+}
+
+/** Sends the one reminder after silence. A second call (or any call after the conversation ended) sends nothing. */
+export function reminder(ctx: AgentContext, state: AgentState): StartResult {
+  const s = clone(state);
+  const t = new Turn(ctx, s);
+  if (s.reminderSent || TERMINAL.has(s.phase)) return { state: s, replies: [], decisions: [] };
+  s.reminderSent = true;
+  t.decide("reminder_sent", { openQuestion: s.openQuestion });
+  t.say(T.reminderText(t.p, questionText(t)));
+  return { state: s, replies: t.replies, decisions: t.decisions };
+}
+
+/** After the reminder went unanswered: hand the case to the ops desk with outcome no_reply. */
+export function noReplyHandoff(ctx: AgentContext, state: AgentState): StartResult & { outcome?: Outcome; handoff?: { reason: string } } {
+  const s = clone(state);
+  const t = new Turn(ctx, s);
+  if (TERMINAL.has(s.phase)) return { state: s, replies: [], decisions: [] };
+  s.phase = "handed_off";
+  s.handoffReason = "no_reply";
+  s.outcome = "no_reply";
+  t.decide("handoff", { reason: "no_reply", reminderSent: s.reminderSent });
+  t.say(T.noReplyHandoff(t.lang));
+  return { state: s, replies: t.replies, decisions: t.decisions, outcome: "no_reply", handoff: { reason: "no_reply" } };
+}
