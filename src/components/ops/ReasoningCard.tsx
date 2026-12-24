@@ -48,6 +48,8 @@ export function ReasoningCard({ turn, defaultOpen }: { turn: Turn; defaultOpen?:
 // Outcomes of the turn read after the write that caused them.
 const AFTER_WRITE = new Set(["write_failed", "resolved", "handoff", "opted_out", "closed_abuse", "reminder_sent"]);
 
+const SOURCE_LABEL: Record<NonNullable<Turn["steps"][number]["source"]>, string> = { LLM: "read by the model", rules: "read by the rules" };
+
 function StepList({ steps }: { steps: Turn["steps"] }) {
   if (!steps.length) return null;
   return (
@@ -58,7 +60,18 @@ function StepList({ steps }: { steps: Turn["steps"] }) {
           <div className="min-w-0 flex-1">
             <p className="text-ink">
               {s.title}
-              {s.source && <span className={clsx("ml-1.5 rounded px-1 py-px align-[1px] text-[10px] font-medium", s.source === "LLM" ? "bg-accent-soft text-accent-text" : "bg-subtle text-ink-3")}>{s.source}</span>}
+              {s.source && (
+                <>
+                  {/* A real space keeps "reschedule" and the badge apart in copied and spoken text. */}{" "}
+                  <span
+                    title={SOURCE_LABEL[s.source]}
+                    className={clsx("ml-1 rounded px-1 py-px align-[1px] text-[10px] font-medium", s.source === "LLM" ? "bg-accent-soft text-accent-text" : "bg-subtle text-ink-3")}
+                  >
+                    <span aria-hidden>{s.source}</span>
+                    <span className="sr-only">({SOURCE_LABEL[s.source]})</span>
+                  </span>
+                </>
+              )}
             </p>
             {s.detail && <p className="text-[11px] text-ink-3">{s.detail}</p>}
           </div>
