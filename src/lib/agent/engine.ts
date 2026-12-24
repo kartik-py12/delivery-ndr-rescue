@@ -936,7 +936,19 @@ export async function handleCustomerMessage(ctx: AgentContext, state: AgentState
   if (s.phase === "done") {
     if (u.optOut) await doOptOut(t, ports);
     else if (u.abuse) closeAbuse(t);
-    else if ((u.thanks || u.yes || u.greeting) && !actionable(u) && !u.askHuman) t.say(t.tpl("welcome", T.welcome(t.lang)));
+    else if ((u.discountAsk || u.askBot) && !actionable(u) && !u.askHuman) {
+      // Questions after the booking are answered in place; only a real change goes to a person.
+      if (u.discountAsk) {
+        s.counters.noPromise++;
+        t.outcome = "no_promise";
+        t.decide("no_promise", { count: s.counters.noPromise, phase: "done" });
+        t.say(T.noPromise(t.lang, null));
+      }
+      if (u.askBot) {
+        t.decide("disclosed_automation", {});
+        t.say(T.botAnswer(t.lang));
+      }
+    } else if ((u.thanks || u.yes || u.greeting) && !actionable(u) && !u.askHuman) t.say(t.tpl("welcome", T.welcome(t.lang)));
     else handOff(t, "change_after_write", T.handoffGeneric(t.lang, t.p.ops));
     return t.result();
   }

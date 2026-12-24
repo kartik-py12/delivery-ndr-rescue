@@ -38,6 +38,17 @@ describe("confirm before write", () => {
     expect(r.state.pending).toMatchObject({ type: "reattempt", dayOffset: 1, slot: "evening" });
   });
 
+  it("after the booking, a discount ask or 'are you a bot' gets its answer, not a hand-off", async () => {
+    const r = await run(makeCtx("CUSTOMER_NOT_REACHABLE"), ["tomorrow evening", "yes", "itni pareshani hui, discount milega kya?", "are you a bot?"]);
+    expect(r.ports.writes).toHaveLength(1);
+    expect(r.turns[2].handoff).toBeUndefined();
+    expect(r.turns[2].outcome).toBe("no_promise");
+    expect(r.turns[2].replies.join(" ")).toMatch(/discount/i);
+    expect(r.turns[3].handoff).toBeUndefined();
+    expect(r.turns[3].state.phase).toBe("done");
+    expect(findForbiddenPromises(allText(r))).toEqual([]);
+  });
+
   it("makes only one TMS write per conversation; a later change goes to ops", async () => {
     const r = await run(makeCtx("CUSTOMER_NOT_REACHABLE"), ["tomorrow evening", "yes", "actually make it Wednesday", "yes"]);
     expect(r.ports.writes).toHaveLength(1);
