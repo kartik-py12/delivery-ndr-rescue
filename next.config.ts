@@ -3,6 +3,10 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
+  // Files read at runtime from disk must be traced into the serverless bundle.
+  outputFileTracingIncludes: {
+    "/**": ["./db/migrations/*.sql", "./data/ndr_events.jsonl", "./eval/report.json"],
+  },
   partialPrefetching: true,
   turbopack: {
     rules: {
