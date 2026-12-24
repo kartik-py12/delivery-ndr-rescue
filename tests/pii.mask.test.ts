@@ -68,3 +68,36 @@ describe("unmask and maskForLog", () => {
     expect(out.at).toBe("1970-01-01T00:00:00.000Z" as unknown as Date);
   });
 });
+
+describe("maskPii keepLandmarks (the LLM prompt path)", () => {
+  it("keeps a short public landmark readable and still masks the address around it", () => {
+    const text = "Flat 302, Shanti Apartments, Sector 21, near SBI ATM, pincode 560038";
+    const { masked } = maskPii(text, {}, { keepLandmarks: true });
+    expect(masked).toContain("near SBI ATM");
+    for (const secret of ["302", "Shanti Apartments", "Sector 21", "560038"]) expect(masked).not.toContain(secret);
+    // Default (logs): the landmark is masked too.
+    expect(maskPii(text).masked).not.toContain("SBI ATM");
+  });
+
+  it("keeps a 'ke paas' landmark readable in Hinglish", () => {
+    const { masked } = maskPii("Flat 12, Lake View Apartments, Hanuman mandir ke paas, 226010", {}, { keepLandmarks: true });
+    expect(masked).toContain("Hanuman mandir ke paas");
+    expect(masked).not.toContain("Lake View");
+  });
+
+  it.each([
+    ["near Rahul's house", "Rahul's house"],
+    ["near house no 45", "45"],
+    ["opposite Gandhi Nagar Road", "Gandhi Nagar Road"],
+    ["near the big blue gate of the old municipal school", "municipal school"],
+  ])("masks a landmark that could identify someone or is really an address: %s", (lm, secret) => {
+    const { masked } = maskPii(`Flat 9, Rose Villa, ${lm}, 400050`, {}, { keepLandmarks: true });
+    expect(masked).not.toContain(secret);
+  });
+
+  it("masks a comma-separated street address with a pincode even without a house number", () => {
+    const { masked } = maskPii("Shanti Apartments, Sector 21, Pune 411021");
+    expect(masked).not.toContain("Shanti Apartments");
+    expect(masked).not.toContain("411021");
+  });
+});

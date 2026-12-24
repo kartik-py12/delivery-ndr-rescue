@@ -12,6 +12,26 @@ export interface KnownPii {
   pincode?: string;
 }
 
+export interface MaskOptions {
+  /**
+   * Leave a short public landmark readable ("near SBI ATM", "Hanuman mandir ke paas") so a model
+   * can tell landmark from street. A landmark is a public place, not personal data on its own; the
+   * house number, street, area and pincode around it are still masked. Kept only when it has no
+   * digits, no possessive ("Rahul's house") and at most 4 words; otherwise masked like the rest.
+   * Off by default (logs mask everything); the LLM prompt path turns it on.
+   */
+  keepLandmarks?: boolean;
+}
+
+const NEAR_SUFFIX = /\s*(?:ke\s+paas|ke\s+pass|के\s+पास|அருகில்|அருகே)\s*$/iu;
+
+function publicLandmark(s: string): boolean {
+  const t = s.trim();
+  if (!t || /\d/.test(t) || /['’]s\b|\bka\s+ghar\b|\bki\s+dukaan\b|का\s+घर/iu.test(t)) return false;
+  if (t.split(/\s+/).length > 4) return false;
+  return !STREET.test(t);
+}
+
 class Masker {
   map: PiiMap = {};
   private counters: Record<string, number> = {};
@@ -63,10 +83,12 @@ const ADDRESSY = /\b(address|addr|pincode|pin code|landmark)\b|पता|पि�
 
 function looksLikeAddress(text: string): boolean {
   const commas = (text.match(/,/g) ?? []).length;
-  return (HOUSE.test(text) || ALNUM_HOUSE.test(text) || ADDRESSY.test(text) || NEAR.test(text)) && (commas >= 1 || PIN.test(text));
+  if ((HOUSE.test(text) || ALNUM_HOUSE.test(text) || ADDRESSY.test(text) || NEAR.test(text)) && (commas >= 1 || PIN.test(text))) return true;
+  // "Shanti Apartments, Sector 21, Pune 411021": street words split by commas, with a pincode.
+  return STREET.test(text) && commas >= 1 && PIN.test(text);
 }
 
-export function maskPii(text: string, known: KnownPii = {}): { masked: string; map: PiiMap } {
+export function maskPii(text: string, known: KnownPii = {}, opts: MaskOptions = {}): { masked: string; map: PiiMap } {
   const mk = new Masker();
   let t = text;
 
@@ -112,8 +134,11 @@ export function maskPii(text: string, known: KnownPii = {}): { masked: string; m
           const nearM = NEAR.exec(core);
           if (nearM && nearM.index === 0) {
             const rest = core.slice(nearM[0].length);
+            if (opts.keepLandmarks && publicLandmark(rest)) return part;
             return lead + core.slice(0, nearM[0].length) + (rest.match(/^\s*/)?.[0] ?? "") + mk.placeholder("ADDR", rest.trim()) + trail;
           }
+          const suffix = NEAR_SUFFIX.exec(core);
+          if (opts.keepLandmarks && suffix && !STREET.test(core.slice(0, suffix.index)) && publicLandmark(core.slice(0, suffix.index))) return part;
           return lead + mk.placeholder("ADDR", core) + trail;
         }
         return part;
