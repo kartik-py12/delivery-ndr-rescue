@@ -1,0 +1,17 @@
+[project]
+name = "ndr-voice-agent"
+version = "0.1.0"
+description = "LiveKit voice worker for Dellivery NDR Rescue: browser calls whose brain is the NDR API."
+requires-python = ">=3.11"
+# Runtime dependencies live in requirements.txt (the LiveKit Cloud pip Dockerfile template installs from it).
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

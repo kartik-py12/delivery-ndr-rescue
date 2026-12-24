@@ -1,0 +1,59 @@
+"""Builds the speech models for a voice profile.
+
+Facts these rest on (checked 2026-12-24 against livekit-agents 1.9.7 and the docs):
+- deepgram.STT(model, language, endpointing_ms, smart_format, keyterm, language_hint):
+  https://docs.livekit.io/agents/models/stt/deepgram.md ; keyterm is Nova-3 only.
+- deepgram.TTS(model="aura-2-…-en"): Aura-2 has no Hindi or Tamil voices
+  (https://developers.deepgram.com/docs/tts-models), so those languages use
+- sarvam.TTS(target_language_code, model, speaker): https://docs.livekit.io/agents/models/tts/sarvam.md
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+from typing import Any
+
+from livekit.plugins import deepgram
+
+from .metadata import SttProfile, TtsProfile
+
+logger = logging.getLogger("ndr-voice.providers")
+
+
+class ProviderUnavailable(RuntimeError):
+    pass
+
+
+def build_stt(profile: SttProfile, keyterms: tuple[str, ...] = ()) -> Any:
+    kwargs: dict[str, Any] = {
+        "model": profile.model,
+        "language": profile.language,
+        "endpointing_ms": profile.endpointing_ms,
+        # Spoken digits and dates come back as numerals ("560001", "4 PM"): easier for the
+        # state machine to read than words. Deepgram lists it for all languages.
+        "smart_format": True,
+        "filler_words": True,
+    }
+    if profile.language_hint and profile.language == "multi":
+        kwargs["language_hint"] = list(profile.language_hint)
+    if keyterms and profile.model.startswith("nova-3"):
+        kwargs["keyterm"] = list(keyterms)
+    return deepgram.STT(**kwargs)
+
+
+def build_tts(profile: TtsProfile) -> Any:
+    if profile.provider == "deepgram":
+        return deepgram.TTS(model=profile.model)
+    if profile.provider == "sarvam":
+        if not os.environ.get("SARVAM_API_KEY"):
+            raise ProviderUnavailable("SARVAM_API_KEY is not set: Hindi, Hinglish and Tamil voices need Sarvam")
+        from livekit.plugins import sarvam  # imported lazily: English-only deployments don't need it
+
+        return sarvam.TTS(
+            target_language_code=profile.language_code or "hi-IN",
+            model=profile.model,
+            speaker=profile.speaker or "shubh",
+            speech_sample_rate=24000,
+        )
+    raise ProviderUnavailable(f"unknown TTS provider {profile.provider!r}")
