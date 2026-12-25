@@ -167,6 +167,7 @@ function entries(lang: Exclude<Lang, "ta">): Entry[] {
         ],
         [ADDRESS_READBACK.en, (_m, line, lm, city, pin) => `Just to confirm, that's ${line}${landmarkPart(lm, "en")}, ${city} ${pin}. Is that right?`],
         [/Just reply here once you've decided\./g, () => "Just tell me once you've decided."],
+        [/Sorry, today's delivery slots are already over\./g, () => "Today's slots are already over."],
         [/Do you still want your (.+?)\? If yes, tell me a day and time\.(?: If not, we'll return it to [^.]+\.)?/g, (_m, item) => `Do you still want your ${item}?`],
         [/Would you like to pay online \(we'll send a payment link\), or pick a new delivery day and pay cash\?/g, () => "Would you rather pay online, or pay cash on a new day?"],
       ];
@@ -211,6 +212,7 @@ function entries(lang: Exclude<Lang, "ta">): Entry[] {
         ],
         [ADDRESS_READBACK.hinglish, (_m, line, lm, city, pin) => `Ek baar confirm kar lein, ${line}${landmarkPart(lm, "hinglish")}, ${city} ${pin}. Sahi hai?`],
         [/Decide karke yahin reply kar dijiye\./g, () => "Decide karke bata dijiye."],
+        [/Sorry, aaj ke saare delivery slots khatam ho gaye hain\./g, () => "Aaj ke slots khatam ho gaye hain."],
         [/Kya aapko abhi bhi apna (.+?) chahiye\? Agar haan, toh din aur time bata dijiye\.(?: Agar nahi, toh hum ise [^.]+ ko wapas bhej denge\.)?/g, (_m, item) => `Kya aapko abhi bhi apna ${item} chahiye?`],
         [/Aap online pay karna chahenge \(hum link bhej denge\), ya naya din chunkar cash denge\?/g, () => "Aap online pay karenge, ya naye din cash denge?"],
       ];
@@ -254,6 +256,7 @@ function entries(lang: Exclude<Lang, "ta">): Entry[] {
         ],
         [ADDRESS_READBACK.hi, (_m, line, lm, city, pin) => `एक बार कन्फ़र्म कर लें, ${line}${landmarkPart(lm, "hi")}, ${city} ${pin}। सही है?`],
         [/तय करके यहीं जवाब दे दीजिए।/g, () => "तय करके बता दीजिए।"],
+        [/माफ़ कीजिए, आज के सभी डिलीवरी स्लॉट खत्म हो चुके हैं।/g, () => "आज के स्लॉट खत्म हो चुके हैं।"],
         [/क्या आपको अब भी अपना (.+?) चाहिए\? अगर हाँ, तो दिन और समय बताइए।(?: अगर नहीं, तो हम इसे [^।]+ को वापस भेज देंगे।)?/g, (_m, item) => `क्या आपको अब भी अपना ${item} चाहिए?`],
         [/क्या आप ऑनलाइन भुगतान करना चाहेंगे \(हम लिंक भेज देंगे\), या नया दिन चुनकर नकद देंगे\?/g, () => "आप ऑनलाइन भुगतान करेंगे, या नए दिन नकद देंगे?"],
       ];

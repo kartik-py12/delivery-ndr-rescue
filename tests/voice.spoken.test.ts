@@ -75,6 +75,9 @@ describe("English call turns", () => {
     expect(speak(T.humanHandoff("en", "Dellivery support, right here in this chat"), "en")).toBe("Sure, I've passed this to a person on our delivery team. They'll get back to you on chat.");
     expect(speak(T.apology("en"), "en")).toBe("I'm sorry about that, I've noted it.");
     expect(speak(T.hubPickupNotOffered("en"), "en")).toMatch(/on this call/);
+    // A constraint on a call is a fact, not a second "sorry" next to a real apology.
+    expect(speak(T.dayProblem("en", "day_full"), "en")).toBe("Today's slots are already over.");
+    expect(speak(T.dayProblem("hi", "day_full"), "hi")).toBe("आज के स्लॉट खत्म हो चुके हैं।");
     expect(speak(T.abuseClose("en", "Dellivery support, 1800-123-4567"), "en")).not.toMatch(/:/);
   });
 });

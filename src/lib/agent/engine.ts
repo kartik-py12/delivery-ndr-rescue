@@ -839,7 +839,7 @@ async function handleConfirmation(t: Turn, u: Understanding, ports: AgentPorts, 
       for (const x of prefix) t.say(x);
       const q = confirmationText(t, p);
       // A why-answer this turn already says we're delivering it; one lead-in is enough.
-      return t.ask("confirm", u.whyContact ? q : `${T.willDeliver(lang)} ${q}`, q);
+      return t.ask("confirm", u.whyContact || prefix.length ? q : `${T.willDeliver(lang)} ${q}`, q);
     }
     if (u.no || u.change) {
       if (isEarliest(t, p)) s.earliestDeclined = true;
@@ -1318,7 +1318,7 @@ async function runTurn(ctx: AgentContext, state: AgentState, text: string, ports
   if (u.whyContact) {
     const n = s.whyCount ?? (s.whyAnswered ? 1 : 0);
     t.decide("why_contact_answered", { again: n > 0 });
-    prefix.push(whoAndWhy ? T.whoAndWhy(t.p, ctx.reason) : n % 2 === 1 ? T.whyContactAgain(t.p, ctx.reason) : T.whyContact(t.p, ctx.reason));
+    prefix.push(whoAndWhy ? T.whoAndWhy(t.p, ctx.reason) : n === 0 ? T.whyContact(t.p, ctx.reason) : n % 2 === 1 ? T.whyContactAgain(t.p, ctx.reason) : T.whyContactThird(t.p, ctx.reason));
     s.whyAnswered = true;
     s.whyCount = n + 1;
   }

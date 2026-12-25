@@ -1098,9 +1098,9 @@ export function whoAndWhy(p: Persona, reason: string): string {
     case "en":
       return `I'm Dellivery's automated assistant, calling about your ${p.item} from ${p.brand}. ${why}`;
     case "hinglish":
-      return `Main Dellivery ka automated assistant hoon, aapke ${p.brand} wale ${p.item} ke liye. ${why}`;
+      return `Main Dellivery ka automated assistant hoon, aapke ${p.brand} wale ${p.item} ke baare mein call hai. ${why}`;
     case "hi":
-      return `मैं Dellivery का ऑटोमेटेड असिस्टेंट हूँ, आपके ${p.brand} वाले ${p.item} के लिए। ${why}`;
+      return `मैं Dellivery का ऑटोमेटेड असिस्टेंट हूँ, आपके ${p.brand} वाले ${p.item} के बारे में कॉल है। ${why}`;
     case "ta":
       return `நான் Dellivery-யின் தானியங்கி உதவியாளர், ${p.brand} நிறுவனத்தின் உங்கள் ${p.item} பற்றி. ${why}`;
   }
@@ -1140,6 +1140,22 @@ const WHY_AGAIN: Record<string, Record<Lang, (item: string) => string>> = {
     ta: (i) => `நாங்கள் Dellivery, உங்கள் ${i}-ஐ கொண்டு வருகிறோம். கடந்த முறை பணம் செலுத்த முடியவில்லை, அதனால் உங்களிடம் கேட்கிறோம்.`,
   },
 };
+
+// Asked a third time, usually as "then why aren't you just delivering it?": why we need their time.
+const WHY_THIRD: Record<string, Record<Lang, (item: string) => string>> = {
+  CUSTOMER_NOT_REACHABLE: {
+    en: (i) => `Dellivery can only send your ${i} again once we know you'll be in, since the last try didn't reach you.`,
+    hinglish: (i) => `Dellivery se hum aapka ${i} tabhi dobara bhejenge jab aap ghar par hon, kyunki pichhli baar baat nahi ho payi.`,
+    hi: (i) => `Dellivery से हम आपका ${i} तभी दोबारा भेजेंगे जब आप घर पर हों, क्योंकि पिछली बार बात नहीं हो पाई।`,
+    ta: (i) => `நீங்கள் வீட்டில் இருக்கும் நேரம் தெரிந்தால்தான் Dellivery உங்கள் ${i}-ஐ மீண்டும் அனுப்ப முடியும், ஏனெனில் கடந்த முறை உங்களைத் தொடர்புகொள்ள முடியவில்லை.`,
+  },
+};
+
+/** The third answer to "why?"; reasons without one of their own use the first answer again. */
+export function whyContactThird(p: Persona, reason: string): string {
+  const f = WHY_THIRD[reason];
+  return f ? f[p.lang](p.item) : whyContact(p, reason);
+}
 
 /** Asked again "why are you calling?": who we are, the parcel and the reason, in other words than the first answer. */
 export function whyContactAgain(p: Persona, reason: string): string {
