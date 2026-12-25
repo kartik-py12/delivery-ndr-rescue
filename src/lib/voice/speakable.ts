@@ -168,10 +168,14 @@ function speakDates(t: string, lang: Lang, now?: Date): string {
     "gu",
   );
   t = t.replace(re, (_m, dd: string, mon: string, wd1?: string, rel?: string, wd2?: string) => {
-    const r = rel?.trim() || relativeFor(now, Number(dd), TA_MONTHS.indexOf(mon) + 1, lang);
-    return `${r ? `${r}, ` : ""}${Number(dd)} ${mon}, ${wd1 ?? wd2}`;
+    const month = TA_MONTHS.indexOf(mon) + 1;
+    const r = rel?.trim() || relativeFor(now, Number(dd), month, lang);
+    const wd = wd1 ?? wd2;
+    // Same as Hindi: the relative word and the weekday, or the weekday alone this week; digits only further out.
+    if (r) return `${r}, ${wd}`;
+    return daysAhead(now, Number(dd), month) >= 0 ? `${wd}` : `${Number(dd)} ${mon}, ${wd}`;
   });
-  return t.replace(new RegExp(String.raw`(இன்று|நாளை), \d{1,2} (?:${TA_MONTHS.join("|")}), \S+ முதல்`, "gu"), "$1 முதல்");
+  return t.replace(/(இன்று|நாளை), \S+ முதல்/gu, "$1 முதல்");
 }
 
 /** "Ho gaya! kal, ..." -> "Ho gaya! Kal, ...": a relative day that now opens a sentence. */

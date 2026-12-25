@@ -71,7 +71,7 @@ describe("toSpeakable: English", () => {
   });
 
   it("never reads a link aloud: it says the link is in the chat", () => {
-    expect(toSpeakable("Done! ✅ Payment switched.\nPay here: https://pay.example.com/abc?x=1", "en")).toBe("Done! Payment switched. I've sent the link in your chat.");
+    expect(toSpeakable("Done! ✅ Payment switched.\nPay here: https://pay.example.com/abc?x=1", "en")).toBe("Done! Payment switched. I've sent you the link in a message.");
   });
 
   it("strips markdown", () => {
@@ -110,8 +110,8 @@ describe("toSpeakable: Hindi, Hinglish, Tamil", () => {
   });
 
   it("localises the link line", () => {
-    expect(toSpeakable("यहाँ भुगतान करें: https://x.example/p", "hi")).toBe("लिंक आपकी चैट में भेज दिया है।");
-    expect(toSpeakable("இங்கே செலுத்துங்கள்: https://x.example/p", "ta")).toBe("லிங்க் உங்கள் சாட்டில் அனுப்பப்பட்டுள்ளது.");
+    expect(toSpeakable("यहाँ भुगतान करें: https://x.example/p", "hi")).toBe("लिंक आपको मैसेज में भेज दिया है।");
+    expect(toSpeakable("இங்கே செலுத்துங்கள்: https://x.example/p", "ta")).toBe("லிங்க் உங்களுக்கு மெசேஜில் அனுப்பப்பட்டுள்ளது.");
   });
 });
 

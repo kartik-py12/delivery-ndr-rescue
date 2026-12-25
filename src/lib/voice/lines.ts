@@ -144,8 +144,8 @@ export function callOfferMessage(lang: Lang, url: string): string {
 
 /** Spoken in place of a link: the link itself is already in the customer's chat. */
 export const LINK_IN_CHAT: Record<Lang, string> = {
-  en: "I've sent the link in your chat.",
-  hinglish: "Link aapki chat mein bhej diya hai.",
-  hi: "लिंक आपकी चैट में भेज दिया है।",
-  ta: "லிங்க் உங்கள் சாட்டில் அனுப்பப்பட்டுள்ளது.",
+  en: "I've sent you the link in a message.",
+  hinglish: "Link aapko message mein bhej diya hai.",
+  hi: "लिंक आपको मैसेज में भेज दिया है।",
+  ta: "லிங்க் உங்களுக்கு மெசேஜில் அனுப்பப்பட்டுள்ளது.",
 };

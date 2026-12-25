@@ -1154,13 +1154,13 @@ export function whyContactAgain(p: Persona, reason: string): string {
 export function courierCallAnswer(lang: Lang): string {
   switch (lang) {
     case "en":
-      return "The courier has your number, but I can't promise they'll call before coming, so please keep your phone handy.";
+      return "The courier has your number, but I can't promise they'll call before coming.";
     case "hinglish":
-      return "Courier ke paas aapka number hai, par pehle call ka vaada nahi kar sakte, toh phone paas rakhiyega.";
+      return "Courier ke paas aapka number hai, par pehle call ka vaada nahi kar sakte.";
     case "hi":
-      return "कूरियर के पास आपका नंबर है, पर पहले कॉल का वादा नहीं कर सकते, तो फ़ोन पास रखिएगा।";
+      return "कूरियर के पास आपका नंबर है, पर पहले कॉल का वादा नहीं कर सकते।";
     case "ta":
-      return "கூரியரிடம் உங்கள் எண் உள்ளது, ஆனால் வருவதற்கு முன் அழைப்பார் என்று உறுதியளிக்க முடியாது, அதனால் போனை அருகில் வைத்திருங்கள்.";
+      return "கூரியரிடம் உங்கள் எண் உள்ளது, ஆனால் வருவதற்கு முன் அழைப்பார் என்று உறுதியளிக்க முடியாது.";
   }
 }
 

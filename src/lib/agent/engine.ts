@@ -838,7 +838,8 @@ async function handleConfirmation(t: Turn, u: Understanding, ports: AgentPorts, 
     if (u.accept && !u.change) {
       for (const x of prefix) t.say(x);
       const q = confirmationText(t, p);
-      return t.ask("confirm", `${T.willDeliver(lang)} ${q}`, q);
+      // A why-answer this turn already says we're delivering it; one lead-in is enough.
+      return t.ask("confirm", u.whyContact ? q : `${T.willDeliver(lang)} ${q}`, q);
     }
     if (u.no || u.change) {
       if (isEarliest(t, p)) s.earliestDeclined = true;
@@ -885,7 +886,8 @@ function restate(t: Turn, u: Understanding, prefix: string[]): void {
     if (s.counters.offTopic >= limit(t.ctx.brandConfig.maxOffTopicTurns, DEFAULT_MAX_OFF_TOPIC)) return handOff(t, "off_topic_repeated", t.tpl("handoff_generic", T.handoffGeneric(lang, t.p.ops)));
     return t.ask(s.openQuestion, T.redirect(lang, q), q);
   }
-  if (u.statusQuestion) return t.ask(s.openQuestion, T.statusInfo(t.p, q), q);
+  // "Where is it?" next to "why are you calling?": the why-answer already says where things stand.
+  if (u.statusQuestion && !u.whyContact) return t.ask(s.openQuestion, T.statusInfo(t.p, q), q);
   if (u.greeting || u.thanks) return t.ask(s.openQuestion, T.greetBack(t.p, q), q);
   if (prefix.length || t.abuseTolerated) return t.ask(s.openQuestion, q);
   s.counters.unclear++;

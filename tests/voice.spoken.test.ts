@@ -48,7 +48,7 @@ describe("English call turns", () => {
     const r = await run(voice("en"), ["why are you calling me? what's the scene?"]);
     const s = speak(r.turns[0].replies.join("\n\n"), "en");
     expect(s).toBe(
-      "I'm calling from Dellivery about your Kurta from Snitch. Our courier couldn't reach you, so let's pick a new time. Which day suits you, between today and Thursday?",
+      "I'm calling from Dellivery about your Kurta from Snitch. Our courier couldn't reach you. Which day suits you, between today and Thursday?",
     );
     expectSpoken(s);
   });
@@ -72,8 +72,8 @@ describe("English call turns", () => {
     expect(speak(T.proposeDay("en", day, T.slotsList(["afternoon", "evening"], "en", true)), "en")).toBe("We can come tomorrow, Tuesday. Would you like it in the afternoon or evening?");
     expect(speak(T.askTimeForDay("en", T.dayLabel(MON_10, 0, "en"), T.slotsList(["evening"], "en", true)), "en")).toBe("Sure, today, Monday. Would the evening work for you?");
     expect(speak(T.botAnswer("en"), "en")).toBe("I'm Dellivery's automated assistant. If you'd like a person from our team instead, just say so.");
-    expect(speak(T.humanHandoff("en", "Dellivery support, right here in this chat"), "en")).toBe("Sure, I've passed this to a person on our delivery team. They'll reply to you on chat.");
-    expect(speak(T.apology("en"), "en")).toBe("I'm really sorry about that. I've noted what you said.");
+    expect(speak(T.humanHandoff("en", "Dellivery support, right here in this chat"), "en")).toBe("Sure, I've passed this to a person on our delivery team. They'll get back to you on chat.");
+    expect(speak(T.apology("en"), "en")).toBe("I'm sorry about that, I've noted it.");
     expect(speak(T.hubPickupNotOffered("en"), "en")).toMatch(/on this call/);
     expect(speak(T.abuseClose("en", "Dellivery support, 1800-123-4567"), "en")).not.toMatch(/:/);
   });
@@ -111,10 +111,10 @@ describe("Hinglish and Hindi call turns", () => {
     expect(speak(hi.turns[0].replies.join("\n\n"), "hi")).toMatch(/^हम Dellivery से कॉल कर रहे हैं, आपके Snitch वाले Kurta के बारे में। कूरियर की आपसे बात नहीं हो पाई।/);
   });
 
-  it("Tamil keeps its chat wording, with the relative day first and no brackets", () => {
+  it("Tamil keeps its chat wording, with the relative day first, weekdays this week and no brackets", () => {
     const ctx = voice("ta");
     const s = speak(openQuestionText(ctx, startConversation(ctx).state), "ta");
-    expect(s).toBe("எந்த நாள் வரலாம்? இன்று முதல் 31 டிசம்பர், வியாழன் வரை ஏதாவது ஒரு நாள்.");
+    expect(s).toBe("எந்த நாள் வரலாம்? இன்று முதல் வியாழன் வரை ஏதாவது ஒரு நாள்.");
   });
 });
 

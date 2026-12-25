@@ -201,7 +201,6 @@ describe("persona checks catch what they must (positive controls)", () => {
  * it.fails test turns red to tell you). Keyed by script/channel; both modes share the verdict.
  */
 const KNOWN_FAIL: Record<string, string> = {
-  "K1-call1-en/voice": "turn 3 answers why and reads the slot back in one 41-word turn",
   // Only the language flip: the English "Yes. Go ahead." switches the booked line to English. Language
   // switching on short replies is another helper's change (25 Dec); the read-back and the write are right.
   "K3-call3-twenty-sixth/chat": "booked line in English after an English 'Yes. Go ahead.' (language switch on short replies)",

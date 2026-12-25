@@ -148,13 +148,13 @@ function entries(lang: Exclude<Lang, "ta">): Entry[] {
         ],
         [new RegExp(String.raw`This is your (.+?) from (.+?)( \(AWB ending \w+\))?, already paid\.`, "g"), (_m, item, brand, awb) => `It's your ${item} from ${brand}${awb ?? ""}, and it's already paid.`],
         [/This is Dellivery, delivering your (.+?) from (.+?)\./g, (_m, item, brand) => `I'm calling from Dellivery about your ${item} from ${brand}.`],
-        [/I'm really sorry about this, it shouldn't have happened\. I've noted what you told us\./g, () => "I'm really sorry about that. I've noted what you said."],
+        [/I'm really sorry about this, it shouldn't have happened\. I've noted what you told us\./g, () => "I'm sorry about that, I've noted it."],
         [/Sorry, I didn't quite get that\./g, () => "Sorry, I didn't catch that."],
         [/I can only help with your delivery here\b/g, () => "I can only help with your delivery on this call."],
         [/I'm Dellivery's automated assistant\W*A person from our team can take over anytime\W+just say so\./g, () => "I'm Dellivery's automated assistant. If you'd like a person from our team instead, just say so."],
         [
           /Sure, I've passed this chat to a person on our delivery team\. Their reply will come right here in this chat\.(?: You can also reach us at: .*)?$/g,
-          () => "Sure, I've passed this to a person on our delivery team. They'll reply to you on chat.",
+          () => "Sure, I've passed this to a person on our delivery team. They'll get back to you on chat.",
         ],
         [/we can't set up a pickup from our hub in this chat\./g, () => "we can't set up a pickup from our hub on this call."],
         [
@@ -166,6 +166,7 @@ function entries(lang: Exclude<Lang, "ta">): Entry[] {
           (_m, b) => `Thanks for telling us. Sometimes a family member orders it, and we can still deliver it another day. Otherwise, shall we return it to ${b}?`,
         ],
         [ADDRESS_READBACK.en, (_m, line, lm, city, pin) => `Just to confirm, that's ${line}${landmarkPart(lm, "en")}, ${city} ${pin}. Is that right?`],
+        [/Just reply here once you've decided\./g, () => "Just tell me once you've decided."],
         [/Do you still want your (.+?)\? If yes, tell me a day and time\.(?: If not, we'll return it to [^.]+\.)?/g, (_m, item) => `Do you still want your ${item}?`],
         [/Would you like to pay online \(we'll send a payment link\), or pick a new delivery day and pay cash\?/g, () => "Would you rather pay online, or pay cash on a new day?"],
       ];
@@ -193,7 +194,7 @@ function entries(lang: Exclude<Lang, "ta">): Entry[] {
           (_m, item, d, s, amt) => `Ho gaya! ${d}, ${sp(s)} aapke ${item} ki delivery ho jayegi.${amt ? ` Bas ₹${amt} cash ready rakhiyega.` : ""}`,
         ],
         [/Yeh Dellivery hai, aapka (.+?) wala (.+?) deliver kar rahe hain\./g, (_m, brand, item) => `Hum Dellivery se call kar rahe hain, aapke ${brand} wale ${item} ke baare mein.`],
-        [/Iske liye sach mein maafi chahte hain, aisa nahi hona chahiye tha\. Aapki baat humne note kar li hai\./g, () => "Iske liye maafi chahte hain. Aapki baat humne note kar li hai."],
+        [/Iske liye sach mein maafi chahte hain, aisa nahi hona chahiye tha\. Aapki baat humne note kar li hai\./g, () => "Iske liye maafi chahte hain, humne note kar liya hai."],
         [
           /Main Dellivery ka automated assistant hoon\W*Aap chahein toh hamari team ka koi member aapse baat kar sakta hai\W+bas bata dijiye\./g,
           () => "Main Dellivery ka automated assistant hoon. Aap chahein toh hamari team ke kisi member se baat kar sakte hain, bas bata dijiye.",
@@ -209,6 +210,7 @@ function entries(lang: Exclude<Lang, "ta">): Entry[] {
           (_m, b) => `Samajh gaye. Mann badle toh hum kisi aur din deliver kar denge. Warna kya ise ${b} ko wapas bhej dein?`,
         ],
         [ADDRESS_READBACK.hinglish, (_m, line, lm, city, pin) => `Ek baar confirm kar lein, ${line}${landmarkPart(lm, "hinglish")}, ${city} ${pin}. Sahi hai?`],
+        [/Decide karke yahin reply kar dijiye\./g, () => "Decide karke bata dijiye."],
         [/Kya aapko abhi bhi apna (.+?) chahiye\? Agar haan, toh din aur time bata dijiye\.(?: Agar nahi, toh hum ise [^.]+ ko wapas bhej denge\.)?/g, (_m, item) => `Kya aapko abhi bhi apna ${item} chahiye?`],
         [/Aap online pay karna chahenge \(hum link bhej denge\), ya naya din chunkar cash denge\?/g, () => "Aap online pay karenge, ya naye din cash denge?"],
       ];
@@ -235,7 +237,7 @@ function entries(lang: Exclude<Lang, "ta">): Entry[] {
           (_m, item, d, s, amt) => `हो गया! ${d}, ${sp(s)} आपके ${item} की डिलीवरी हो जाएगी।${amt ? ` बस ₹${amt} कैश तैयार रखिएगा।` : ""}`,
         ],
         [/यह Dellivery है, आपका (.+?) वाला (.+?) डिलीवर कर रहे हैं।/g, (_m, brand, item) => `हम Dellivery से कॉल कर रहे हैं, आपके ${brand} वाले ${item} के बारे में।`],
-        [/इसके लिए हमें सच में खेद है, ऐसा नहीं होना चाहिए था। आपकी बात हमने नोट कर ली है।/g, () => "इसके लिए माफ़ी चाहते हैं। आपकी बात हमने नोट कर ली है।"],
+        [/इसके लिए हमें सच में खेद है, ऐसा नहीं होना चाहिए था। आपकी बात हमने नोट कर ली है।/g, () => "इसके लिए माफ़ी चाहते हैं, हमने नोट कर लिया है।"],
         [
           /मैं Dellivery का स्वचालित \(automated\) सहायक हूँ\W*आप चाहें तो हमारी टीम का कोई सदस्य आपसे बात कर सकता है\W+बस बता दीजिए।/g,
           () => "मैं Dellivery का ऑटोमेटेड असिस्टेंट हूँ। आप चाहें तो हमारी टीम के किसी सदस्य से बात कर सकते हैं, बस बता दीजिए।",
@@ -251,6 +253,7 @@ function entries(lang: Exclude<Lang, "ta">): Entry[] {
           (_m, b) => `समझ गए। मन बदले तो हम किसी और दिन डिलीवरी कर देंगे। नहीं तो, क्या इसे ${b} को वापस भेज दें?`,
         ],
         [ADDRESS_READBACK.hi, (_m, line, lm, city, pin) => `एक बार कन्फ़र्म कर लें, ${line}${landmarkPart(lm, "hi")}, ${city} ${pin}। सही है?`],
+        [/तय करके यहीं जवाब दे दीजिए।/g, () => "तय करके बता दीजिए।"],
         [/क्या आपको अब भी अपना (.+?) चाहिए\? अगर हाँ, तो दिन और समय बताइए।(?: अगर नहीं, तो हम इसे [^।]+ को वापस भेज देंगे।)?/g, (_m, item) => `क्या आपको अब भी अपना ${item} चाहिए?`],
         [/क्या आप ऑनलाइन भुगतान करना चाहेंगे \(हम लिंक भेज देंगे\), या नया दिन चुनकर नकद देंगे\?/g, () => "आप ऑनलाइन भुगतान करेंगे, या नए दिन नकद देंगे?"],
       ];
@@ -268,7 +271,9 @@ export function spokenPhrases(text: string, lang: Lang, reasonCode?: string | nu
   if (reasonCode) {
     const why = reasonSentence(lang, reasonCode);
     const spoken = spokenReason(lang, reasonCode);
-    if (why && spoken) t = t.replace(new RegExp(`${escapeRe(why)}(?:\\s*${escapeRe(offerHelp(lang))})?`, "g"), spoken);
+    // In an answer the next question follows, so the opening's "so let's pick a new time" tail goes.
+    const fact = spoken.replace(/, so let's [^.]*\./, ".");
+    if (why && fact) t = t.replace(new RegExp(`${escapeRe(why)}(?:\\s*${escapeRe(offerHelp(lang))})?`, "g"), fact);
   }
   if (lang === "ta") return t.replace(ADDRESS_READBACK.ta, (_m, line: string, lm: string, city: string, pin: string) => `உறுதிசெய்கிறோம்: ${line}${landmarkPart(lm, "ta")}, ${city} ${pin}. இது சரியா?`);
   let list = CACHE.get(lang);
