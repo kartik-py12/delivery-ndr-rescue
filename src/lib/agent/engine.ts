@@ -13,7 +13,7 @@ import { findForbiddenPromises } from "./guard";
 import { applyOverride, type OverrideVars, type TemplateKey } from "./overrides";
 import { applyCorrection, hasHouseNumber, isAddressish, isCompleteLine1, understand, type DayRef, type Understanding } from "./nlu";
 import { isStrongHedge, type Refusal } from "./nlu/intents";
-import { asksBookingAgain, languageAck, requestedLanguage, requestGranted, shouldSwitchLanguage } from "./nlu/language-switch";
+import { asksBookingAgain, isSignOff, languageAck, requestedLanguage, requestGranted, shouldSwitchLanguage } from "./nlu/language-switch";
 import * as T from "./templates";
 import { allowedOffsets, dayInfo, dayRulesFor, offsetForDate, offsetForWeekday, openSlots, resolveRequest, type DayRules } from "./time";
 import { latinTokens } from "./nlu/text";
@@ -1255,7 +1255,7 @@ async function runTurn(ctx: AgentContext, state: AgentState, text: string, ports
     } else if (u.complaint && !actionable(u) && !u.askHuman) {
       t.decide("complaint_acknowledged", { phase: "done" });
       t.say(T.apology(t.lang));
-    } else if ((u.thanks || u.yes || u.greeting || u.hedge) && !actionable(u) && !u.askHuman) t.say(t.tpl("welcome", T.welcome(t.lang)));
+    } else if ((u.thanks || u.yes || u.greeting || u.hedge || isSignOff(msg)) && !actionable(u) && !u.askHuman) t.say(t.tpl("welcome", T.welcome(t.lang)));
     else handOff(t, "change_after_write", T.handoffGeneric(t.lang, t.p.ops));
     return t;
   }

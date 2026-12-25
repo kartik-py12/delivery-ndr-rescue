@@ -145,6 +145,15 @@ export function requestGranted(asked: Lang, now: Lang): boolean {
 const ASKS_AGAIN =
   /\b(repeat|again|come again|pardon|didn'?t (hear|get|catch)|what did you say|say that|dobara|fir se|phir se|kya bola|kya kaha|when|what time|which day|what day|kab|kis din|kitne baje|kitni baje)\b|दोबारा|फिर से|क्या बोला|क्या कहा|कब|किस दिन|कितने बजे|மறுபடி|திரும்ப|எப்போ|எந்த நாள்|எத்தனை மணி/iu;
 
+const WHAT_AGAIN = /^\W*(wait\W*)?(what|sorry|huh|hello)\W*$|\bwhat\?/iu;
+
 export function asksBookingAgain(text: string): boolean {
-  return ASKS_AGAIN.test(text);
+  return ASKS_AGAIN.test(text) || WHAT_AGAIN.test(text);
+}
+
+// "Bye bye", "nice", "cool, thanks": a sign-off after the booking, not a change to hand to a person.
+const SIGN_OFF = /^\W*((ok(ay)?|bye|good ?bye|bye ?bye|tata|alvida|good ?night|nice|great|cool|awesome|perfect|super|alright|fine|chalo|chaliye|thanks?|thank you)\W*){1,3}$/iu;
+
+export function isSignOff(text: string): boolean {
+  return SIGN_OFF.test(text);
 }

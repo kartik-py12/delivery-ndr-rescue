@@ -182,7 +182,7 @@ describe.each(["voice", "chat"] as const)("after the booking (%s)", (channel) =>
     expect(r.turns[2].handoff).toBeUndefined();
   });
 
-  it("'repeat that' and 'what time?' repeat the booking; thanks gets a goodbye; nothing is written twice", async () => {
+  it("'repeat that' and 'what time?' repeat the booking; thanks or 'bye bye' get a goodbye; nothing is written twice", async () => {
     for (const ask of ["Sorry, can you repeat that?", "what time?", "kab aayega?", "When are you coming?"]) {
       const r = await booked([ask]);
       expect(r.ports.writes, ask).toHaveLength(1);
@@ -190,6 +190,14 @@ describe.each(["voice", "chat"] as const)("after the booking (%s)", (channel) =>
       expect(r.turns[2].handoff, ask).toBeUndefined();
       expect(reply(r, 2), ask).toMatch(/Kurta/);
     }
+    for (const off of ["bye bye", "nice", "okay bye", "cool thanks"]) {
+      const r = await booked([off]);
+      expect(r.state.phase, off).toBe("done");
+      expect(r.turns[2].handoff, off).toBeUndefined();
+    }
+    const what = await booked(["wait, what?"]);
+    expect(reply(what, 2)).toMatch(/Kurta/);
+    expect(what.turns[2].handoff).toBeUndefined();
     const thanks = await booked(["thank you"]);
     expect(thanks.state.phase).toBe("done");
     expect(thanks.ports.writes).toHaveLength(1);
