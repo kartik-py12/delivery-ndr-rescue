@@ -152,7 +152,7 @@ const YES_PREFIX_TA = ["சரி", "ஆமா", "ஓகே", "ஓக்கே"]
 // Phrases that say yes ("book it", "kar do", "புக் பண்ணுங்க"): each counts as one yes.
 const YES_PHRASE = new RegExp(
   [
-    `${NB}(?:book\\s+(?:it|that|this|karo|kar\\s*do|kardo|kar\\s*dijiye|kar\\s*dijie|pannunga|pannidunga|panunga)|go\\s+ahead|please\\s+do|do\\s+it|lets\\s+do\\s+it|send\\s+it|deliver\\s+it|kar\\s*do|kar\\s*dijiye|kar\\s*dijie|kar\\s*dena|karwa\\s*do|bhej\\s*do|bhejo|deliver\\s+(?:karo|kar\\s*do)|confirm\\s+(?:it|karo|kar\\s*do)|pannunga|pannidunga|panunga|podunga|anuppunga|anupunga)${NA}`,
+    `${NB}(?:book\\s+(?:it|that|this|karo|kar\\s*do|kardo|kar\\s*dijiye|kar\\s*dijie|pannunga|pannidunga|panunga)|go\\s+ahead|go\\s+for\\s+it|please\\s+do|do\\s+it|lets\\s+do\\s+it|send\\s+it|deliver\\s+it|kar\\s*do|kar\\s*dijiye|kar\\s*dijie|kar\\s*dena|karwa\\s*do|bhej\\s*do|bhejo|deliver\\s+(?:karo|kar\\s*do)|confirm\\s+(?:it|karo|kar\\s*do)|pannunga|pannidunga|panunga|podunga|anuppunga|anupunga)${NA}`,
     `${NB}(?:कर\\s*दो|कर\\s*दीजिए|कर\\s*दीजिये|कर\\s*दें|करवा\\s*दो|भेज\\s*दो|भेज\\s*दीजिए|भेजो|बुक\\s*कर\\w*|डिलीवर\\s*कर\\w*)${NA}`,
     `(?:புக்\\s*பண்ண[\u0B80-\u0BFF]*|பண்ணுங்க[\u0B80-\u0BFF]*|பண்ணிடுங்க[\u0B80-\u0BFF]*|செய்யுங்க[\u0B80-\u0BFF]*|அனுப்புங்க[\u0B80-\u0BFF]*)`,
   ].join("|"),
@@ -161,7 +161,7 @@ const YES_PHRASE = new RegExp(
 
 // Allowed around a yes without changing it: names, politeness, the verbs of booking, mild frustration.
 const FILLER = set(`
-  bro bruh brother man dude dear sir madam maam mam boss buddy please pls plz kindly just then so well oh ah uh um umm
+  bro bruh brother man mate dude dear sir madam maam mam boss buddy please pls plz kindly just then so well oh ah uh um umm
   hello hi hey yaar yar bhai bhaiya the that thats this it its is was be will and go ahead do book booked booking
   confirm deliver delivery send proceed thanks thank thankyou you u lets let us all set of course totally sounds sound
   works work nice awesome really for me with now already same i im am ill ive my mine fine good great slot
@@ -266,7 +266,31 @@ const isTamil = (tok: string) => /[\u0B80-\u0BFF]/.test(tok);
 const startsWithAny = (tok: string, list: string[]) => list.some((p) => tok.startsWith(p));
 
 /** The reading behind isClearYes, with the reason when it is not a yes (for the guard's feedback). */
+// A yes, then a separate remark about something else ("ya send it. and your delivery guy didn't even
+// call me"): the remark doesn't undo the yes. A later sentence that turns back ("yes. actually no",
+// "yes. not tomorrow") or carries a detail (day, slot, time, payment, pincode), a condition or another
+// yes still needs a fresh read. A bare number in a remark ("he left in 10 seconds") is not a detail.
+const TURN_BACK = set(`
+  no nope nah not nahi nahin nhi na mat wait actually cancel stop but hold
+  नहीं नही ना न मत रुको लेकिन पर
+  illa illai venam vendam வேண்டாம் வேணாம் இல்லை இல்ல ஆனா
+`);
+
 export function yesReading(text: string, allow: Allow = NO_ALLOW): YesWhy {
+  const whole = yesReadingOne(text, allow);
+  if (whole === "yes" || whole === "hesitation" || whole === "hedge" || whole === "question" || whole === "empty") return whole;
+  const sentences = (text ?? "").split(/(?<=[.!।])\s+/u).map((x) => x.trim()).filter(Boolean);
+  if (sentences.length < 2 || yesReadingOne(sentences[0], allow) !== "yes") return whole;
+  for (const rest of sentences.slice(1)) {
+    const toks = tokens(rest.toLowerCase().normalize("NFC"));
+    if (!toks.length) continue;
+    if (TURN_BACK.has(toks[0])) return whole;
+    if (toks.some((x) => DETAIL_WORDS.has(x) || CONDITION_WORDS.has(x) || QUESTION_WORDS.has(x) || YES_WORDS.has(x) || FOREIGN_WORDS.has(x) || /\d{6}/.test(normalizeDigits(x)))) return whole;
+  }
+  return "yes";
+}
+
+function yesReadingOne(text: string, allow: Allow = NO_ALLOW): YesWhy {
   const raw = (text ?? "").normalize("NFC");
   let t = raw.toLowerCase().replace(/[’`]/g, "'").replace(/\s+/g, " ").trim();
   if (!t || !/[\p{L}\p{N}👍✅👌]/u.test(t)) return "empty";

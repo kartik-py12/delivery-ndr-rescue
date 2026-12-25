@@ -10,7 +10,7 @@ import { maskPii } from "@/lib/pii/mask";
 import { arbitrate, mergeHybrid } from "./arbitrate";
 import { checkComposed, maskDraft, unmaskDraft, VOICE_COMPOSE_TIMEOUT_MS, voiceWantsCompose } from "./compose";
 import { findForbiddenPromises } from "./guard";
-import { isHesitation } from "./conductor/guard";
+import { isClearYesFor, isHesitation } from "./conductor/guard";
 import { applyOverride, type OverrideVars, type TemplateKey } from "./overrides";
 import { applyCorrection, hasHouseNumber, isAddressish, isCompleteLine1, understand, type DayRef, type Understanding } from "./nlu";
 import { isBareHmm, isStrongHedge, type Refusal } from "./nlu/intents";
@@ -737,7 +737,9 @@ async function execute(t: Turn, ports: AgentPorts, prefix: string[] = []): Promi
   // answer the read-back the agent JUST sent, and must not come with "wait / hold on / I was talking
   // to someone else". Otherwise the exact change is read back again and nothing is written.
   const stale = !t.readBackLive;
-  const unsure = isHesitation(t.raw);
+  // The conductor guard's clear-yes check applies here too: the model reading can call noise a yes
+  // ("Ja, alles gut" on a live replay, 25 Dec), and this engine is the conductor's fallback.
+  const unsure = isHesitation(t.raw) || !isClearYesFor(t.raw, ctx.now, p);
   if (stale || unsure) {
     t.decide("write_blocked_needs_readback", { action: p, reason: stale ? "no_live_readback" : "hesitation" });
     s.openQuestion = "confirm";

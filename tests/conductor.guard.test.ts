@@ -783,3 +783,12 @@ describe("readBackText", () => {
     expect(readBackText({ ctx: { ...ctx, channel: "voice" } }, satEvening, "en")).toContain("Just to confirm");
   });
 });
+
+describe("isClearYes: a yes followed by a separate remark", () => {
+  it.each(["ya send it. and your delivery guy didn't even call me", "ya send it. and tell your delivery guys to pick up the phone, he called once and left in 10 seconds", "go for it mate", "Yes, book it. Your courier never called me though."])("%s is a yes", (t) => {
+    expect(isClearYes(t)).toBe(true);
+  });
+  it.each(["Yes. Actually no.", "yes. not tomorrow", "Okay. But Saturday doesn't work.", "Yes. Wait.", "Ja, alles gut. Ja, alles gut.", "Okay. Is it the evening one?", "Yes. Pincode 400013."])("%s is not", (t) => {
+    expect(isClearYes(t)).toBe(false);
+  });
+});
