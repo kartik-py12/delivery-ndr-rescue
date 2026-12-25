@@ -183,16 +183,21 @@ describe("abuse: mild frustration does not end the conversation", () => {
     expect(r.state.pending).toMatchObject({ type: "reattempt", dayOffset: 1, slot: "morning" });
   });
 
-  it("'pagal hai kya? Deliver karo' after the day question: one apology, the earliest slot offered", async () => {
+  it("'pagal hai kya? Deliver karo' after the day question: heard, not apologised for, the earliest slot offered", async () => {
     const r = await run(ctxFor("hinglish", "voice"), ["kal", "pagal hai kya? Deliver karo"], rules());
     expect(r.state.phase).not.toBe("closed");
-    expect(r.turns[1].replies.join(" ")).toMatch(/[Ss]orry|maafi/);
+    expect(r.turns[1].replies.join(" ")).toMatch(/^Samajh sakte hain/);
+    expect(r.turns[1].replies.join(" ")).not.toMatch(/[Ss]orry|maafi/);
   });
 
-  it("a mild insult mid-conversation is apologised for once, not twice, and the third closes", async () => {
+  // A mild insult is frustration, not a complaint: acknowledged once, never with an apology (persona
+  // review 25 Dec: "Sorry about that" after "are you dumb?" read as an apology without a complaint).
+  it("a mild insult mid-conversation is acknowledged once, without an apology, and the third closes", async () => {
     const r = await run(ctxFor("en", "voice"), ["tomorrow", "are you dumb?", "useless bot", "you idiot"], rules());
     expect(r.turns[1].state.phase).not.toBe("closed");
-    expect(r.turns[1].replies.join(" ")).toMatch(/sorry/i);
+    expect(r.turns[1].replies.join(" ")).toMatch(/^I hear you/);
+    expect(r.turns[1].replies.join(" ")).not.toMatch(/sorry/i);
+    expect(r.turns[2].replies.join(" ")).not.toMatch(/I hear you/);
     expect(r.turns[2].state.phase).not.toBe("closed");
     expect(r.turns[2].replies.join(" ")).not.toMatch(/sorry/i);
     expect(r.state.phase).toBe("closed");

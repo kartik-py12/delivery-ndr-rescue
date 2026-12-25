@@ -1073,33 +1073,78 @@ export function offerHelp(lang: Lang): string {
   }
 }
 
-/** "Why are you calling?": who we are, the parcel, why we got in touch, what we can do. */
+/**
+ * "Why are you calling?": who we are, the parcel and why we got in touch. The next question follows,
+ * so no "we'd like to sort it out" filler between them.
+ */
 export function whyContact(p: Persona, reason: string): string {
   const why = reasonSentence(p.lang, reason);
   switch (p.lang) {
     case "en":
-      return `This is Dellivery, delivering your ${p.item} from ${p.brand}. ${why} ${offerHelp("en")}`;
+      return `This is Dellivery, delivering your ${p.item} from ${p.brand}. ${why}`;
     case "hinglish":
-      return `Yeh Dellivery hai, aapka ${p.brand} wala ${p.item} deliver kar rahe hain. ${why} ${offerHelp("hinglish")}`;
+      return `Yeh Dellivery hai, aapka ${p.brand} wala ${p.item} deliver kar rahe hain. ${why}`;
     case "hi":
-      return `यह Dellivery है, आपका ${p.brand} वाला ${p.item} डिलीवर कर रहे हैं। ${why} ${offerHelp("hi")}`;
+      return `यह Dellivery है, आपका ${p.brand} वाला ${p.item} डिलीवर कर रहे हैं। ${why}`;
     case "ta":
-      return `இது Dellivery, ${p.brand} நிறுவனத்தின் உங்கள் ${p.item}-ஐ டெலிவரி செய்கிறோம். ${why} ${offerHelp("ta")}`;
+      return `இது Dellivery, ${p.brand} நிறுவனத்தின் உங்கள் ${p.item}-ஐ டெலிவரி செய்கிறோம். ${why}`;
   }
 }
 
-/** Asked again "why are you calling?": why we call at all, in other words than the first answer. */
-export function whyContactAgain(lang: Lang): string {
-  switch (lang) {
+/** "Who is this? Is this a bot?" with "why": the automated assistant, the parcel and the reason in one go. */
+export function whoAndWhy(p: Persona, reason: string): string {
+  const why = reasonSentence(p.lang, reason);
+  switch (p.lang) {
     case "en":
-      return "When a delivery doesn't go through, we call to fix a time that suits you, so the next try reaches you.";
+      return `I'm Dellivery's automated assistant, calling about your ${p.item} from ${p.brand}. ${why}`;
     case "hinglish":
-      return "Jab delivery nahi ho paati, hum call karke aapke hisaab se time fix karte hain, taaki agli baar delivery ho jaye.";
+      return `Main Dellivery ka automated assistant hoon, aapke ${p.brand} wale ${p.item} ke liye. ${why}`;
     case "hi":
-      return "जब डिलीवरी नहीं हो पाती, तो हम आपकी सुविधा का समय तय करने के लिए संपर्क करते हैं, ताकि अगली बार डिलीवरी हो जाए।";
+      return `मैं Dellivery का ऑटोमेटेड असिस्टेंट हूँ, आपके ${p.brand} वाले ${p.item} के लिए। ${why}`;
     case "ta":
-      return "டெலிவரி நடக்காதபோது, அடுத்த முறை உங்களை அடைய, உங்களுக்கு வசதியான நேரத்தை முடிவு செய்யத் தொடர்பு கொள்கிறோம்.";
+      return `நான் Dellivery-யின் தானியங்கி உதவியாளர், ${p.brand} நிறுவனத்தின் உங்கள் ${p.item} பற்றி. ${why}`;
   }
+}
+
+// Asked again "why are you calling?": the same facts (who, the parcel, why) in other words, said
+// plainly, because a second ask means the first answer didn't land (Kartik's call 1, 25 Dec).
+const WHY_AGAIN: Record<string, Record<Lang, (item: string) => string>> = {
+  CUSTOMER_NOT_REACHABLE: {
+    en: (i) => `We're Dellivery, bringing your ${i}. The last try didn't reach you, so we need a time you'll be in.`,
+    hinglish: (i) => `Hum Dellivery se hain, aapka ${i} ready hai. Pichhli baar aapse baat nahi ho payi, isliye aapka time chahiye.`,
+    hi: (i) => `हम Dellivery से हैं, आपका ${i} तैयार है। पिछली बार आपसे बात नहीं हो पाई, इसलिए आपका समय चाहिए।`,
+    ta: (i) => `நாங்கள் Dellivery, உங்கள் ${i} தயாராக உள்ளது. கடந்த முறை உங்களைத் தொடர்புகொள்ள முடியவில்லை, அதனால் உங்களுக்கு வசதியான நேரம் வேண்டும்.`,
+  },
+  ADDRESS_ISSUE: {
+    en: (i) => `We're Dellivery, bringing your ${i}. Our courier couldn't find your address, so we need the right one.`,
+    hinglish: (i) => `Hum Dellivery se hain, aapka ${i} la rahe hain. Courier ko aapka address nahi mila, isliye sahi address chahiye.`,
+    hi: (i) => `हम Dellivery से हैं, आपका ${i} ला रहे हैं। कूरियर को आपका पता नहीं मिला, इसलिए सही पता चाहिए।`,
+    ta: (i) => `நாங்கள் Dellivery, உங்கள் ${i}-ஐ கொண்டு வருகிறோம். கூரியரால் உங்கள் முகவரியைக் கண்டுபிடிக்க முடியவில்லை, அதனால் சரியான முகவரி வேண்டும்.`,
+  },
+  FUTURE_DELIVERY_REQUESTED: {
+    en: (i) => `We're Dellivery, bringing your ${i}. You'd asked for it later, so we need the day that suits you.`,
+    hinglish: (i) => `Hum Dellivery se hain, aapka ${i} la rahe hain. Aapne ise baad mein mangwaya tha, isliye aapka din chahiye.`,
+    hi: (i) => `हम Dellivery से हैं, आपका ${i} ला रहे हैं। आपने इसे बाद में मँगवाया था, इसलिए आपका दिन चाहिए।`,
+    ta: (i) => `நாங்கள் Dellivery, உங்கள் ${i}-ஐ கொண்டு வருகிறோம். பிறகு கொண்டு வரச் சொன்னீர்கள், அதனால் உங்களுக்கு வசதியான நாள் வேண்டும்.`,
+  },
+  CUSTOMER_REFUSED: {
+    en: (i) => `We're Dellivery, with your ${i}. Our courier noted it as refused, so we're checking with you first.`,
+    hinglish: (i) => `Hum Dellivery se hain, aapke ${i} ke liye. Courier ne delivery mana likhi hai, isliye pehle aapse pooch rahe hain.`,
+    hi: (i) => `हम Dellivery से हैं, आपके ${i} के लिए। कूरियर ने डिलीवरी मना लिखी है, इसलिए पहले आपसे पूछ रहे हैं।`,
+    ta: (i) => `நாங்கள் Dellivery, உங்கள் ${i} பற்றி. டெலிவரி மறுக்கப்பட்டதாக கூரியர் குறிப்பிட்டுள்ளார், அதனால் முதலில் உங்களிடம் கேட்கிறோம்.`,
+  },
+  COD_NOT_READY: {
+    en: (i) => `We're Dellivery, bringing your ${i}. The cash payment couldn't be made last time, so we're checking how to deliver it.`,
+    hinglish: (i) => `Hum Dellivery se hain, aapka ${i} la rahe hain. Pichhli baar cash payment nahi ho paya, isliye aapse pooch rahe hain.`,
+    hi: (i) => `हम Dellivery से हैं, आपका ${i} ला रहे हैं। पिछली बार नकद भुगतान नहीं हो पाया, इसलिए आपसे पूछ रहे हैं।`,
+    ta: (i) => `நாங்கள் Dellivery, உங்கள் ${i}-ஐ கொண்டு வருகிறோம். கடந்த முறை பணம் செலுத்த முடியவில்லை, அதனால் உங்களிடம் கேட்கிறோம்.`,
+  },
+};
+
+/** Asked again "why are you calling?": who we are, the parcel and the reason, in other words than the first answer. */
+export function whyContactAgain(p: Persona, reason: string): string {
+  const f = WHY_AGAIN[reason] ?? WHY_AGAIN.CUSTOMER_NOT_REACHABLE;
+  return f[p.lang](p.item);
 }
 
 // ---------------- earliest slot, excuses, frustration ----------------
@@ -1146,17 +1191,21 @@ export function excuseAck(lang: Lang): string {
   }
 }
 
-/** Once, after a mild insult at the bot ("are you dumb?"): short, then straight back to the point. */
-export function abuseSorry(lang: Lang): string {
+/**
+ * Once, after a mild insult at the bot ("are you dumb?", "pagal ho kya?"): we heard the frustration,
+ * then straight back to the point. Not an apology: nothing went wrong that we'd be sorry for, and a
+ * "sorry" here plus one for a real complaint is the double apology callers notice.
+ */
+export function frustrationAck(lang: Lang): string {
   switch (lang) {
     case "en":
-      return "Sorry about that.";
+      return "I hear you, let's get this sorted.";
     case "hinglish":
-      return "Sorry, maafi chahte hain.";
+      return "Samajh sakte hain, chaliye jaldi set karte hain.";
     case "hi":
-      return "माफ़ कीजिए।";
+      return "समझ सकते हैं, चलिए जल्दी तय करते हैं।";
     case "ta":
-      return "மன்னிக்கவும்.";
+      return "புரிகிறது, சீக்கிரம் முடித்துவிடலாம்.";
   }
 }
 

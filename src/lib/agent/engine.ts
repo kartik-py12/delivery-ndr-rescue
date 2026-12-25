@@ -1305,15 +1305,17 @@ async function runTurn(ctx: AgentContext, state: AgentState, text: string, ports
     }
     prefix.push(T.noPromise(t.lang, null));
   }
+  // "Who is this?" is both "are you a bot?" and "why are you calling?": one answer says both.
+  const whoAndWhy = u.askBot && u.whyContact && !s.whyAnswered;
   if (u.askBot) {
     t.decide("disclosed_automation", {});
-    prefix.push(T.botAnswer(t.lang));
+    if (!whoAndWhy) prefix.push(T.botAnswer(t.lang));
   }
   // "Why are you calling? What's this about?": who we are and why we got in touch, then carry on.
-  // Asked again, the answer says it in other words.
+  // Asked again, the answer says the same facts in other words.
   if (u.whyContact) {
     t.decide("why_contact_answered", { again: !!s.whyAnswered });
-    prefix.push(s.whyAnswered ? T.whyContactAgain(t.lang) : T.whyContact(t.p, ctx.reason));
+    prefix.push(whoAndWhy ? T.whoAndWhy(t.p, ctx.reason) : s.whyAnswered ? T.whyContactAgain(t.p, ctx.reason) : T.whyContact(t.p, ctx.reason));
     s.whyAnswered = true;
   }
   // "Which order was it? How much?": answer from the shipment, then carry on.
@@ -1342,7 +1344,7 @@ async function runTurn(ctx: AgentContext, state: AgentState, text: string, ports
     t.decide("excuse_acknowledged", {});
     prefix.unshift(T.excuseAck(t.lang));
   }
-  if (abuseApology && !apologisedNow) prefix.unshift(T.abuseSorry(t.lang));
+  if (abuseApology && !apologisedNow) prefix.unshift(T.frustrationAck(t.lang));
   if (!u.offTopic || actionable(u)) s.counters.offTopic = 0;
   if (u.confidence >= 0.5 && !u.intents.includes("unclear")) s.counters.unclear = 0;
 

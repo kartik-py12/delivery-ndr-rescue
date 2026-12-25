@@ -111,8 +111,9 @@ describe.each(["voice", "chat"] as const)("call 1, English, 19:20 IST (%s)", (ch
     expect(reply(r, 3)).toMatch(EARLIEST_READBACK);
     // A confused "why are you calling?" is answered, not apologised for as a complaint.
     expect(reply(r, 1)).not.toMatch(/shouldn't have happened/);
-    // The insult gets one short apology and the read-back again, not a goodbye.
-    expect(reply(r, 5)).toMatch(/sorry/i);
+    // The insult is heard (no apology: it isn't a complaint) and the read-back comes again, not a goodbye.
+    expect(reply(r, 5)).toMatch(/^I hear you/);
+    expect(reply(r, 5)).not.toMatch(/sorry/i);
     expect(reply(r, 5)).toMatch(/Saturday/);
     expectRescued(r, 6);
   });
