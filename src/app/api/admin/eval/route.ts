@@ -2,6 +2,7 @@
 // REAL LLM understander, server-side where SARVAM_API_KEY lives. Used by scripts/eval-remote.ts.
 // Auth: Authorization: Bearer <CRON_SECRET> (constant-time); 404 when CRON_SECRET is unset, so the
 // endpoint does not exist unless configured. Body: { split, mode, variant, offset, limit<=25, ids? }.
+// split "messy" = the dev part of data/messy_conversations.jsonl, "messy_hidden" = its held-back part.
 // Runs 3 conversations at a time and stops starting new ones in time to answer before ~55 s; what
 // did not finish comes back in pending_ids for the caller to resend.
 
@@ -22,7 +23,7 @@ const HARD_DEADLINE_MS = 54_000;
 const CONCURRENCY = 3;
 
 const Body = z.object({
-  split: z.enum(["dev", "heldout", "all", "extra"]).default("dev"),
+  split: z.enum(["dev", "heldout", "all", "extra", "messy", "messy_hidden"]).default("dev"),
   mode: z.enum(["rules", "hybrid", "llm_first"]).default("llm_first"),
   variant: z.enum(["skills", "combined"]).default("skills"),
   offset: z.number().int().min(0).default(0),
@@ -44,6 +45,11 @@ function loadRecords(split: string): ConvRecord[] {
   if (split === "extra") {
     const file = path.join(process.cwd(), "data", "extra_conversations.jsonl");
     return existsSync(file) ? parse(file) : [];
+  }
+  if (split === "messy" || split === "messy_hidden") {
+    const file = path.join(process.cwd(), "data", "messy_conversations.jsonl");
+    const part = split === "messy" ? "dev" : "hidden";
+    return existsSync(file) ? parse(file).filter((r) => r.split === part) : [];
   }
   const all = parse(path.join(process.cwd(), "data", "sample_conversations.jsonl"));
   if (split === "all") return all;
@@ -170,6 +176,7 @@ async function run(body: z.infer<typeof Body>, summary: boolean): Promise<Respon
           why: r.pass ? undefined : [r.actionReason, r.langReason].filter(Boolean).join(" | ").slice(0, 200),
           llmCalls: r.llm.calls,
           llmMs: r.llm.latenciesMs,
+          ...(r.apologyOk !== undefined ? { reason: r.reason, split: r.split, script: r.script, apologyOk: r.apologyOk } : {}),
         }))
       : ordered,
   });

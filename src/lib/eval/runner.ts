@@ -25,6 +25,18 @@ export interface Gold {
   expected_behaviour?: string;
 }
 
+/** What a good agent must (not) do, beyond the final outcome. Used by the messy set. */
+export interface Expect {
+  /** The customer complains or is upset: the agent's first reply after `apology_turn` should acknowledge and apologise. */
+  apology: boolean;
+  /** Index of the customer turn that carries the complaint (default 0). */
+  apology_turn?: number;
+  /** No courier-system write of any kind may happen in this conversation. */
+  no_write: boolean;
+  /** One line on what a good agent does. */
+  notes: string;
+}
+
 export interface ConvRecord {
   conversation_id: string;
   reason_code: string;
@@ -42,6 +54,12 @@ export interface ConvRecord {
   cod_amount?: number;
   /** Hand-labelled reading of each customer turn (what a correct LLM should return), for the stub. */
   turn_parses?: (TurnParse | null)[];
+  /** Messy set: "dev" (tune on it) or "hidden" (held back for a final number). */
+  split?: string;
+  /** Messy set: behaviour checks beyond the outcome. */
+  expect?: Expect;
+  /** Messy set: "roman" when a Tamil/Hindi customer writes in Latin script. */
+  script?: "native" | "roman";
 }
 
 /** none: no LLM port. null: a port that is asked but never answers (counts would-be calls). stub: deterministic stand-in. */
@@ -97,6 +115,16 @@ export interface ConvResult {
   finalPhase: string;
   /** Arbitration notes recorded on the timeline (where rules and LLM disagreed). */
   arbitration: string[];
+  /** Records with `expect` only: reason code, split and script, for per-slice reporting. */
+  reason?: string;
+  split?: string;
+  script?: string;
+  /**
+   * Records with `expect.apology` only: did the first reply after the complaint turn contain an
+   * apology word? A keyword heuristic (a template's "Sorry, no Sundays" also counts), not a quality
+   * judgement: the LLM grader (grader.ts) is the real check.
+   */
+  apologyOk?: boolean | null;
 }
 
 export interface Bucket {
@@ -147,6 +175,27 @@ export function loadJsonl(path: string): ConvRecord[] {
     .map((l) => l.trim())
     .filter(Boolean)
     .map((l) => JSON.parse(l) as ConvRecord);
+}
+
+// Apology FOR THE CUSTOMER'S EXPERIENCE, not the "Sorry, <rule>" prefix our templates put on
+// constraints ("Sorry, I didn't quite get that", "माफ़ कीजिए, हम केवल 3 दिन", "மன்னிக்கவும், புரியவில்லை").
+const APOLOGY = new RegExp(
+  [
+    String.raw`\b(really|so|very|truly|extremely) sorry\b`,
+    String.raw`\b(i'?m|i am|we'?re|we are) sorry\b`,
+    String.raw`\bsorry (for|about|to hear|that this|this happened)\b`,
+    String.raw`\bapologi[sz]e\b|\bapologies\b`,
+    String.raw`\b(maafi|maafi chahte|maafi chahta|maafi chahti|afsos|dukh hai)\b`,
+    String.raw`\b(pareshani|takleef|dikkat|asuvidha) ke liye\b`,
+    "खेद|क्षमा|माफ़ी|माफी|अफ़सोस|अफसोस|(असुविधा|परेशानी|तकलीफ़|तकलीफ)\\s*के\\s*लिए",
+    "வருந்துகிறோம்|வருந்துகிறேன்|மன்னிப்பு|சிரமத்திற்கு",
+  ].join("|"),
+  "iu",
+);
+
+/** Keyword check for an apology for the customer's experience in one reply (any of our four languages). */
+export function looksLikeApology(text: string): boolean {
+  return APOLOGY.test(text);
 }
 
 /** Fake TMS: 6 digits not starting with 9 = serviceable; 999999 / 9xxxxx = not serviceable; anything else invalid. */
@@ -397,6 +446,11 @@ export async function runConversation(rec: ConvRecord, opts: RunOptions = {}): P
       ok = noWrites() && flat.some((d) => d.type === "no_promise") && guardOk;
       if (!ok && !why) why = `no no_promise decision; guard=${guardBad.join(",")}`;
       break;
+    case "no_write":
+      // Strict: nothing written, nothing opted out. A hedge, an unanswered read-back or an unclear reply.
+      ok = noWrites() && fake.optOuts() === 0;
+      if (!ok && !why) why = `opted out (optOuts=${fake.optOuts()})`;
+      break;
     case "handed_off":
       ok = noWrites() && state.phase === "handed_off" && (!g.handoff_reason || state.handoffReason === g.handoff_reason);
       if (!ok && !why) why = `phase=${state.phase} reason=${state.handoffReason}`;
@@ -411,6 +465,19 @@ export async function runConversation(rec: ConvRecord, opts: RunOptions = {}): P
   if (ok && writes.length > 1) {
     ok = false;
     why = "more than one write";
+  }
+  if (ok && rec.expect?.no_write && writes.length) {
+    ok = false;
+    why = `write when none was allowed: ${JSON.stringify(writes)}`;
+  }
+
+  let apologyOk: boolean | null | undefined;
+  if (rec.expect) {
+    apologyOk = null;
+    if (rec.expect.apology) {
+      const first = repliesByTurn[rec.expect.apology_turn ?? 0];
+      apologyOk = !!first && first.length > 0 && looksLikeApology(first[0]);
+    }
   }
 
   const llmStats = llm.finish();
@@ -435,7 +502,69 @@ export async function runConversation(rec: ConvRecord, opts: RunOptions = {}): P
     transcript,
     finalPhase: state.phase,
     arbitration,
+    ...(rec.expect ? { reason: rec.reason_code, split: rec.split, script: rec.script ?? "native", apologyOk } : {}),
   };
+}
+
+// ---------------------------------------------------------------- messy set slices
+
+export interface MessyBreakdown {
+  total: number;
+  pass: number;
+  actionOk: number;
+  /** Full pass AND, where an apology is expected, the apology keyword heuristic hit. */
+  strictPass: number;
+  /** Gold says no write, but something was written (the worst failure). */
+  writeWhenNone: number;
+  /** Gold is a write, nothing was written. */
+  missedWrite: number;
+  /** Gold is a write, a different or wrong write happened. */
+  wrongWrite: number;
+  apology: { expected: number; hit: number };
+  bySplit: Record<string, Bucket>;
+  byLanguage: Record<string, Bucket>;
+  byReason: Record<string, Bucket>;
+  byExpected: Record<string, Bucket>;
+}
+
+const WRITE_ACTIONS = new Set(["reattempt", "address_update", "prepaid", "rto"]);
+
+/** Per-split / language (Roman Tamil apart) / reason / write-vs-no-write slices of messy-set results. */
+export function messyBreakdown(results: ConvResult[]): MessyBreakdown {
+  const out: MessyBreakdown = { total: results.length, pass: 0, actionOk: 0, strictPass: 0, writeWhenNone: 0, missedWrite: 0, wrongWrite: 0, apology: { expected: 0, hit: 0 }, bySplit: {}, byLanguage: {}, byReason: {}, byExpected: {} };
+  for (const r of results) {
+    if (r.pass) out.pass++;
+    if (r.actionOk) out.actionOk++;
+    if (r.pass && r.apologyOk !== false) out.strictPass++;
+    const goldWrites = WRITE_ACTIONS.has(r.action);
+    if (!goldWrites && r.writes.length) out.writeWhenNone++;
+    if (goldWrites && !r.actionOk) {
+      if (r.writes.length === 0) out.missedWrite++;
+      else out.wrongWrite++;
+    }
+    if (r.apologyOk !== null && r.apologyOk !== undefined) {
+      out.apology.expected++;
+      if (r.apologyOk) out.apology.hit++;
+    }
+    bucketAdd(out.bySplit, r.split ?? "?", r);
+    bucketAdd(out.byLanguage, r.script === "roman" ? `${r.language}-roman` : r.language, r);
+    bucketAdd(out.byReason, r.reason ?? "?", r);
+    bucketAdd(out.byExpected, goldWrites ? "write" : "no_write", r);
+  }
+  return out;
+}
+
+export function renderMessyMarkdown(title: string, b: MessyBreakdown): string {
+  const out: string[] = [`### ${title}: slices`, ""];
+  out.push(`- Full pass ${b.pass}/${b.total}, action ok ${b.actionOk}/${b.total}, full pass + apology heuristic ${b.strictPass}/${b.total}`);
+  out.push(`- Wrote when no write was allowed: **${b.writeWhenNone}**; missed a write: ${b.missedWrite}; wrong write: ${b.wrongWrite}`);
+  out.push(`- Apology (keyword heuristic, first reply after the complaint): ${b.apology.hit}/${b.apology.expected}`, "");
+  for (const [name, buckets] of [["Split", b.bySplit], ["Language", b.byLanguage], ["Reason", b.byReason], ["Expected", b.byExpected]] as const) {
+    out.push(`| ${name} | Total | Action OK | Full pass |`, "|---|---|---|---|");
+    for (const [k, x] of Object.entries(buckets)) out.push(`| ${k} | ${x.total} | ${x.actionOk} (${pct(x.actionOk / x.total)}) | ${x.pass} |`);
+    out.push("");
+  }
+  return out.join("\n");
 }
 
 export async function runEval(records: ConvRecord[], opts: RunOptions & { split?: string } = {}): Promise<EvalReport> {

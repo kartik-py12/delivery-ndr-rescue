@@ -10,6 +10,7 @@ const nextConfig: NextConfig = {
       "./data/ndr_events.jsonl",
       "./data/sample_conversations.jsonl",
       "./data/extra_conversations.jsonl",
+      "./data/messy_conversations.jsonl",
       "./data/splits.json",
       "./data/geo/pincodes.json",
       "./eval/*.json",
