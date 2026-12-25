@@ -105,7 +105,11 @@ export type GuardCode =
   | "promise_in_reply"
   | "reply_wrong_script"
   | "reply_missing_readback"
-  | "reply_empty";
+  | "reply_empty"
+  /** The reply is too long and has no sentence end to cut at. */
+  | "reply_too_long"
+  /** A check the action needs (pincode serviceability) can't run: TMS down. Hand off, don't guess. */
+  | "tms_unavailable";
 
 export interface GuardContext {
   ctx: AgentContext;
