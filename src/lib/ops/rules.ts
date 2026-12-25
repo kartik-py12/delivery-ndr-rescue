@@ -87,8 +87,8 @@ export type BrandRules = Omit<BrandConfig, "brand"> & { brand: string };
  * Server and client share this schema. `required` maps template keys to the placeholders an
  * override must keep, computed from the default templates.
  */
-/** Extra model cost of a Conversational chat over a Guided one, measured on the messy eval set (₹). */
-export const CONVERSATIONAL_EXTRA_INR_PER_CHAT = 0.06;
+/** Extra model cost of a Conversational chat over a Guided one, measured on the messy eval set (₹0.027 per chat over 32 hidden chats, 25 Dec 2026). */
+export const CONVERSATIONAL_EXTRA_INR_PER_CHAT = 0.03;
 
 export function makeBrandRulesSchema(required: Record<string, readonly string[]>) {
   const slot = z.enum(SLOTS);
