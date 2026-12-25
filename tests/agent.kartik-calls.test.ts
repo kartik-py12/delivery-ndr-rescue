@@ -177,7 +177,7 @@ const CALL4 = [
 const CALL4_READS: Partial<RawParse>[] = [
   { intents: ["unclear"], confidence: 0.4 },
   { intents: ["unclear"], confidence: 0.4 },
-  { intents: ["hedge", "accept_delivery", "status_question"], accepts_delivery: true, hedge: true, confidence: 0.6 },
+  { intents: ["hedge", "accept_delivery", "status_question"], accepts_delivery: true, confidence: 0.6 },
   { intents: ["confirm_yes"], confirmation: "yes", confidence: 0.8 },
 ];
 
