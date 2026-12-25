@@ -76,9 +76,55 @@ function generic(kind: string, p: P): DecisionLine {
   return { title: humanize(kind), tone: "neutral", detail: fields.length ? fields.join(" · ") : undefined };
 }
 
+const MODEL_ACTION: Record<string, string> = {
+  confirm: "confirm",
+  handoff: "hand-off",
+  opt_out: "opt-out",
+  close: "close",
+  none: "reply",
+};
+
+/** The conductor's model action in words: "re-attempt Sat 26 Dec, evening", "switch to prepaid", "confirm". */
+function modelAction(p: P): string {
+  const a = text(p.action);
+  if (a.startsWith("propose_")) {
+    const type = { propose_reattempt: "reattempt", propose_address: "address_update", propose_prepaid: "prepaid", propose_return: "rto" }[a] ?? a;
+    return actionPhrase({ type, date: p.date, slot: p.slot });
+  }
+  return MODEL_ACTION[a] ?? words(a);
+}
+
+/** The conductor's decisions (model action + guard verdict, model fallbacks), or null for other kinds. */
+export function conductorLine(p: P): DecisionLine | null {
+  switch (text(p.kind)) {
+    case "conductor_turn": {
+      const verdict = text(p.verdict);
+      const meta = [`attempt ${text(p.attempt) || "1"}`, typeof p.ms === "number" ? `${p.ms} ms` : ""].filter(Boolean).join(" · ");
+      if (verdict && verdict !== "ok") return { title: `Guard refused the model's ${modelAction(p)}: ${words(verdict)}`, tone: "warn", detail: `sent back to the model once with the reason · ${meta}` };
+      const a = text(p.action);
+      const title = a.startsWith("propose_") ? `Model proposed: ${modelAction(p)}` : a === "none" ? "Model replied (no change)" : `Model chose: ${modelAction(p)}`;
+      return { title, tone: "accent", detail: `guard: ok · ${meta}` };
+    }
+    case "conductor_fallback_rules":
+      return {
+        title: `${text(p.reason) === "conductor_error" ? "Conductor failed" : "Model unavailable"}: the rules engine answered this turn`,
+        tone: "neutral",
+        detail: "nothing was written before the fallback",
+      };
+    case "conductor_retry_failed":
+      return { title: "Model retry failed: said the guard's safe reply", tone: "neutral" };
+    case "conductor_retry_skipped":
+      return { title: "No time for a second model round on the call: said the guard's safe reply", tone: "neutral" };
+    default:
+      return null;
+  }
+}
+
 /** One readable line for a `decision` event payload ({ kind, ...detail }). */
 export function describeDecision(p: P): DecisionLine {
   const kind = text(p.kind) || text(p.intent) || text(p.action) || "decision";
+  const conductor = conductorLine(p);
+  if (conductor) return conductor;
   switch (kind) {
     case "write_requested":
       return { title: `Asked to write: ${actionPhrase(p.action)}`, tone: "accent" };

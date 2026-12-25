@@ -7,7 +7,6 @@ import { decrypt, encrypt, phoneHash, randomToken } from "@/lib/crypto";
 import { resolveBrandConfig, type BrandConfig } from "@/lib/brands/config";
 import {
   createSarvamUnderstander,
-  handleCustomerMessage,
   openQuestionText,
   noReplyHandoff,
   reminder,
@@ -21,6 +20,9 @@ import {
   type ReasonCode,
 } from "@/lib/agent";
 import { createSarvamComposer } from "@/lib/agent/compose";
+import { handleTurn } from "@/lib/agent/turn";
+import { createSarvamConverser } from "@/lib/agent/conductor/converse";
+import type { Converser, EngineKind, HistoryLine } from "@/lib/agent/conductor/contract";
 import { maskPii } from "@/lib/pii/mask";
 import { suggestPincodes } from "@/lib/geo";
 import { escalateToVoice } from "@/lib/voice/escalate";
@@ -292,7 +294,53 @@ function llmComposer(conversationId: string) {
   });
 }
 
-function buildPorts(client: TmsClient, sh: ShipmentRow, conversationId: string, tl: Timeline, writeDeadlineMs: number): AgentPorts {
+let converserFactoryForTests: ((conversationId: string) => Converser | undefined) | null = null;
+
+/** Test seam: the model call the conductor gets (no key and no network in tests). null restores the default. */
+export function setConverserFactoryForTests(f: ((conversationId: string) => Converser | undefined) | null): void {
+  converserFactoryForTests = f;
+}
+
+/** The conductor's model call (needs SARVAM_API_KEY; LLM_MODE=off turns it off): usage logged as 'converse'. */
+function llmConverser(conversationId: string): Converser | undefined {
+  if (converserFactoryForTests) return converserFactoryForTests(conversationId);
+  const apiKey = process.env.SARVAM_API_KEY;
+  if (!apiKey || process.env.LLM_MODE === "off") return undefined;
+  return createSarvamConverser({
+    apiKey,
+    model: process.env.LLM_MODEL || undefined,
+    onUsage: (u) => {
+      void sql(
+        `INSERT INTO llm_usage (conversation_id, model, purpose, input_tokens, output_tokens, cost_inr, latency_ms)
+         VALUES ($1,$2,'converse',$3,$4,$5,$6)`,
+        [conversationId, u.model, u.inputTokens, u.outputTokens, u.costInr, Math.round(u.latencyMs)],
+      ).catch(() => {});
+    },
+  });
+}
+
+/**
+ * Which brain runs a new conversation: an explicit choice (demo, eval) wins, else env AGENT_ENGINE
+ * ("conductor" | "rules"), default rules. Stored in the state at the start and never switched.
+ */
+export function resolveEngine(choice?: string | null): EngineKind {
+  if (choice === "conductor" || choice === "rules") return choice;
+  return process.env.AGENT_ENGINE === "conductor" ? "conductor" : "rules";
+}
+
+/** How many earlier messages the conductor's model gets (the prompt carries the facts). */
+const HISTORY_LIMIT = 30;
+
+/** The conversation so far, oldest first, both directions (customer, bot, desk). */
+async function loadHistory(conversationId: string): Promise<HistoryLine[]> {
+  const { rows } = await sql<{ direction: string; text: string }>(
+    `SELECT direction, text FROM messages WHERE conversation_id = $1 ORDER BY id DESC LIMIT ${HISTORY_LIMIT}`,
+    [conversationId],
+  );
+  return rows.reverse().map((r) => ({ from: r.direction === "in" ? "customer" : "agent", text: r.text }));
+}
+
+function buildPorts(client: TmsClient, sh: ShipmentRow, conversationId: string, tl: Timeline, writeDeadlineMs: number, engine: EngineKind = "rules"): AgentPorts {
   return {
     async checkPincode(pin) {
       try {
@@ -324,6 +372,7 @@ function buildPorts(client: TmsClient, sh: ShipmentRow, conversationId: string, 
     },
     understand: llmUnderstander(conversationId),
     compose: llmComposer(conversationId),
+    ...(engine === "conductor" ? { converse: llmConverser(conversationId) } : {}),
     suggestPincodes(text, ctx) {
       const s = suggestPincodes(text, { city: ctx.city });
       // A far-away match is more likely a collision with an everyday word than the customer's area.
@@ -430,7 +479,7 @@ async function persistTurn(
  * Starts (or returns) the conversation for one shipment's NDR, reading the NDR from the TMS with
  * the given key. Idempotent per (tenant, NDR): calling it twice returns the same conversation.
  */
-export async function startConversation(input: { awb: string; tmsApiKey: string; source: Source; ndr?: NdrEvent }): Promise<StartResult> {
+export async function startConversation(input: { awb: string; tmsApiKey: string; source: Source; ndr?: NdrEvent; engine?: EngineKind }): Promise<StartResult> {
   const tmsKeyId = await upsertTmsKey(input.tmsApiKey, input.source);
   const tl = new Timeline();
   const client = createTmsClient(input.tmsApiKey, { onEvent: tl.onTms });
@@ -478,7 +527,8 @@ export async function startConversation(input: { awb: string; tmsApiKey: string;
 
     const ctx = contextFor(sh, brand);
     const started = engineStart(ctx);
-    let state = started.state;
+    // The opening is the same for both brains (it carries the automated + transcribed notice).
+    let state: AgentState = { ...started.state, engine: resolveEngine(input.engine) };
     let replies = started.replies;
     if (optedOut) {
       state = { ...state, phase: "opted_out", outcome: "opt_out" };
@@ -516,7 +566,7 @@ export async function startConversation(input: { awb: string; tmsApiKey: string;
         optedOut ? null : new Date(Date.now() + brand.reminderAfterMinutes * 60_000),
       ],
     );
-    tl.add("conversation_started", { language: state.lang, channel: "web_chat" });
+    tl.add("conversation_started", { language: state.lang, channel: "web_chat", engine: state.engine });
     recordDecisions(tl, started.decisions);
     await insertMessages(id, "bot", replies, state.lang);
     for (const r of replies) tl.add("message_out", { author: "bot", preview: r.slice(0, 160) });
@@ -542,6 +592,9 @@ export async function handleInbound(
     const sh = await loadShipment(conv.tms_key_id, conv.awb);
     const known = { names: [sh.customer_name ?? ""].filter(Boolean), phone: sh.phone, addressLines: [sh.address?.line1 ?? ""].filter(Boolean) };
     const tl = new Timeline();
+    const engine: EngineKind = conv.state?.engine === "conductor" ? "conductor" : "rules";
+    // Read before this message is stored: the conductor's history ends with the previous message.
+    const history = engine === "conductor" ? await loadHistory(conv.id) : undefined;
 
     await sql(`INSERT INTO messages (conversation_id, direction, author, text, language, meta) VALUES ($1,'in','customer',$2,$3,$4::jsonb)`, [
       conv.id,
@@ -565,9 +618,11 @@ export async function handleInbound(
     const brand = await loadBrandConfig(sh.brand);
     const apiKey = await apiKeyFor(conv.tms_key_id);
     const client = createTmsClient(apiKey, { onEvent: tl.onTms });
-    const ports = buildPorts(client, sh, conv.id, tl, opts.writeDeadlineMs ?? 40_000);
+    const ports = buildPorts(client, sh, conv.id, tl, opts.writeDeadlineMs ?? 40_000, engine);
     const started = Date.now();
-    const result = await handleCustomerMessage(contextFor(sh, brand, new Date(), opts.channel === "voice" ? "voice" : "chat"), conv.state, trimmed, ports);
+    const ctx = contextFor(sh, brand, new Date(), opts.channel === "voice" ? "voice" : "chat");
+    if (history) ctx.history = history;
+    const result = await handleTurn(ctx, conv.state, trimmed, ports);
     recordDecisions(tl, result.decisions);
     if (result.handoff) tl.add("handoff", { reason: result.handoff.reason });
     if (result.state.phase === "done" && conv.state.phase !== "done") tl.add("resolved", { outcome: result.state.outcome });
@@ -647,13 +702,13 @@ export async function liveTmsKey(): Promise<string> {
 }
 
 /** Creates a fresh NDR in the TMS sandbox for our live tenant and starts a conversation on it. */
-export async function startDemoConversation(input: { reasonCode: string; language: string; customerName: string }): Promise<{ conversationId: string; channelToken: string }> {
+export async function startDemoConversation(input: { reasonCode: string; language: string; customerName: string; engine?: EngineKind }): Promise<{ conversationId: string; channelToken: string }> {
   const apiKey = await liveTmsKey();
   const tl = new Timeline();
   const client = createTmsClient(apiKey, { onEvent: tl.onTms });
   const ndr = await client.createSandboxNdr({ reason_code: input.reasonCode, language: input.language, customer_name: input.customerName });
   await tl.flush(tenantIdFromKey(apiKey), ndr.awb, null);
-  const r = await startConversation({ awb: ndr.awb, tmsApiKey: apiKey, source: "demo", ndr });
+  const r = await startConversation({ awb: ndr.awb, tmsApiKey: apiKey, source: "demo", ndr, engine: input.engine });
   return { conversationId: r.conversationId, channelToken: r.channelToken };
 }
 
