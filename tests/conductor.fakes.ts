@@ -13,6 +13,7 @@ export function fakeGuard(over: Partial<ConductorGuard> = {}): ConductorGuard & 
   const calls: { action: ModelAction; raw: string }[] = [];
   const g: ConductorGuard & { calls: typeof calls } = {
     calls,
+    asksQuestion: (raw) => /\?/.test(raw),
     bookableDays: (x) => fakeBookable(x.ctx),
     async checkAction(gc: GuardContext, action: ModelAction, ports): Promise<GuardVerdict> {
       calls.push({ action, raw: gc.raw });

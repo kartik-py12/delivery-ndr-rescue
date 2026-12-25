@@ -24,7 +24,7 @@ import * as Guard from "./guard";
 import { buildConverseMessages, buildSystemPrompt } from "./prompt";
 
 /** The guard functions the turn loop calls (guard.ts), injectable for tests. */
-export type ConductorGuard = Pick<typeof Guard, "bookableDays" | "checkAction" | "checkReply" | "forcedAction" | "readBackText">;
+export type ConductorGuard = Pick<typeof Guard, "asksQuestion" | "bookableDays" | "checkAction" | "checkReply" | "forcedAction" | "readBackText">;
 
 export interface ConductorDeps {
   guard: ConductorGuard;
@@ -359,6 +359,18 @@ class ConductorTurn {
     let action: ModelAction = turn.action;
     if (action.kind === "propose_address") {
       action = { ...action, line1: m.unmask(action.line1), landmark: action.landmark ? m.unmask(action.landmark) : null, city: m.unmask(action.city), pincode: m.unmask(action.pincode) };
+      // A tag left after unmasking is one the conversation never had: it must never be written.
+      const left = [action.line1, action.landmark ?? "", action.city, action.pincode].join(" ").match(/<[A-Z]+_\d+>/g);
+      if (left)
+        return {
+          ok: false,
+          verdict: {
+            ok: false,
+            code: "reply_bad_placeholder",
+            feedback: `The address used ${left.join(", ")}, which does not exist in this conversation. Copy only placeholders that appear above, exactly as written.`,
+            fallback: "",
+          },
+        };
     }
     const reply = (proposed?: PendingAction): Evaluation | { ok: true; reply: string } => {
       // A placeholder the conversation never had (the model guessed "<ADDR_1>") would reach the
@@ -374,7 +386,8 @@ class ConductorTurn {
             fallback: "",
           },
         };
-      const r = this.guard.checkReply(g, turn.reply, lang, proposed ? { proposed } : {});
+      // Checked unmasked: the read-back test looks for the real pincode, not "<PIN_1>".
+      const r = this.guard.checkReply(g, m.unmask(turn.reply), lang, proposed ? { proposed } : {});
       return r.ok ? { ok: true, reply: r.reply } : { ok: false, verdict: r };
     };
     if (action.kind === "none") {
@@ -396,7 +409,8 @@ class ConductorTurn {
       {
         // "yes book it. can she pay by UPI?": the model may answer the side question; it is said
         // after the vetted booking line, and only if it passes the reply checks.
-        const said = turn.reply.trim();
+        // Only when the customer asked something: "Great, updating it now." after "Done!" is noise.
+        const said = this.guard.asksQuestion(this.raw) ? m.unmask(turn.reply).trim() : "";
         const r = said ? this.guard.checkReply(g, said, lang, {}) : null;
         return { ok: true, plan: { kind: "execute", answer: r && r.ok ? r.reply : null } };
       }
@@ -405,7 +419,7 @@ class ConductorTurn {
       case "opt_out":
         return { ok: true, plan: { kind: "opt_out" } };
       case "close": {
-        const r = this.guard.checkReply(g, turn.reply, lang, {});
+        const r = this.guard.checkReply(g, m.unmask(turn.reply), lang, {});
         return { ok: true, plan: { kind: "close", reason: slug(action.reason, "done"), reply: r.ok ? r.reply : null } };
       }
     }

@@ -1,0 +1,51 @@
+// Held-out CONV161 (live, 25 Dec): the model reads an address back with placeholders ("<ADDR_1>,
+// near SBI ATM, Mumbai <PIN_1>"). The guard checked that masked text for the pincode, didn't find
+// "400021", and stuck its own read-back under the model's: the customer saw the address twice.
+// And "Great, updating it now." was said after "Done!" when the customer had asked nothing.
+import { describe, expect, it } from "vitest";
+import { conductorTurn } from "@/lib/agent/conductor/conductor";
+import { startConversation } from "@/lib/agent/engine";
+import { makeCtx, makePorts } from "./agent.helpers";
+import { say, scripted } from "./conductor.helpers";
+
+describe("conductor: address read-back written with placeholders", () => {
+  it("says the address once, writes it on 'Yes, correct', and adds no filler after Done", async () => {
+    const ctx = { ...makeCtx("ADDRESS_ISSUE"), currentAddress: { line1: "12 Old Road", city: "Mumbai", pincode: "400001" } };
+    const st = { ...startConversation(ctx).state, engine: "conductor" as const };
+    const ports = makePorts();
+    ports.converse = scripted([
+      say("Got it: <ADDR_1>, <ADDR_2>, near SBI ATM, Mumbai <PIN_1>. Shall I update your address to this?", {
+        kind: "propose_address",
+        line1: "<ADDR_1>, <ADDR_2>",
+        landmark: "SBI ATM",
+        city: "Mumbai",
+        pincode: "<PIN_1>",
+      }),
+      say("Great, updating it now.", { kind: "confirm" }),
+    ]);
+    const first = "The address is wrong. It is B-17, Green Park Extension, near SBI ATM, pincode 400021";
+    const r1 = await conductorTurn({ ...ctx, history: [] }, st, first, ports);
+    expect(r1.replies).toEqual(["Got it: B-17, Green Park Extension, near SBI ATM, Mumbai 400021. Shall I update your address to this?"]);
+    expect(r1.state.pending).toMatchObject({ type: "address_update", line1: "B-17, Green Park Extension", landmark: "SBI ATM", pincode: "400021" });
+
+    const history = [{ from: "customer" as const, text: first }, ...r1.replies.map((text) => ({ from: "agent" as const, text }))];
+    const r2 = await conductorTurn({ ...ctx, history }, r1.state, "Yes, correct", ports);
+    expect(ports.writes).toHaveLength(1);
+    expect(r2.replies).toHaveLength(1);
+    expect(r2.replies[0]).not.toMatch(/updating it now/);
+  });
+
+  it("refuses an address that still holds a placeholder after unmasking", async () => {
+    const ctx = { ...makeCtx("ADDRESS_ISSUE"), currentAddress: { line1: "12 Old Road", city: "Mumbai", pincode: "400001" } };
+    const st = { ...startConversation(ctx).state, engine: "conductor" as const };
+    const ports = makePorts();
+    ports.converse = scripted([
+      say("Shall I update it?", { kind: "propose_address", line1: "Flat 4, MG Road", landmark: "<ADDR_7>", city: "Mumbai", pincode: "400021" }),
+      say("Shall I update it?", { kind: "propose_address", line1: "Flat 4, MG Road", landmark: "<ADDR_7>", city: "Mumbai", pincode: "400021" }),
+    ]);
+    const r = await conductorTurn({ ...ctx, history: [] }, st, "Flat 4, MG Road, 400021", ports);
+    expect(r.decisions.filter((d) => d.type === "conductor_turn").map((d) => d.detail.verdict)).toContain("reply_bad_placeholder");
+    expect(r.state.pending).toBeUndefined();
+    expect(r.replies.join(" ")).not.toMatch(/<[A-Z]+_\d+>/);
+  });
+});

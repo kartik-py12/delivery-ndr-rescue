@@ -898,6 +898,12 @@ export function checkReply(
   return { ok: true, reply: text };
 }
 
+/** True when the customer's message asks something (a question mark or a question word). */
+export function asksQuestion(raw: string): boolean {
+  if (/[?？]/.test(raw)) return true;
+  return tokens(raw).some((x) => QUESTION_WORDS.has(x));
+}
+
 // ================================================================ forced actions
 
 /** Deterministic overrides that win over the model: STOP words, brand blocked phrases. */
