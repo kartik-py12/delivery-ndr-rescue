@@ -86,7 +86,9 @@ stratum. Result: 150 dev / 150 held-out, every action on both sides. Tune on dev
 | samples dev (150) | 100% | 100% | 100% |
 | samples held-out (150) | 100% | 100% | 100% |
 | handwritten (96) | 100% | 100% | 100% |
-| handwritten-2 (64, phrasing rules miss) | action 78.1% (50/64), full pass 76.6% | action 81.3%, full pass 76.6% (LLM asked on 7/139 turns) | 100% |
+| handwritten-2 (64, phrasing rules miss) | action 84.4% (54/64), full pass 82.8% (25 Dec; 78.1% when first written) | action 81.3%, full pass 76.6% (LLM asked on 7/139 turns; not re-run since 24 Dec) | 100% |
+| messy dev (68) | action 97.1% (66/68), full pass 95.6% | not run | same as rules (the stub reads like the rules) |
+| messy hidden (32, never tuned on) | action 100% (32/32), full pass 90.6% (three Roman-Tamil chats end with an English line) | not run | same as rules |
 
 **What the stub proves and what it doesn't.** The stub (`src/lib/eval/stub.ts`) answers with the hand-labelled reading
 of each turn (`turn_parses` in handwritten-2) or, elsewhere, with the rules' reading converted to the LLM's JSON, and
@@ -126,9 +128,10 @@ with a higher budget, then `--modes hybrid` for comparison. `--splits extra` run
 ## Persona review (`npm run persona`)
 
 Does a real person find the conversation good? `scripts/persona-sim.ts` replays the spoken-style scripts in
-`src/lib/eval/persona-scripts.ts` (45 scripts: en, Hinglish, Hindi, Tamil, all five NDR reasons, Kartik's two
-25-Dec test calls verbatim) through the real engine on **chat and voice**, in `rules` and `llm_first` (stub)
-mode, offline with fixed clocks. Voice runs speak the real call greeting and pass every reply through
+`src/lib/eval/persona-scripts.ts` (46 scripts: en, Hinglish, Hindi, Tamil, all five NDR reasons, and Kartik's 25-Dec
+test calls at 19:20, 19:23 and 19:31 verbatim as `K1` to `K3`) through the real engine on **chat and voice**, in `rules` and `llm_first` (stub)
+mode, offline with fixed clocks. On 25 Dec all 182 runs pass (46 chat and 45 voice scripts, each
+in both modes) with no critical or major finding. Voice runs speak the real call greeting and pass every reply through
 `toSpeakable`. A scripted customer answers the obvious follow-ups (yes to a correct read-back, the time or day
 it wants, the address again once).
 
