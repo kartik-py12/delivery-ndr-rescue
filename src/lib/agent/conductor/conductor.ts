@@ -97,6 +97,17 @@ function safeAction(p: PendingAction): Record<string, unknown> {
 }
 
 /** A model-written reason as a short slug (no free text on the record). */
+/**
+ * The desk filters hand-offs by reason, so the model's free wording maps to the same codes the rules
+ * engine uses; anything else keeps its slug (messy MSY030: "customer asked to speak to a person and
+ * complained about the courier" is a request for a person).
+ */
+function handoffReason(reason: string): string {
+  const r = (reason ?? "").toLowerCase();
+  if (/human|person|agent|someone|somebody|manager|real (?:person|human)|talk to|speak to|call me/.test(r)) return "customer_asked_for_human";
+  return slug(reason, "model_handoff");
+}
+
 function slug(reason: string, fallback: string): string {
   const s = reason
     .toLowerCase()
@@ -458,7 +469,7 @@ class ConductorTurn {
         return { ok: true, plan: { kind: "execute", answer: r && r.ok ? r.reply : null } };
       }
       case "handoff":
-        return { ok: true, plan: { kind: "handoff", reason: slug(action.reason, "model_handoff") } };
+        return { ok: true, plan: { kind: "handoff", reason: handoffReason(action.reason) } };
       case "opt_out":
         return { ok: true, plan: { kind: "opt_out" } };
       case "close": {

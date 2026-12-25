@@ -375,10 +375,10 @@ describe("conductor: deterministic overrides", () => {
 });
 
 describe("conductor: actions, language and style", () => {
-  it("handoff uses the vetted desk line and a safe reason", async () => {
+  it("handoff uses the vetted desk line and the standard reason code (messy MSY030)", async () => {
     const r = await new Convo(wakefitCtx(), scripted([say("Let me get someone.", { kind: "handoff", reason: "Customer wants a HUMAN agent!" })])).send("I want to talk to a real person");
     expect(r.state.phase).toBe("handed_off");
-    expect(r.handoff).toEqual({ reason: "customer_wants_a_human_agent" });
+    expect(r.handoff).toEqual({ reason: "customer_asked_for_human" });
     expect(r.replies).toEqual([T.humanHandoff("en", resolveBrandConfig("Wakefit").opsContact)]);
   });
 
@@ -431,5 +431,12 @@ describe("conductor: Kartik's call 1, done right with a scripted model", () => {
     expect(done.state.phase).toBe("done");
     // The model saw the whole conversation each turn.
     expect(model.inputs[model.inputs.length - 1].messages.length).toBeGreaterThanOrEqual(9);
+  });
+});
+
+describe("conductor: hand-off reasons the desk can filter on", () => {
+  it("any other reason keeps a safe slug", async () => {
+    const r = await new Convo(wakefitCtx(), scripted([say("Our team will check.", { kind: "handoff", reason: "Shipment looks damaged!" })])).send("the box was torn");
+    expect(r.handoff).toEqual({ reason: "shipment_looks_damaged" });
   });
 });
