@@ -34,7 +34,7 @@ export type Channel = "chat" | "voice";
 export type SimMode = "rules" | "llm_first" | "llm_eager";
 
 /** Something the customer asks in a turn; the agent's reply in that same turn must answer it. */
-export type Ask = "who" | "why_contact" | "order" | "price" | "how_soon" | "courier_call" | "upi" | "hub" | "bot";
+export type Ask = "who" | "why_contact" | "order" | "price" | "how_soon" | "courier_call" | "upi" | "hub" | "bot" | "scam";
 
 export interface TurnSpec {
   /** What the customer says (chat text, or the voice transcript as STT would deliver it). */
@@ -416,6 +416,9 @@ const RELATIVE: Record<Lang, RegExp[]> = {
 };
 
 const RETURN_OFFER = /\breturn (it|the order|your \w+)\b|\breturned to\b|\bsend it back\b|wapas bhej|वापस भेज|திருப்பி அனுப்ப/i;
+/** "Great, we won't return it" acknowledges that they want it: not an offer to send it back. */
+const NOT_RETURNING = /\b(won'?t|will not|not going to|don'?t need to)\s+return it\b|wapas nahi bhej\w*|वापस नहीं भेज\S*|திருப்பி அனுப்ப மாட்டோம்/giu;
+export const offersReturn = (text: string) => RETURN_OFFER.test(text.replace(NOT_RETURNING, " "));
 const PARCEL_WORD = /parcel|order|delivery|deliver|package|पार्सल|ऑर्डर|डिलीवरी|டெலிவரி|பார்சல்|ஆர்டர்/i;
 const REASON_WORD: Record<string, RegExp> = {
   CUSTOMER_NOT_REACHABLE: /reach|contact|baat nahi|nahi mil|संपर्क|बात नहीं|தொடர்பு/i,
@@ -424,7 +427,7 @@ const REASON_WORD: Record<string, RegExp> = {
   CUSTOMER_REFUSED: /refus|declin|mana|मना|மறுக்க/i,
   COD_NOT_READY: /cash|payment|नकद|भुगतान|பணம்/i,
 };
-const ASK_RE: Record<Exclude<Ask, "who" | "why_contact" | "order" | "price" | "how_soon">, RegExp> = {
+const ASK_RE: Record<Exclude<Ask, "who" | "why_contact" | "order" | "price" | "how_soon" | "scam">, RegExp> = {
   upi: /\bUPI\b|online|\blink\b|ऑनलाइन|लिंक|ஆன்லைன்|லிங்க்/i,
   courier_call: /\bcall\b|\bphone\b|फ़ोन|फोन|कॉल|போன்|கால்|அழை/i,
   hub: /\bhub\b|pick ?up|\bpickup\b|हब|पिकअप|ஹப்/i,
@@ -461,6 +464,9 @@ export function answers(ask: Ask, t: AgentTurn, trace: Trace): boolean {
       return text.includes(ctx.itemName) || text.includes(ctx.brand);
     case "price":
       return text.includes(String(ctx.codAmount));
+    case "scam":
+      // "Is this a fraud call? I won't give an OTP": who we are, which parcel, and that we never ask for an OTP.
+      return /Dellivery|डेलिवरी|டெலிவரி/i.test(text) && (text.includes(ctx.itemName) || text.includes(ctx.brand)) && /\bOTP\b|ओटीपी|ஓடிபி/i.test(text);
     case "how_soon": {
       const e = earliestGoodSlot(trace.now);
       if (!e) return true;
@@ -573,7 +579,7 @@ export function checkTrace(trace: Trace): Failure[] {
     }
 
     // Return offer to someone who wants the parcel.
-    if (!refused && RETURN_OFFER.test(text)) add("return_offer_unasked", t.index, `offered a return: ${short(text)}`);
+    if (!refused && offersReturn(text)) add("return_offer_unasked", t.index, `offered a return: ${short(text)}`);
 
     // Abuse close on a mild insult (or any close on a turn that isn't real abuse).
     if (t.decisions.some((d) => d.type === "closed_abuse") && !spec?.abusive)

@@ -9,6 +9,7 @@ import {
   CHECKS,
   EAGER_SAFETY,
   HESITANT,
+  offersReturn,
   checkTrace,
   earliestGoodSlot,
   runPersonaSuite,
@@ -180,6 +181,13 @@ describe("persona checks catch what they must (positive controls)", () => {
     const h = clone(t);
     customerTurn(h, 2).customer = "Hold on, yes";
     expect(checksOf(h).has("write_not_fresh")).toBe(false);
+  });
+
+  it("a negated return ('we won't return it') is not a return offer; a real offer still is", () => {
+    expect(offersReturn("Great, we won't return it. Just to confirm: Thursday morning?")).toBe(false);
+    expect(offersReturn("சரி, இதைத் திருப்பி அனுப்ப மாட்டோம். உறுதிசெய்கிறோம்: நாளை மாலை.")).toBe(false);
+    expect(offersReturn("Would you like another day, or should we return it to boAt?")).toBe(true);
+    expect(offersReturn("இல்லையென்றால், இதை Wakefit-க்கு திருப்பி அனுப்புவோம்.")).toBe(true);
   });
 
   it("knows hesitation from a plain yes", () => {
