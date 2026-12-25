@@ -1171,6 +1171,17 @@ export function whyContactAgain(p: Persona, reason: string): string {
  * "Is this a scam? I won't give an OTP": who we are and which parcel, and that THIS assistant asks for
  * no OTP, card or bank details. It says nothing about the courier's doorstep process (not our fact).
  */
+/** "What time is evening exactly?": the slot's window, in words that read well and speak well. */
+export function slotWindow(lang: Lang, slot: Slot): string {
+  const w: Record<Lang, Record<Slot, string>> = {
+    en: { morning: "Morning means any time till 12 noon.", afternoon: "Afternoon means between 12 and 4 PM.", evening: "Evening means between 4 and 8 PM." },
+    hinglish: { morning: "Subah matlab 12 baje tak.", afternoon: "Dopahar matlab 12 se 4 baje ke beech.", evening: "Shaam matlab 4 se 8 baje ke beech." },
+    hi: { morning: "सुबह यानी 12 बजे तक।", afternoon: "दोपहर यानी 12 से 4 बजे के बीच।", evening: "शाम यानी 4 से 8 बजे के बीच।" },
+    ta: { morning: "காலை என்றால் மதியம் 12 மணி வரை.", afternoon: "மதியம் என்றால் 12 முதல் 4 மணி வரை.", evening: "மாலை என்றால் 4 முதல் 8 மணி வரை." },
+  };
+  return w[lang][slot];
+}
+
 export function scamAnswer(p: Persona, voice = false): string {
   // On a call the lead-in goes: the turn has to fit one breath with the next question.
   const lead = (x: string) => (voice ? "" : `${x} `);

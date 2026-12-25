@@ -198,6 +198,10 @@ const TERMINAL = new Set(["done", "handed_off", "opted_out", "closed"]);
 const HESITATION =
   /\b(wait|hold on|hang on|one (sec|second|minute)|just a (sec|second|minute)|talking (to|with) (someone|somebody)|not (talking to|you)|ruko|ruk(o|iye|jao)|ek (minute|min|second|sec)|thoda ruk|abhi nahi)\b|रुको|रुकिए|एक (मिनट|सेकंड)|இருங்க|ஒரு நிமிஷம்/iu;
 
+/** "What time is evening?", "shaam matlab kitne baje?", "எத்தனை மணிக்கு?": a question about the slot's window. */
+const SLOT_WINDOW_Q =
+  /\bwhat\s+time\b|\bexact(ly)?\s+time\b|\bwhat\s+(does|do|is)\s+(the\s+)?(morning|afternoon|evening)\s+mean|\b(morning|afternoon|evening|subah|dopahar|shaam|sham)\s+(means|matlab|ka\s+matlab)\b|\bkitne\s+baje\b|कितने\s*बजे|எத்தனை\s*மணி|எந்த\s*நேரம்/iu;
+
 class Turn {
   replies: string[] = [];
   /** The template replies, kept when the model rewords them. */
@@ -1464,6 +1468,16 @@ async function runTurn(ctx: AgentContext, state: AgentState, text: string, ports
     return t;
   }
 
+  // "Ok? What time is evening exactly?": a question, not a yes. Say the window, ask again, write nothing.
+  if (s.phase === "awaiting_confirmation" && s.pending?.type === "reattempt" && SLOT_WINDOW_Q.test(msg) && !u.day && !u.no && (!u.slot || u.slot === s.pending.slot)) {
+    const p = s.pending;
+    t.decide("slot_window_answered", { slot: p.slot });
+    for (const x of prefix) t.say(x);
+    t.say(T.slotWindow(t.lang, p.slot));
+    const again = confirmAgainText(t, p);
+    t.ask("confirm", again, again);
+    return t;
+  }
   if (s.phase === "awaiting_confirmation" && s.pending) await handleConfirmation(t, u, ports, prefix);
   else await handleCollecting(t, u, ports, prefix, msg);
   return t;

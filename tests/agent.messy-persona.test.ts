@@ -210,3 +210,26 @@ it("on a call the scam answer drops the lead-in, so the turn stays one breath", 
   expect(said).not.toMatch(/Fair question/);
   expect(said).toMatch(/OTP/);
 });
+
+describe("'what time is evening exactly?' at the read-back is answered with the window, and nothing is written", () => {
+  for (const channel of ["chat", "voice"] as const)
+    it(channel, async () => {
+      const ctx = makeCtx("CUSTOMER_NOT_REACHABLE", { now: MON_10, channel });
+      const r = await run(ctx, ["Tomorrow evening.", "Ok? What time is evening exactly?"]);
+      expect(r.ports.writes).toHaveLength(0);
+      expect(r.state.pending).toMatchObject({ type: "reattempt", dayOffset: 1, slot: "evening" });
+      expect(r.last.replies.join(" ")).toMatch(/4 and 8/);
+      expect(r.last.replies.join(" ")).not.toBe(r.turns[0].replies.join(" "));
+      const r2 = await run(ctx, ["Tomorrow evening.", "Ok? What time is evening exactly?", "Okay, book it."]);
+      expect(r2.ports.writes).toHaveLength(1);
+    });
+  it.each([
+    ["hinglish", "Kal shaam.", "Shaam matlab kitne baje?", /4 se 8/],
+    ["hi", "कल शाम।", "शाम को कितने बजे?", /4 से 8/],
+    ["ta", "நாளை சாயங்காலம்.", "மாலை என்றால் எத்தனை மணிக்கு?", /4 முதல் 8/],
+  ] as const)("%s", async (lang, day, q, re) => {
+    const r = await run(makeCtx("CUSTOMER_NOT_REACHABLE", { now: MON_10, preferredLanguage: lang }), [day, q]);
+    expect(r.ports.writes).toHaveLength(0);
+    expect(r.last.replies.join(" ")).toMatch(re);
+  });
+});
