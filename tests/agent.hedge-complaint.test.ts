@@ -272,3 +272,16 @@ describe("a bare 'hmm' in any script", () => {
     expect(p.writes).toHaveLength(0);
   });
 });
+
+describe("address lead-ins and Roman Tamil landmarks", () => {
+  it("drops 'en address:' and reads 'Pondy Bazaar pakkathula' as the landmark", async () => {
+    const { parseAddress } = await import("@/lib/agent/nlu/address");
+    const a = parseAddress("en address: No 8, Kamarajar Salai, T Nagar, Pondy Bazaar pakkathula, 600017");
+    expect(a.line1).toBe("No 8, Kamarajar Salai, T Nagar");
+    expect(a.landmark).toBe("Pondy Bazaar");
+  });
+  it.each(["my address is Flat 302, Sai Residency, MG Road", "mera address: Flat 302, Sai Residency, MG Road"])("'%s' keeps only the address", async (t) => {
+    const { parseAddress } = await import("@/lib/agent/nlu/address");
+    expect(parseAddress(t).line1).toBe("Flat 302, Sai Residency, MG Road");
+  });
+});

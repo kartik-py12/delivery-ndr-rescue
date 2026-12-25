@@ -70,7 +70,7 @@ export function extractPincode(text: string, opts: { short?: boolean } = {}): Pi
 
 const NEAR_PREFIX = /^(?:near\s+by|nearby|near|nr\.?|close\s+to|landmark\s*(?:is|:|-)?|land\s+mark\s*(?:is|:|-)?|lm\s*[:\-]?|लैंडमार्क\s*(?:है|:)?|लैंडमार्क|அடையாளம்\s*:?|லேண்ட்மார்க்\s*:?)\s*[:\-]?\s*(.+)$/iu;
 const DIRECTION_PREFIX = /^(?:opp\.?|opposite|behind|beside|next\s+to|in\s+front\s+of|adjacent\s+to|across\s+from)\s+.+$/iu;
-const NEAR_SUFFIX = /^(.+?)\s+(?:ke\s+paas|ke\s+pass|ke\s+pas|kay\s+paas|ke\s+nazdeek|ke\s+najdeek|के\s+पास|के\s+नज़दीक|के\s+नजदीक|அருகில்|அருகே|பக்கத்தில்|கிட்ட)$/iu;
+const NEAR_SUFFIX = /^(.+?)\s+(?:ke\s+paas|ke\s+pass|ke\s+pas|kay\s+paas|ke\s+nazdeek|ke\s+najdeek|के\s+पास|के\s+नज़दीक|के\s+नजदीक|அருகில்|அருகே|பக்கத்தில்|கிட்ட|pakkathula|pakkathil|pakkathile|pakkam|kitta|arugil|aruge)$/iu;
 const DIRECTION_SUFFIX = /^(.+?)\s+(?:ke\s+saamne|ke\s+samne|ke\s+peeche|ke\s+piche|के\s+सामने|के\s+पीछे|எதிரில்|எதிரே|பின்னால்)$/iu;
 const INLINE_NEAR = /\s+(?:near|nr\.?|landmark|landmark\s*:)\s+/iu;
 
@@ -257,6 +257,11 @@ export function parseAddress(text: string): ParsedAddress {
     line1Parts.push(part);
   }
 
+  // "my address is: ...", "mera address: ...", "en address: ...": the lead-in is not part of the address.
+  if (line1Parts.length) {
+    line1Parts[0] = line1Parts[0].replace(/^(?:(?:my|mera|meri|mere|en|enga|ennoda|naya|nayi|new|the|correct|sahi|full)\s+)*(?:address|addr|adress|pata)\s*(?:is|hai|h)?\s*[:\-]?\s+(?=\S)/iu, "");
+    if (!line1Parts[0]) line1Parts.shift();
+  }
   const line1 = line1Parts.length ? line1Parts.join(", ") : null;
   const landmark = landmarks.length ? landmarks.join(", ") : null;
   return { line1, landmark: noLandmark ? null : landmark, noLandmark, pincode: pin?.value ?? null, city };
