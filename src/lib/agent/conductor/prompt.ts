@@ -131,7 +131,7 @@ function actionsSection(ctx: AgentContext): string {
   if (a.reattempt) lines.push('- propose_reattempt {"date","slot"}: as soon as day and slot are clear (one slot left that day: propose it); the reply reads it back and asks for a yes.');
   if (a.address)
     lines.push(
-      '- propose_address {"line1","landmark","city","pincode"}: copy placeholders exactly as written (line1 = house/flat + building + street/area; landmark or null). Ask for what is missing first; read it back.',
+      '- propose_address {"line1","landmark","city","pincode"}: copy placeholders exactly as written (line1 = house word as typed ("Ghar no 22") + building + street/area; landmark or null). Ask for what is missing first; read it back. An address plus a day in one message: propose the address (one write only) and say the team will see the day.',
     );
   if (a.prepaid) lines.push("- propose_prepaid: pay online instead of cash (a payment link is sent after the yes).");
   if (a.rto) lines.push(`- propose_return {"reason"}: only when they clearly don't want it (return to ${brand}).`);
