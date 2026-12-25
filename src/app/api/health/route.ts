@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { sql } from "@/lib/db";
+import { dbRegion, dbTimings, sql } from "@/lib/db";
 import { createSarvamUnderstander } from "@/lib/agent";
 import { safeEqual } from "@/lib/crypto";
 
@@ -22,7 +22,13 @@ export async function GET(req: Request) {
   };
   try {
     const r = await sql<{ n: string }>("SELECT count(*)::text AS n FROM schema_migrations");
-    out.database = { ok: true, migrations: Number(r.rows[0]?.n ?? 0) };
+    out.database = {
+      ok: true,
+      migrations: Number(r.rows[0]?.n ?? 0),
+      region: dbRegion(),
+      functionRegion: process.env.VERCEL_REGION ?? null,
+      ...(deep ? await dbTimings() : {}),
+    };
   } catch (e) {
     out.ok = false;
     out.database = { ok: false, error: e instanceof Error ? e.message.slice(0, 120) : "error" };

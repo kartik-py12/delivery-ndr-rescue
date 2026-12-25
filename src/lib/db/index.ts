@@ -21,7 +21,47 @@ export function getPool(): Pool {
 
 export type Sql = <T extends QueryResultRow = QueryResultRow>(text: string, params?: unknown[]) => Promise<{ rows: T[]; rowCount: number | null }>;
 
-export const sql: Sql = (text, params) => getPool().query(text, params as unknown[]);
+/** Queries slower than this are logged (statement head only, never parameters), to find slow paths. */
+const SLOW_QUERY_MS = 250;
+
+export const sql: Sql = async (text, params) => {
+  const started = performance.now();
+  try {
+    return await getPool().query(text, params as unknown[]);
+  } finally {
+    const ms = Math.round(performance.now() - started);
+    if (ms >= SLOW_QUERY_MS) console.warn(`[db] slow ${ms}ms: ${text.replace(/\s+/g, " ").trim().slice(0, 90)}`);
+  }
+};
+
+/** Region token of the database host (e.g. "us-east-1"), never the URL itself. */
+export function dbRegion(url = process.env.DATABASE_URL ?? ""): string | null {
+  try {
+    const host = new URL(url).hostname;
+    const m = /\.([a-z]{2}-[a-z]+-\d)\./.exec(host);
+    return m ? m[1] : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Round-trip timings for the health check: a fresh connection, then three pings on it. */
+export async function dbTimings(): Promise<{ connectMs: number; pingMs: number[] }> {
+  const t0 = performance.now();
+  const client = await getPool().connect();
+  try {
+    const connectMs = Math.round(performance.now() - t0);
+    const pingMs: number[] = [];
+    for (let i = 0; i < 3; i++) {
+      const t = performance.now();
+      await client.query("SELECT 1");
+      pingMs.push(Math.round(performance.now() - t));
+    }
+    return { connectMs, pingMs };
+  } finally {
+    client.release();
+  }
+}
 
 export async function tx<T>(fn: (q: Sql, client: PoolClient) => Promise<T>): Promise<T> {
   const client = await getPool().connect();
