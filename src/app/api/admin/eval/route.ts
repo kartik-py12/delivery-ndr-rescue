@@ -15,7 +15,7 @@
 import { z } from "zod";
 import { createSarvamUnderstander, DEFAULT_LLM_MODEL } from "@/lib/agent/llm";
 import { createSarvamComposer } from "@/lib/agent/compose";
-import { createSarvamConverser } from "@/lib/agent/conductor/converse";
+import { CONDUCTOR_MODELS, conductorModel, createSarvamConverser } from "@/lib/agent/conductor/converse";
 import { aggregateGrades, gradeConversation, type GradeResult } from "@/lib/eval/grader";
 import { runConversation, type ConvResult, type ConverserFactory, type UnderstanderFactory } from "@/lib/eval/runner";
 import { callerForGet, callerFromBearer, noStore, withCallerBudget, type AdminCaller, type CostMeter } from "@/lib/eval/admin-access";
@@ -32,6 +32,8 @@ const HARD_DEADLINE_MS = 54_000;
 const CONCURRENCY = 3;
 
 const Body = z.object({
+  /** The conductor's model (one of CONDUCTOR_MODELS); default CONDUCTOR_MODEL / LLM_MODEL. */
+  cmodel: z.enum(CONDUCTOR_MODELS as unknown as [string, ...string[]]).optional(),
   split: z.enum(EVAL_SPLITS).default("dev"),
   mode: z.enum(["rules", "hybrid", "llm_first"]).default("llm_first"),
   variant: z.enum(["skills", "combined"]).default("skills"),
@@ -93,6 +95,7 @@ export async function GET(request: Request) {
       tx: q.get("tx") === "1",
       conc: q.has("conc") ? Number(q.get("conc")) : undefined,
       engine: q.get("engine") ?? undefined,
+      cmodel: q.get("cmodel") ?? undefined,
     });
   } catch (e) {
     return noStore({ error: "bad_request", message: e instanceof Error ? e.message.slice(0, 300) : "invalid query" }, 400);
@@ -154,7 +157,7 @@ async function runBatch(body: z.infer<typeof Body>, summary: boolean, apiKey: st
     let failures = 0;
     const converse = createSarvamConverser({
       apiKey: apiKey!,
-      model,
+      model: conductorModel(body.cmodel),
       onUsage: (u) => {
         inputTokens += u.inputTokens;
         outputTokens += u.outputTokens;
@@ -233,6 +236,7 @@ async function runBatch(body: z.infer<typeof Body>, summary: boolean, apiKey: st
     mode: body.mode,
     variant: body.variant,
     model,
+    ...(body.engine === "conductor" ? { conductor_model: conductorModel(body.cmodel) } : {}),
     offset: body.offset,
     total: all.length,
     next_offset: nextOffset < all.length ? nextOffset : null,

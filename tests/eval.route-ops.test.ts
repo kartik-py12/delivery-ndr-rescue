@@ -11,6 +11,8 @@ const h = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/auth", () => ({ getSession: async () => h.session }));
 vi.mock("@/lib/agent/conductor/converse", () => ({
+  CONDUCTOR_MODELS: ["deepseekv4.1-flash-1214", "glm5.3"],
+  conductorModel: (m?: string | null) => m ?? "deepseekv4.1-flash-1214",
   createSarvamConverser: (opts: { apiKey: string; model?: string; onUsage?: (u: unknown) => void; onAttempt?: (a: unknown) => void }) => {
     h.converserOpts.push(opts);
     return async () => {

@@ -125,3 +125,11 @@ describe("createSarvamConverser", () => {
     expect(Number(a.calls[1].body.max_tokens)).toBeLessThan(Number(a.calls[0].body.max_tokens));
   });
 });
+
+describe("conductorModel", () => {
+  it("takes an allowed explicit model, ignores an unknown one", async () => {
+    const { conductorModel } = await import("@/lib/agent/conductor/converse");
+    expect(conductorModel("glm5.3")).toBe("glm5.3");
+    expect(conductorModel("gpt-who-knows")).not.toBe("gpt-who-knows");
+  });
+});

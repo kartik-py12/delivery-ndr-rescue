@@ -104,8 +104,29 @@ export interface ConverserOptions {
 
 class Retryable extends Error {}
 
+/** Sarvam chat models the conductor may run on (CONDUCTOR_MODEL env, or `cmodel` on the eval routes). */
+export const CONDUCTOR_MODELS = [
+  DEFAULT_LLM_MODEL,
+  "deepseekv4.1-flash-1017",
+  "deepseekv4.1-flash-1017-interactive",
+  "glm5.3",
+  "glm5.3-flash",
+  "sarvam-105b",
+  "sarvam-105b-conversations",
+  "gemma4",
+  "qwen38-27b",
+] as const;
+
+/** The conductor's model: an allowed explicit choice, else CONDUCTOR_MODEL, else LLM_MODEL, else the default. */
+export function conductorModel(explicit?: string | null): string {
+  const ok = (m: string | null | undefined): m is string => !!m && (CONDUCTOR_MODELS as readonly string[]).includes(m);
+  if (ok(explicit)) return explicit;
+  if (ok(process.env.CONDUCTOR_MODEL)) return process.env.CONDUCTOR_MODEL;
+  return process.env.LLM_MODEL || DEFAULT_LLM_MODEL;
+}
+
 export function createSarvamConverser(opts: ConverserOptions): Converser {
-  const model = opts.model ?? process.env.LLM_MODEL ?? DEFAULT_LLM_MODEL;
+  const model = opts.model ?? conductorModel();
   const doFetch = opts.fetchImpl ?? fetch;
   const budgets = opts.budgetMs ?? CONVERSE_BUDGET_MS;
   const clock = opts.clock ?? (() => performance.now());
@@ -129,7 +150,11 @@ export function createSarvamConverser(opts: ConverserOptions): Converser {
         }),
         signal: controller.signal,
       });
-      if (!res.ok) throw new Retryable(`LLM HTTP ${res.status}`);
+      if (!res.ok) {
+        // The provider's own error text (e.g. a model that rejects reasoning_effort), so the eval shows why.
+        const detail = (await res.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 160);
+        throw new Retryable(`LLM HTTP ${res.status}${detail ? `: ${detail}` : ""}`);
+      }
       const body = (await res.json()) as { choices?: { message?: { content?: string | null } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } };
       const latencyMs = Math.round(clock() - started);
       const inputTokens = body.usage?.prompt_tokens ?? 0;

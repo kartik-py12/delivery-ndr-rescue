@@ -6,6 +6,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 const h = vi.hoisted(() => ({ session: null as null | { user: string; exp: number }, converserBuilt: 0, customerCalls: 0, costPerCall: 0.01 }));
 vi.mock("@/lib/auth", () => ({ getSession: async () => h.session }));
 vi.mock("@/lib/agent/conductor/converse", () => ({
+  CONDUCTOR_MODELS: ["deepseekv4.1-flash-1214", "glm5.3"],
+  conductorModel: (m?: string | null) => m ?? "deepseekv4.1-flash-1214",
   createSarvamConverser: (opts: { onUsage?: (u: unknown) => void }) => {
     h.converserBuilt++;
     return async () => {

@@ -21,7 +21,7 @@ import {
 } from "@/lib/agent";
 import { createSarvamComposer } from "@/lib/agent/compose";
 import { handleTurn } from "@/lib/agent/turn";
-import { createSarvamConverser } from "@/lib/agent/conductor/converse";
+import { conductorModel, createSarvamConverser } from "@/lib/agent/conductor/converse";
 import type { Converser, EngineKind, HistoryLine } from "@/lib/agent/conductor/contract";
 import { maskPii } from "@/lib/pii/mask";
 import { suggestPincodes } from "@/lib/geo";
@@ -308,7 +308,7 @@ function llmConverser(conversationId: string): Converser | undefined {
   if (!apiKey || process.env.LLM_MODE === "off") return undefined;
   return createSarvamConverser({
     apiKey,
-    model: process.env.LLM_MODEL || undefined,
+    model: conductorModel(),
     onUsage: (u) => {
       void sql(
         `INSERT INTO llm_usage (conversation_id, model, purpose, input_tokens, output_tokens, cost_inr, latency_ms)

@@ -13,7 +13,7 @@
 
 import { z } from "zod";
 import { createSarvamUnderstander, DEFAULT_LLM_MODEL } from "@/lib/agent/llm";
-import { createSarvamConverser } from "@/lib/agent/conductor/converse";
+import { CONDUCTOR_MODELS, conductorModel, createSarvamConverser } from "@/lib/agent/conductor/converse";
 import { callerForGet, callerFromBearer, noStore, withCallerBudget, type AdminCaller, type CostMeter } from "@/lib/eval/admin-access";
 import { createSarvamCustomer, loadPersonaCards, personaLine, simulatePersona, type PersonaRun } from "@/lib/eval/llm-persona";
 import { STOP_AT_FRACTION } from "@/lib/eval/ops-budget";
@@ -28,6 +28,8 @@ const STOP_TURNS_MS = 46_000;
 const HARD_DEADLINE_MS = 54_000;
 
 const Body = z.object({
+  /** The conductor's model (one of CONDUCTOR_MODELS); default CONDUCTOR_MODEL / LLM_MODEL. */
+  cmodel: z.enum(CONDUCTOR_MODELS as unknown as [string, ...string[]]).optional(),
   cards: z.array(z.string().max(60)).max(10).optional(),
   offset: z.number().int().min(0).default(0),
   limit: z.number().int().min(1).max(6).default(3),
@@ -63,6 +65,7 @@ export async function GET(request: Request) {
       offset: q.has("offset") ? Number(q.get("offset")) : undefined,
       limit: q.has("limit") ? Number(q.get("limit")) : undefined,
       engine: q.get("engine") ?? undefined,
+      cmodel: q.get("cmodel") ?? undefined,
       channel: q.get("channel") ?? undefined,
       turns: q.has("turns") ? Number(q.get("turns")) : undefined,
       conc: q.has("conc") ? Number(q.get("conc")) : undefined,
@@ -115,7 +118,7 @@ async function runSims(body: SimBody, summary: boolean, apiKey: string, allowanc
           converserCost += u.costInr;
           spend("agentInr")(u);
         };
-        const converse = body.engine === "conductor" ? createSarvamConverser({ apiKey, model, onUsage: onAgentUsage }) : undefined;
+        const converse = body.engine === "conductor" ? createSarvamConverser({ apiKey, model: conductorModel(body.cmodel), onUsage: onAgentUsage }) : undefined;
         const r = await simulatePersona(card, {
           engine: body.engine,
           maxTurns: body.turns,
