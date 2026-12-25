@@ -122,3 +122,26 @@ the endpoint itself only accepts the Bearer secret. It calls `POST /api/admin/ev
 failure transcripts). Suggested order: skills on dev + held-out (≈ ₹14), then `--splits dev --variants combined`
 with a higher budget, then `--modes hybrid` for comparison. `--splits extra` runs the hand-written sets (needs
 `data/extra_conversations.jsonl` traced into the deployment).
+
+## Persona review (`npm run persona`)
+
+Does a real person find the conversation good? `scripts/persona-sim.ts` replays the spoken-style scripts in
+`src/lib/eval/persona-scripts.ts` (45 scripts: en, Hinglish, Hindi, Tamil, all five NDR reasons, Kartik's two
+25-Dec test calls verbatim) through the real engine on **chat and voice**, in `rules` and `llm_first` (stub)
+mode, offline with fixed clocks. Voice runs speak the real call greeting and pass every reply through
+`toSpeakable`. A scripted customer answers the obvious follow-ups (yes to a correct read-back, the time or day
+it wants, the address again once).
+
+Checks (`src/lib/eval/persona.ts`, severity in brackets): outcome reached, exactly one write, read-back before
+the write, turns needed [critical/major]; answers "who is this / why are you calling" [critical] and side
+questions (price, UPI, courier call, hub, bot, how soon) [major]; ASAP books the earliest slot that is not nearly
+over [critical]; no return offer to someone who never refused [critical]; no hang-up on mild insults [critical];
+no apology without a complaint, never two [major]; no identical turn twice / three times [major/critical]; no
+slot with < 60 min left [major]; reply language; on a call: ≤ 35 spoken words (greeting ≤ 60), one question,
+no "25 December" digit dates, no brackets/emoji/AWB, no doubled words [major], one utterance per turn and no chat
+wording [minor]. A run fails on any critical or major finding.
+
+Output: `/mnt/project-files/dellivery/persona-review.{md,json}` when that folder exists, else
+`eval/persona-review.*` (`--out PATH` to override; `--mode`, `--channel`, `--only ID,ID` to narrow). It never
+changes the exit code. `tests/persona.sim.test.ts` guards the harness: positive controls for every check, and a
+smoke subset whose current failures are `it.fails` with the reason (remove the entry when the fix lands).
