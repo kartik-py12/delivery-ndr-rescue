@@ -206,8 +206,41 @@ const TA_WEEKDAYS: [RegExp, number][] = [
   [/ஞாயிறு|ஞாயிற்று/u, 0], [/திங்க/u, 1], [/செவ்வாய்/u, 2], [/புதன்/u, 3], [/வியாழ/u, 4], [/வெள்ளி/u, 5], [/சனி/u, 6],
 ];
 
-function nativeDayHits(text: string): Hit<DayRef>[] {
+// Day numbers said as Hindi words ("पच्चीस को", "chhabbis ko"), as speech-to-text writes them.
+const HI_NUMBER_WORDS: [string, number][] = [
+  ["एक", 1], ["दो", 2], ["तीन", 3], ["चार", 4], ["पाँच", 5], ["पांच", 5], ["छह", 6], ["छः", 6], ["सात", 7], ["आठ", 8], ["नौ", 9], ["दस", 10],
+  ["ग्यारह", 11], ["बारह", 12], ["तेरह", 13], ["चौदह", 14], ["पंद्रह", 15], ["पन्द्रह", 15], ["सोलह", 16], ["सत्रह", 17], ["अठारह", 18], ["उन्नीस", 19],
+  ["बीस", 20], ["इक्कीस", 21], ["बाईस", 22], ["तेईस", 23], ["चौबीस", 24], ["पच्चीस", 25], ["छब्बीस", 26], ["सत्ताईस", 27], ["अट्ठाईस", 28], ["अठाईस", 28],
+  ["उनतीस", 29], ["तीस", 30], ["इकतीस", 31],
+  ["gyarah", 11], ["barah", 12], ["terah", 13], ["chaudah", 14], ["pandrah", 15], ["solah", 16], ["satrah", 17], ["atharah", 18], ["unnis", 19],
+  ["bees", 20], ["ikkis", 21], ["bais", 22], ["teis", 23], ["chaubis", 24], ["chaubees", 24], ["pachchis", 25], ["pacchis", 25], ["pachis", 25], ["pachees", 25],
+  ["chhabbis", 26], ["chabbis", 26], ["chhabees", 26], ["sattais", 27], ["sattaees", 27], ["atthais", 28], ["athais", 28], ["atthaees", 28],
+  ["unatis", 29], ["untees", 29], ["unattis", 29], ["tees", 30], ["ikattis", 31], ["iktees", 31], ["ikatis", 31],
+];
+const HI_MONTH_AFTER: [RegExp, number][] = [
+  [/^(?:december|dec|दिसंबर|दिसम्बर)(?![\p{L}\p{M}])/iu, 12],
+  [/^(?:january|jan|जनवरी)(?![\p{L}\p{M}])/iu, 1],
+];
+
+function hindiNumberDateHits(text: string): Hit<DayRef>[] {
   const hits: Hit<DayRef>[] = [];
+  for (const [word, d] of HI_NUMBER_WORDS) {
+    const re = new RegExp(`${NB}${word}${NA}`, "giu");
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(text))) {
+      const after = text.slice(m.index + m[0].length).trimStart();
+      const month = HI_MONTH_AFTER.find(([r]) => r.test(after))?.[1] ?? null;
+      const marker = /^(?:तारीख|tarikh|tareekh|tarik|date)(?![\p{L}\p{M}])/iu.test(after);
+      // "को" after a small number is too often something else ("do ko"): only from 11 up.
+      const ko = d >= 11 && /^(?:को|ko)(?![\p{L}\p{M}])/iu.test(after);
+      if (month !== null || marker || ko) hits.push({ pos: m.index, value: { kind: "date", day: d, month } });
+    }
+  }
+  return hits;
+}
+
+function nativeDayHits(text: string): Hit<DayRef>[] {
+  const hits: Hit<DayRef>[] = hindiNumberDateHits(text);
   const add = (re: RegExp, value: DayRef) => {
     const g = new RegExp(re.source, "gu");
     let m: RegExpExecArray | null;

@@ -104,3 +104,36 @@ describe("Kartik's call 3 (19:31): 'twenty sixth ko ... morning, early morning. 
     expect(r.ports.writes).toEqual([{ type: "reattempt", date: "2026-12-26", slot: "morning", dayOffset: 1 }]);
   });
 });
+
+describe("Kartik's call 2, said again more naturally", () => {
+  it("'पच्चीस को' and 'chhabbis ko' are dates", () => {
+    expect(extractSlot("पच्चीस को भिजवा दो").day).toEqual({ kind: "date", day: 25, month: null });
+    expect(extractSlot("chhabbis ko bhej do").day).toEqual({ kind: "date", day: 26, month: null });
+    expect(extractSlot("पच्चीस December को आ सकते हैं").day).toEqual({ kind: "date", day: 25, month: 12 });
+    expect(extractSlot("सात पच्चीस हो रखे हैं").day).toBeNull();
+  });
+
+  it("asked for today (the 25th) at 19:25, hears that today is over and is offered tomorrow", async () => {
+    const ctx = makeCtx("CUSTOMER_NOT_REACHABLE", { preferredLanguage: "hinglish", now: new Date("2026-12-25T13:55:00.000Z") });
+    const r = await run(ctx, ["पच्चीस को भिजवा दो इसको"]);
+    expect(say(r, 0)).toMatch(/^माफ़ कीजिए, आज के सभी डिलीवरी स्लॉट खत्म/);
+    expect(r.state.draft).toEqual({ dayOffset: 1 });
+    // ...and with "jitna jaldi" in the same breath (Kartik's actual turn), the earliest slot is read back.
+    const k2 = await run(ctx, ["पच्चीस को भिजवा दो इसको. अभी जितना जल्दी है उसके भिजवा दो आप."]);
+    expect(say(k2, 0)).toMatch(/आज/);
+    expect(k2.state.pending).toMatchObject({ type: "reattempt", dayOffset: 1, slot: "morning" });
+  });
+
+  it("an insult with 'deliver karo' at a read-back gets one lead-in, not three", async () => {
+    const ctx = makeCtx("CUSTOMER_NOT_REACHABLE", { preferredLanguage: "hinglish", now: new Date("2026-12-25T13:55:00.000Z") });
+    const r = await run(ctx, ["kitni jaldi aa sakte ho?", "अरे बोल तो रहा हूं मैं deliver कर दे यार तू क्या पागल वागल है क्या? Deliver करो."]);
+    const s = say(r, 1);
+    expect(s).toMatch(/^समझ सकते हैं|^Samajh sakte hain/);
+    expect(s).not.toMatch(/पहुँचाएँगे|pahunchayenge/);
+  });
+
+  it("a third 'why?' gets a third answer that says why we can't just send it", async () => {
+    const r = await run(makeCtx("CUSTOMER_NOT_REACHABLE"), ["why are you calling?", "but why are you calling me?", "why aren't you just delivering it?"]);
+    expect(say(r, 2)).toMatch(/^Dellivery can only send your Kurta again once we know you'll be in/);
+  });
+});
