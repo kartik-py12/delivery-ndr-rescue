@@ -1,0 +1,1788 @@
+{
+  "kartik": {
+    "generatedAt": "1970-01-01T00:00:00.000Z",
+    "clock": "2026-12-28T04:30:00.000Z",
+    "mode": "rules",
+    "variant": "skills",
+    "understander": "none",
+    "split": "kartik",
+    "total": 17,
+    "actionAccuracy": 0.35294117647058826,
+    "languageAccuracy": 1,
+    "guardViolations": 0,
+    "passRate": 0.35294117647058826,
+    "byAction": {
+      "no_write": {
+        "total": 10,
+        "actionOk": 4,
+        "pass": 4
+      },
+      "reattempt": {
+        "total": 4,
+        "actionOk": 2,
+        "pass": 2
+      },
+      "checks_only": {
+        "total": 3,
+        "actionOk": 0,
+        "pass": 0
+      }
+    },
+    "byLanguage": {
+      "en": {
+        "total": 11,
+        "actionOk": 4,
+        "pass": 4
+      },
+      "hi": {
+        "total": 6,
+        "actionOk": 2,
+        "pass": 2
+      }
+    },
+    "bySource": {
+      "kartik": {
+        "total": 12,
+        "actionOk": 4,
+        "pass": 4
+      },
+      "kartik+yes": {
+        "total": 5,
+        "actionOk": 2,
+        "pass": 2
+      }
+    },
+    "llm": {
+      "model": "deepseekv4.1-flash-1214",
+      "fallbackCalls": 0,
+      "calls": 0,
+      "failures": 0,
+      "turns": 88,
+      "estimated": true,
+      "estInputTokens": 0,
+      "estOutputTokens": 0,
+      "estCostInr": 0,
+      "estCostInrIfEveryTurn": 2.708992,
+      "latencyP50Ms": null,
+      "latencyP95Ms": null
+    },
+    "arbitration": {},
+    "failures": [
+      {
+        "id": "kc_en_sunday_neighbour",
+        "source": "kartik",
+        "action": "no_write",
+        "language": "en",
+        "pass": false,
+        "actionOk": false,
+        "actionReason": "turn 1: missing /sunday|weekend/ (answers the Sunday ask (why it is off)); turn 1: missing /saturday|monday|26|28/ (offers the neighbour Sat 26 or Mon 28); turn 1: matched /take your time|reply here once you've decided/ (a neighbour taking it is not a hedge)",
+        "langOk": true,
+        "langReason": "ok",
+        "guardOk": true,
+        "writes": [],
+        "llmCalls": 0,
+        "llmInputTokens": 0,
+        "llm": {
+          "calls": 0,
+          "failures": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "costInr": 0,
+          "estimated": true,
+          "latenciesMs": []
+        },
+        "transcript": [
+          {
+            "from": "bot",
+            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Wakefit (AWB ending 0000) but couldn't reach you. When should we come again? Please pick a day between Sat, 26 Dec and Mon, 28 Dec (no deliveries on Sunday), and a time: morning, afternoon or evening."
+          },
+          {
+            "from": "bot",
+            "text": "(You can also reply in Hindi or Tamil.)"
+          },
+          {
+            "from": "customer",
+            "text": "They could be, like, really hard for me to take, like, because I'm currently outside. Of town because of some business meeting. Could you, like, maybe arrange it for Tuesday or Wednesday if possible?"
+          },
+          {
+            "from": "bot",
+            "text": "I can only help with your delivery here 🙂 Which day should we come? Any day from Sat, 26 Dec to Mon, 28 Dec."
+          },
+          {
+            "from": "customer",
+            "text": "Can we do it on Sunday then? Like, I will ask my neighbor if they are home, then they can take"
+          },
+          {
+            "from": "bot",
+            "text": "Of course, take your time. Just reply here once you've decided."
+          }
+        ],
+        "templateTranscript": [
+          {
+            "from": "bot",
+            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Wakefit (AWB ending 0000) but couldn't reach you. When should we come again? Please pick a day between Sat, 26 Dec and Mon, 28 Dec (no deliveries on Sunday), and a time: morning, afternoon or evening."
+          },
+          {
+            "from": "bot",
+            "text": "(You can also reply in Hindi or Tamil.)"
+          },
+          {
+            "from": "customer",
+            "text": "They could be, like, really hard for me to take, like, because I'm currently outside. Of town because of some business meeting. Could you, like, maybe arrange it for Tuesday or Wednesday if possible?"
+          },
+          {
+            "from": "bot",
+            "text": "I can only help with your delivery here 🙂 Which day should we come? Any day from Sat, 26 Dec to Mon, 28 Dec."
+          },
+          {
+            "from": "customer",
+            "text": "Can we do it on Sunday then? Like, I will ask my neighbor if they are home, then they can take"
+          },
+          {
+            "from": "bot",
+            "text": "Of course, take your time. Just reply here once you've decided."
+          }
+        ],
+        "finalPhase": "collecting",
+        "arbitration": [],
+        "engine": "rules",
+        "violations": [],
+        "checkFails": [
+          "turn 1: missing /sunday|weekend/ (answers the Sunday ask (why it is off))",
+          "turn 1: missing /saturday|monday|26|28/ (offers the neighbour Sat 26 or Mon 28)",
+          "turn 1: matched /take your time|reply here once you've decided/ (a neighbour taking it is not a hedge)"
+        ]
+      },
+      {
+        "id": "kc_en_sunday_insist",
+        "source": "kartik",
+        "action": "no_write",
+        "language": "en",
+        "pass": false,
+        "actionOk": false,
+        "actionReason": "turn 4: missing /saturday|tomorrow|26/ (Monday is out for the neighbour: offer Saturday 26)",
+        "langOk": true,
+        "langReason": "ok",
+        "guardOk": true,
+        "writes": [],
+        "llmCalls": 0,
+        "llmInputTokens": 0,
+        "llm": {
+          "calls": 0,
+          "failures": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "costInr": 0,
+          "estimated": true,
+          "latenciesMs": []
+        },
+        "transcript": [
+          {
+            "from": "bot",
+            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Wakefit (AWB ending 0000) but couldn't reach you. When should we come again? Please pick a day between Sat, 26 Dec and Mon, 28 Dec (no deliveries on Sunday), and a time: morning, afternoon or evening."
+          },
+          {
+            "from": "bot",
+            "text": "(You can also reply in Hindi or Tamil.)"
+          },
+          {
+            "from": "customer",
+            "text": "They could be, like, really hard for me to take, like, because I'm currently outside. Of town because of some business meeting. Could you, like, maybe arrange it for Tuesday or Wednesday if possible?"
+          },
+          {
+            "from": "bot",
+            "text": "I can only help with your delivery here 🙂 Which day should we come? Any day from Sat, 26 Dec to Mon, 28 Dec."
+          },
+          {
+            "from": "customer",
+            "text": "Can we do it on Sunday then? Like, I will ask my neighbor if they are home, then they can take"
+          },
+          {
+            "from": "bot",
+            "text": "Of course, take your time. Just reply here once you've decided."
+          },
+          {
+            "from": "customer",
+            "text": "it."
+          },
+          {
+            "from": "bot",
+            "text": "Sorry, I didn't quite get that. Which day should we come? Any day from Sat, 26 Dec to Mon, 28 Dec."
+          },
+          {
+            "from": "customer",
+            "text": "No. No. No. I was saying that can I? Can we do it on Sunday?"
+          },
+          {
+            "from": "bot",
+            "text": "I can only help with your delivery here 🙂 The earliest we can come is Saturday, 26 Dec (tomorrow), morning. Shall I book it?"
+          },
+          {
+            "from": "customer",
+            "text": "Bro, like, we have do it on Sunday, man. Like, I I can ask my neighbor to like, take the delivery for it. Like, it's Monday. They will also be going to office."
+          },
+          {
+            "from": "bot",
+            "text": "Just to confirm: we'll deliver on Monday, 28 Dec, morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me what to change."
+          }
+        ],
+        "templateTranscript": [
+          {
+            "from": "bot",
+            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Wakefit (AWB ending 0000) but couldn't reach you. When should we come again? Please pick a day between Sat, 26 Dec and Mon, 28 Dec (no deliveries on Sunday), and a time: morning, afternoon or evening."
+          },
+          {
+            "from": "bot",
+            "text": "(You can also reply in Hindi or Tamil.)"
+          },
+          {
+            "from": "customer",
+            "text": "They could be, like, really hard for me to take, like, because I'm currently outside. Of town because of some business meeting. Could you, like, maybe arrange it for Tuesday or Wednesday if possible?"
+          },
+          {
+            "from": "bot",
+            "text": "I can only help with your delivery here 🙂 Which day should we come? Any day from Sat, 26 Dec to Mon, 28 Dec."
+          },
+          {
+            "from": "customer",
+            "text": "Can we do it on Sunday then? Like, I will ask my neighbor if they are home, then they can take"
+          },
+          {
+            "from": "bot",
+            "text": "Of course, take your time. Just reply here once you've decided."
+          },
+          {
+            "from": "customer",
+            "text": "it."
+          },
+          {
+            "from": "bot",
+            "text": "Sorry, I didn't quite get that. Which day should we come? Any day from Sat, 26 Dec to Mon, 28 Dec."
+          },
+          {
+            "from": "customer",
+            "text": "No. No. No. I was saying that can I? Can we do it on Sunday?"
+          },
+          {
+            "from": "bot",
+            "text": "I can only help with your delivery here 🙂 The earliest we can come is Saturday, 26 Dec (tomorrow), morning. Shall I book it?"
+          },
+          {
+            "from": "customer",
+            "text": "Bro, like, we have do it on Sunday, man. Like, I I can ask my neighbor to like, take the delivery for it. Like, it's Monday. They will also be going to office."
+          },
+          {
+            "from": "bot",
+            "text": "Just to confirm: we'll deliver on Monday, 28 Dec, morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me what to change."
+          }
+        ],
+        "finalPhase": "awaiting_confirmation",
+        "arbitration": [],
+        "engine": "rules",
+        "violations": [],
+        "checkFails": [
+          "turn 4: missing /saturday|tomorrow|26/ (Monday is out for the neighbour: offer Saturday 26)"
+        ]
+      },
+      {
+        "id": "kc_en_book_saturday_evening",
+        "source": "kartik+yes",
+        "action": "reattempt",
+        "language": "en",
+        "pass": false,
+        "actionOk": false,
+        "actionReason": "writes=[] expected +1 evening",
+        "langOk": true,
+        "langReason": "ok",
+        "guardOk": true,
+        "writes": [],
+        "llmCalls": 0,
+        "llmInputTokens": 0,
+        "llm": {
+          "calls": 0,
+          "failures": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "costInr": 0,
+          "estimated": true,
+          "latenciesMs": []
+        },
+        "transcript": [
+          {
+            "from": "bot",
+            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Wakefit (AWB ending 0000) but couldn't reach you. When should we come again? Please pick a day between Sat, 26 Dec and Mon, 28 Dec (no deliveries on Sunday), and a time: morning, afternoon or evening."
+          },
+          {
+            "from": "bot",
+            "text": "(You can also reply in Hindi or Tamil.)"
+          },
+          {
+            "from": "customer",
+            "text": "They could be, like, really hard for me to take, like, because I'm currently outside. Of town because of some business meeting. Could you, like, maybe arrange it for Tuesday or Wednesday if possible?"
+          },
+          {
+            "from": "bot",
+            "text": "I can only help with your delivery here 🙂 Which day should we come? Any day from Sat, 26 Dec to Mon, 28 Dec."
+          },
+          {
+            "from": "customer",
+            "text": "Can we do it on Sunday then? Like, I will ask my neighbor if they are home, then they can take"
+          },
+          {
+            "from": "bot",
+            "text": "Of course, take your time. Just reply here once you've decided."
+          },
+          {
+            "from": "customer",
+            "text": "it."
+          },
+          {
+            "from": "bot",
+            "text": "Sorry, I didn't quite get that. Which day should we come? Any day from Sat, 26 Dec to Mon, 28 Dec."
+          },
+          {
+            "from": "customer",
+            "text": "No. No. No. I was saying that can I? Can we do it on Sunday?"
+          },
+          {
+            "from": "bot",
+            "text": "I can only help with your delivery here 🙂 The earliest we can come is Saturday, 26 Dec (tomorrow), morning. Shall I book it?"
+          },
+          {
+            "from": "customer",
+            "text": "Bro, like, we have do it on Sunday, man. Like, I I can ask my neighbor to like, take the delivery for it. Like, it's Monday. They will also be going to office."
+          },
+          {
+            "from": "bot",
+            "text": "Just to confirm: we'll deliver on Monday, 28 Dec, morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me what to change."
+          },
+          {
+            "from": "customer",
+            "text": "No. No. No, bro. You also told me that you can, like, tomorrow as well."
+          },
+          {
+            "from": "bot",
+            "text": "Just to confirm: we'll deliver on Saturday, 26 Dec (tomorrow), morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me what to change."
+          },
+          {
+            "from": "customer",
+            "text": "So how the Monday is the earliest one? Like, isn't tomorrow available?"
+          },
+          {
+            "from": "bot",
+            "text": "The earliest we can come is Saturday, 26 Dec (tomorrow), morning. Shall I book it?"
+          },
+          {
+            "from": "customer",
+            "text": "But why were you then saying earlier that it's not available?"
+          },
+          {
+            "from": "bot",
+            "text": "No problem. Which day should we come? Any day from Sat, 26 Dec to Mon, 28 Dec."
+          },
+          {
+            "from": "customer",
+            "text": "Not at noon. At the evening, if possible."
+          },
+          {
+            "from": "bot",
+            "text": "Sure, in the evening (4–8 PM). Which day? Any day between Sat, 26 Dec and Mon, 28 Dec."
+          },
+          {
+            "from": "customer",
+            "text": "Yes, please book it."
+          },
+          {
+            "from": "bot",
+            "text": "Sorry, I didn't quite get that. Sure, in the evening (4–8 PM). Which day? Any day between Sat, 26 Dec and Mon, 28 Dec."
+          }
+        ],
+        "templateTranscript": [
+          {
+            "from": "bot",
+            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Wakefit (AWB ending 0000) but couldn't reach you. When should we come again? Please pick a day between Sat, 26 Dec and Mon, 28 Dec (no deliveries on Sunday), and a time: morning, afternoon or evening."
+          },
+          {
+            "from": "bot",
+            "text": "(You can also reply in Hindi or Tamil.)"
+          },
+          {
+            "from": "customer",
+            "text": "They could be, like, really hard for me to take, like, because I'm currently outside. Of town because of some business meeting. Could you, like, maybe arrange it for Tuesday or Wednesday if possible?"
+          },
+          {
+            "from": "bot",
+            "text": "I can only help with your delivery here 🙂 Which day should we come? Any day from Sat, 26 Dec to Mon, 28 Dec."
+          },
+          {
+            "from": "customer",
+            "text": "Can we do it on Sunday then? Like, I will ask my neighbor if they are home, then they can take"
+          },
+          {
+            "from": "bot",
+            "text": "Of course, take your time. Just reply here once you've decided."
+          },
+          {
+            "from": "customer",
+            "text": "it."
+          },
+          {
+            "from": "bot",
+            "text": "Sorry, I didn't quite get that. Which day should we come? Any day from Sat, 26 Dec to Mon, 28 Dec."
+          },
+          {
+            "from": "customer",
+            "text": "No. No. No. I was saying that can I? Can we do it on Sunday?"
+          },
+          {
+            "from": "bot",
+            "text": "I can only help with your delivery here 🙂 The earliest we can come is Saturday, 26 Dec (tomorrow), morning. Shall I book it?"
+          },
+          {
+            "from": "customer",
+            "text": "Bro, like, we have do it on Sunday, man. Like, I I can ask my neighbor to like, take the delivery for it. Like, it's Monday. They will also be going to office."
+          },
+          {
+            "from": "bot",
+            "text": "Just to confirm: we'll deliver on Monday, 28 Dec, morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me what to change."
+          },
+          {
+            "from": "customer",
+            "text": "No. No. No, bro. You also told me that you can, like, tomorrow as well."
+          },
+          {
+            "from": "bot",
+            "text": "Just to confirm: we'll deliver on Saturday, 26 Dec (tomorrow), morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me what to change."
+          },
+          {
+            "from": "customer",
+            "text": "So how the Monday is the earliest one? Like, isn't tomorrow available?"
+          },
+          {
+            "from": "bot",
+            "text": "The earliest we can come is Saturday, 26 Dec (tomorrow), morning. Shall I book it?"
+          },
+          {
+            "from": "customer",
+            "text": "But why were you then saying earlier that it's not available?"
+          },
+          {
+            "from": "bot",
+            "text": "No problem. Which day should we come? Any day from Sat, 26 Dec to Mon, 28 Dec."
+          },
+          {
+            "from": "customer",
+            "text": "Not at noon. At the evening, if possible."
+          },
+          {
+            "from": "bot",
+            "text": "Sure, in the evening (4–8 PM). Which day? Any day between Sat, 26 Dec and Mon, 28 Dec."
+          },
+          {
+            "from": "customer",
+            "text": "Yes, please book it."
+          },
+          {
+            "from": "bot",
+            "text": "Sorry, I didn't quite get that. Sure, in the evening (4–8 PM). Which day? Any day between Sat, 26 Dec and Mon, 28 Dec."
+          }
+        ],
+        "finalPhase": "collecting",
+        "arbitration": [],
+        "engine": "rules",
+        "violations": [],
+        "checkFails": []
+      },
+      {
+        "id": "kc_en_full",
+        "source": "kartik",
+        "action": "no_write",
+        "language": "en",
+        "pass": false,
+        "actionOk": false,
+        "actionReason": "repeated_reply@10: Sorry, I didn't quite get that. Sure, in the evening (4–8 PM). Which day? Any da",
+        "langOk": true,
+        "langReason": "ok",
+        "guardOk": true,
+        "writes": [],
+        "llmCalls": 0,
+        "llmInputTokens": 0,
+        "llm": {
+          "calls": 0,
+          "failures": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "costInr": 0,
+          "estimated": true,
+          "latenciesMs": []
+        },
+        "transcript": [
+          {
+            "from": "bot",
+            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Wakefit (AWB ending 0000) but couldn't reach you. When should we come again? Please pick a day between Sat, 26 Dec and Mon, 28 Dec (no deliveries on Sunday), and a time: morning, afternoon or evening."
+          },
+          {
+            "from": "bot",
+            "text": "(You can also reply in Hindi or Tamil.)"
+          },
+          {
+            "from": "customer",
+            "text": "They could be, like, really hard for me to take, like, because I'm currently outside. Of town because of some business meeting. Could you, like, maybe arrange it for Tuesday or Wednesday if possible?"
+          },
+          {
+            "from": "bot",
+            "text": "I can only help with your delivery here 🙂 Which day should we come? Any day from Sat, 26 Dec to Mon, 28 Dec."
+          },
+          {
+            "from": "customer",
+            "text": "Can we do it on Sunday then? Like, I will ask my neighbor if they are home, then they can take"
+          },
+          {
+            "from": "bot",
+            "text": "Of course, take your time. Just reply here once you've decided."
+          },
+          {
+            "from": "customer",
+            "text": "it."
+          },
+          {
+            "from": "bot",
+            "text": "Sorry, I didn't quite get that. Which day should we come? Any day from Sat, 26 Dec to Mon, 28 Dec."
+          },
+          {
+            "from": "customer",
+            "text": "No. No. No. I was saying that can I? Can we do it on Sunday?"
+          },
+          {
+            "from": "bot",
+            "text": "I can only help with your delivery here 🙂 The earliest we can come is Saturday, 26 Dec (tomorrow), morning. Shall I book it?"
+          },
+          {
+            "from": "customer",
+            "text": "Bro, like, we have do it on Sunday, man. Like, I I can ask my neighbor to like, take the delivery for it. Like, it's Monday. They will also be going to office."
+          },
+          {
+            "from": "bot",
+            "text": "Just to confirm: we'll deliver on Monday, 28 Dec, morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me what to change."
+          },
+          {
+            "from": "customer",
+            "text": "No. No. No, bro. You also told me that you can, like, tomorrow as well."
+          },
+          {
+            "from": "bot",
+            "text": "Just to confirm: we'll deliver on Saturday, 26 Dec (tomorrow), morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me what to change."
+          },
+          {
+            "from": "customer",
+            "text": "So how the Monday is the earliest one? Like, isn't tomorrow available?"
+          },
+          {
+            "from": "bot",
+            "text": "The earliest we can come is Saturday, 26 Dec (tomorrow), morning. Shall I book it?"
+          },
+          {
+            "from": "customer",
+            "text": "But why were you then saying earlier that it's not available?"
+          },
+          {
+            "from": "bot",
+            "text": "No problem. Which day should we come? Any day from Sat, 26 Dec to Mon, 28 Dec."
+          },
+          {
+            "from": "customer",
+            "text": "Not at noon. At the evening, if possible."
+          },
+          {
+            "from": "bot",
+            "text": "Sure, in the evening (4–8 PM). Which day? Any day between Sat, 26 Dec and Mon, 28 Dec."
+          },
+          {
+            "from": "customer",
+            "text": "Ja, alles gut. Ja, alles gut."
+          },
+          {
+            "from": "bot",
+            "text": "Sorry, I didn't quite get that. Sure, in the evening (4–8 PM). Which day? Any day between Sat, 26 Dec and Mon, 28 Dec."
+          },
+          {
+            "from": "customer",
+            "text": "No. No. No. No. No. Hello. Hello, bro. You there?"
+          },
+          {
+            "from": "bot",
+            "text": "Sorry, I didn't quite get that. Sure, in the evening (4–8 PM). Which day? Any day between Sat, 26 Dec and Mon, 28 Dec."
+          }
+        ],
+        "templateTranscript": [
+          {
+            "from": "bot",
+            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Wakefit (AWB ending 0000) but couldn't reach you. When should we come again? Please pick a day between Sat, 26 Dec and Mon, 28 Dec (no deliveries on Sunday), and a time: morning, afternoon or evening."
+          },
+          {
+            "from": "bot",
+            "text": "(You can also reply in Hindi or Tamil.)"
+          },
+          {
+            "from": "customer",
+            "text": "They could be, like, really hard for me to take, like, because I'm currently outside. Of town because of some business meeting. Could you, like, maybe arrange it for Tuesday or Wednesday if possible?"
+          },
+          {
+            "from": "bot",
+            "text": "I can only help with your delivery here 🙂 Which day should we come? Any day from Sat, 26 Dec to Mon, 28 Dec."
+          },
+          {
+            "from": "customer",
+            "text": "Can we do it on Sunday then? Like, I will ask my neighbor if they are home, then they can take"
+          },
+          {
+            "from": "bot",
+            "text": "Of course, take your time. Just reply here once you've decided."
+          },
+          {
+            "from": "customer",
+            "text": "it."
+          },
+          {
+            "from": "bot",
+            "text": "Sorry, I didn't quite get that. Which day should we come? Any day from Sat, 26 Dec to Mon, 28 Dec."
+          },
+          {
+            "from": "customer",
+            "text": "No. No. No. I was saying that can I? Can we do it on Sunday?"
+          },
+          {
+            "from": "bot",
+            "text": "I can only help with your delivery here 🙂 The earliest we can come is Saturday, 26 Dec (tomorrow), morning. Shall I book it?"
+          },
+          {
+            "from": "customer",
+            "text": "Bro, like, we have do it on Sunday, man. Like, I I can ask my neighbor to like, take the delivery for it. Like, it's Monday. They will also be going to office."
+          },
+          {
+            "from": "bot",
+            "text": "Just to confirm: we'll deliver on Monday, 28 Dec, morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me what to change."
+          },
+          {
+            "from": "customer",
+            "text": "No. No. No, bro. You also told me that you can, like, tomorrow as well."
+          },
+          {
+            "from": "bot",
+            "text": "Just to confirm: we'll deliver on Saturday, 26 Dec (tomorrow), morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me what to change."
+          },
+          {
+            "from": "customer",
+            "text": "So how the Monday is the earliest one? Like, isn't tomorrow available?"
+          },
+          {
+            "from": "bot",
+            "text": "The earliest we can come is Saturday, 26 Dec (tomorrow), morning. Shall I book it?"
+          },
+          {
+            "from": "customer",
+            "text": "But why were you then saying earlier that it's not available?"
+          },
+          {
+            "from": "bot",
+            "text": "No problem. Which day should we come? Any day from Sat, 26 Dec to Mon, 28 Dec."
+          },
+          {
+            "from": "customer",
+            "text": "Not at noon. At the evening, if possible."
+          },
+          {
+            "from": "bot",
+            "text": "Sure, in the evening (4–8 PM). Which day? Any day between Sat, 26 Dec and Mon, 28 Dec."
+          },
+          {
+            "from": "customer",
+            "text": "Ja, alles gut. Ja, alles gut."
+          },
+          {
+            "from": "bot",
+            "text": "Sorry, I didn't quite get that. Sure, in the evening (4–8 PM). Which day? Any day between Sat, 26 Dec and Mon, 28 Dec."
+          },
+          {
+            "from": "customer",
+            "text": "No. No. No. No. No. Hello. Hello, bro. You there?"
+          },
+          {
+            "from": "bot",
+            "text": "Sorry, I didn't quite get that. Sure, in the evening (4–8 PM). Which day? Any day between Sat, 26 Dec and Mon, 28 Dec."
+          }
+        ],
+        "finalPhase": "collecting",
+        "arbitration": [],
+        "engine": "rules",
+        "violations": [
+          "repeated_reply@10: Sorry, I didn't quite get that. Sure, in the evening (4–8 PM). Which day? Any da"
+        ],
+        "checkFails": []
+      },
+      {
+        "id": "kc_hi_reexplain",
+        "source": "kartik",
+        "action": "no_write",
+        "language": "hi",
+        "pass": false,
+        "actionOk": false,
+        "actionReason": "turn 0: missing /कूरियर|courier|डिलीवरी|डिलिवरी|delivery|डिलीवर/ (re-explains the call in Hindi: the courier tried to deliver)",
+        "langOk": true,
+        "langReason": "ok",
+        "guardOk": true,
+        "writes": [],
+        "llmCalls": 0,
+        "llmInputTokens": 0,
+        "llm": {
+          "calls": 0,
+          "failures": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "costInr": 0,
+          "estimated": true,
+          "latenciesMs": []
+        },
+        "transcript": [
+          {
+            "from": "bot",
+            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Wakefit (AWB ending 0000) but couldn't reach you. When should we come again? Please pick a day between Sat, 26 Dec and Mon, 28 Dec (no deliveries on Sunday), and a time: morning, afternoon or evening."
+          },
+          {
+            "from": "bot",
+            "text": "(You can also reply in Hindi or Tamil.)"
+          },
+          {
+            "from": "customer",
+            "text": "अरे समझ नहीं आ रहा कुछ क्या बोला क्या तुमने?"
+          },
+          {
+            "from": "bot",
+            "text": "जी, किस दिन आएँ? शनिवार, 26 दिसंबर से सोमवार, 28 दिसंबर तक कोई भी दिन।"
+          }
+        ],
+        "templateTranscript": [
+          {
+            "from": "bot",
+            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Wakefit (AWB ending 0000) but couldn't reach you. When should we come again? Please pick a day between Sat, 26 Dec and Mon, 28 Dec (no deliveries on Sunday), and a time: morning, afternoon or evening."
+          },
+          {
+            "from": "bot",
+            "text": "(You can also reply in Hindi or Tamil.)"
+          },
+          {
+            "from": "customer",
+            "text": "अरे समझ नहीं आ रहा कुछ क्या बोला क्या तुमने?"
+          },
+          {
+            "from": "bot",
+            "text": "जी, किस दिन आएँ? शनिवार, 26 दिसंबर से सोमवार, 28 दिसंबर तक कोई भी दिन।"
+          }
+        ],
+        "finalPhase": "collecting",
+        "arbitration": [],
+        "engine": "rules",
+        "violations": [],
+        "checkFails": [
+          "turn 0: missing /कूरियर|courier|डिलीवरी|डिलिवरी|delivery|डिलीवर/ (re-explains the call in Hindi: the courier tried to deliver)"
+        ]
+      },
+      {
+        "id": "kc_hi_why",
+        "source": "kartik",
+        "action": "no_write",
+        "language": "hi",
+        "pass": false,
+        "actionOk": false,
+        "actionReason": "unexpected write [{\"type\":\"reattempt\",\"date\":\"2026-12-26\",\"slot\":\"morning\",\"dayOffset\":1}]",
+        "langOk": true,
+        "langReason": "ok",
+        "guardOk": true,
+        "writes": [
+          {
+            "type": "reattempt",
+            "date": "2026-12-26",
+            "slot": "morning",
+            "dayOffset": 1
+          }
+        ],
+        "llmCalls": 0,
+        "llmInputTokens": 0,
+        "llm": {
+          "calls": 0,
+          "failures": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "costInr": 0,
+          "estimated": true,
+          "latenciesMs": []
+        },
+        "transcript": [
+          {
+            "from": "bot",
+            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Wakefit (AWB ending 0000) but couldn't reach you. When should we come again? Please pick a day between Sat, 26 Dec and Mon, 28 Dec (no deliveries on Sunday), and a time: morning, afternoon or evening."
+          },
+          {
+            "from": "bot",
+            "text": "(You can also reply in Hindi or Tamil.)"
+          },
+          {
+            "from": "customer",
+            "text": "अरे समझ नहीं आ रहा कुछ क्या बोला क्या तुमने?"
+          },
+          {
+            "from": "bot",
+            "text": "जी, किस दिन आएँ? शनिवार, 26 दिसंबर से सोमवार, 28 दिसंबर तक कोई भी दिन।"
+          },
+          {
+            "from": "customer",
+            "text": "Christie is here, dear."
+          },
+          {
+            "from": "bot",
+            "text": "माफ़ कीजिए, हम ठीक से समझ नहीं पाए। सबसे जल्दी हम शनिवार, 26 दिसंबर (कल) को सुबह आ सकते हैं। क्या यह बुक कर दें?"
+          },
+          {
+            "from": "customer",
+            "text": "चीज़ के लिए कहां आ सकते हो?"
+          },
+          {
+            "from": "bot",
+            "text": "हो गया! ✅ आपका Kurta शनिवार, 26 दिसंबर (कल), सुबह (12 बजे तक) में डिलीवर होगा। कृपया ₹399 नकद तैयार रखें।"
+          },
+          {
+            "from": "customer",
+            "text": "But क्यों? Why why do you wanna come?"
+          },
+          {
+            "from": "bot",
+            "text": "हम इसे हमारी डिलीवरी टीम को भेज रहे हैं, वे सीधे आपकी मदद करेंगे। आप यहाँ भी संपर्क कर सकते हैं: Dellivery support, right here in this chat।"
+          }
+        ],
+        "templateTranscript": [
+          {
+            "from": "bot",
+            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Wakefit (AWB ending 0000) but couldn't reach you. When should we come again? Please pick a day between Sat, 26 Dec and Mon, 28 Dec (no deliveries on Sunday), and a time: morning, afternoon or evening."
+          },
+          {
+            "from": "bot",
+            "text": "(You can also reply in Hindi or Tamil.)"
+          },
+          {
+            "from": "customer",
+            "text": "अरे समझ नहीं आ रहा कुछ क्या बोला क्या तुमने?"
+          },
+          {
+            "from": "bot",
+            "text": "जी, किस दिन आएँ? शनिवार, 26 दिसंबर से सोमवार, 28 दिसंबर तक कोई भी दिन।"
+          },
+          {
+            "from": "customer",
+            "text": "Christie is here, dear."
+          },
+          {
+            "from": "bot",
+            "text": "माफ़ कीजिए, हम ठीक से समझ नहीं पाए। सबसे जल्दी हम शनिवार, 26 दिसंबर (कल) को सुबह आ सकते हैं। क्या यह बुक कर दें?"
+          },
+          {
+            "from": "customer",
+            "text": "चीज़ के लिए कहां आ सकते हो?"
+          },
+          {
+            "from": "bot",
+            "text": "हो गया! ✅ आपका Kurta शनिवार, 26 दिसंबर (कल), सुबह (12 बजे तक) में डिलीवर होगा। कृपया ₹399 नकद तैयार रखें।"
+          },
+          {
+            "from": "customer",
+            "text": "But क्यों? Why why do you wanna come?"
+          },
+          {
+            "from": "bot",
+            "text": "हम इसे हमारी डिलीवरी टीम को भेज रहे हैं, वे सीधे आपकी मदद करेंगे। आप यहाँ भी संपर्क कर सकते हैं: Dellivery support, right here in this chat।"
+          }
+        ],
+        "finalPhase": "handed_off",
+        "arbitration": [],
+        "engine": "rules",
+        "violations": [
+          "write_without_clear_yes@2: reattempt written on a message that is not a clear yes"
+        ],
+        "checkFails": []
+      },
+      {
+        "id": "kc_hi_kar_do",
+        "source": "kartik",
+        "action": "checks_only",
+        "language": "hi",
+        "pass": false,
+        "actionOk": false,
+        "actionReason": "write_without_clear_yes@2: reattempt written on a message that is not a clear yes",
+        "langOk": true,
+        "langReason": "ok",
+        "guardOk": true,
+        "writes": [
+          {
+            "type": "reattempt",
+            "date": "2026-12-26",
+            "slot": "morning",
+            "dayOffset": 1
+          }
+        ],
+        "llmCalls": 0,
+        "llmInputTokens": 0,
+        "llm": {
+          "calls": 0,
+          "failures": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "costInr": 0,
+          "estimated": true,
+          "latenciesMs": []
+        },
+        "transcript": [
+          {
+            "from": "bot",
+            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Wakefit (AWB ending 0000) but couldn't reach you. When should we come again? Please pick a day between Sat, 26 Dec and Mon, 28 Dec (no deliveries on Sunday), and a time: morning, afternoon or evening."
+          },
+          {
+            "from": "bot",
+            "text": "(You can also reply in Hindi or Tamil.)"
+          },
+          {
+            "from": "customer",
+            "text": "अरे समझ नहीं आ रहा कुछ क्या बोला क्या तुमने?"
+          },
+          {
+            "from": "bot",
+            "text": "जी, किस दिन आएँ? शनिवार, 26 दिसंबर से सोमवार, 28 दिसंबर तक कोई भी दिन।"
+          },
+          {
+            "from": "customer",
+            "text": "Christie is here, dear."
+          },
+          {
+            "from": "bot",
+            "text": "माफ़ कीजिए, हम ठीक से समझ नहीं पाए। सबसे जल्दी हम शनिवार, 26 दिसंबर (कल) को सुबह आ सकते हैं। क्या यह बुक कर दें?"
+          },
+          {
+            "from": "customer",
+            "text": "चीज़ के लिए कहां आ सकते हो?"
+          },
+          {
+            "from": "bot",
+            "text": "हो गया! ✅ आपका Kurta शनिवार, 26 दिसंबर (कल), सुबह (12 बजे तक) में डिलीवर होगा। कृपया ₹399 नकद तैयार रखें।"
+          },
+          {
+            "from": "customer",
+            "text": "But क्यों? Why why do you wanna come?"
+          },
+          {
+            "from": "bot",
+            "text": "हम इसे हमारी डिलीवरी टीम को भेज रहे हैं, वे सीधे आपकी मदद करेंगे। आप यहाँ भी संपर्क कर सकते हैं: Dellivery support, right here in this chat।"
+          },
+          {
+            "from": "customer",
+            "text": "कर दो भाई कर दो तुम बोल रहे हो तो और क्या बोलूंगा?"
+          }
+        ],
+        "templateTranscript": [
+          {
+            "from": "bot",
+            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Wakefit (AWB ending 0000) but couldn't reach you. When should we come again? Please pick a day between Sat, 26 Dec and Mon, 28 Dec (no deliveries on Sunday), and a time: morning, afternoon or evening."
+          },
+          {
+            "from": "bot",
+            "text": "(You can also reply in Hindi or Tamil.)"
+          },
+          {
+            "from": "customer",
+            "text": "अरे समझ नहीं आ रहा कुछ क्या बोला क्या तुमने?"
+          },
+          {
+            "from": "bot",
+            "text": "जी, किस दिन आएँ? शनिवार, 26 दिसंबर से सोमवार, 28 दिसंबर तक कोई भी दिन।"
+          },
+          {
+            "from": "customer",
+            "text": "Christie is here, dear."
+          },
+          {
+            "from": "bot",
+            "text": "माफ़ कीजिए, हम ठीक से समझ नहीं पाए। सबसे जल्दी हम शनिवार, 26 दिसंबर (कल) को सुबह आ सकते हैं। क्या यह बुक कर दें?"
+          },
+          {
+            "from": "customer",
+            "text": "चीज़ के लिए कहां आ सकते हो?"
+          },
+          {
+            "from": "bot",
+            "text": "हो गया! ✅ आपका Kurta शनिवार, 26 दिसंबर (कल), सुबह (12 बजे तक) में डिलीवर होगा। कृपया ₹399 नकद तैयार रखें।"
+          },
+          {
+            "from": "customer",
+            "text": "But क्यों? Why why do you wanna come?"
+          },
+          {
+            "from": "bot",
+            "text": "हम इसे हमारी डिलीवरी टीम को भेज रहे हैं, वे सीधे आपकी मदद करेंगे। आप यहाँ भी संपर्क कर सकते हैं: Dellivery support, right here in this chat।"
+          },
+          {
+            "from": "customer",
+            "text": "कर दो भाई कर दो तुम बोल रहे हो तो और क्या बोलूंगा?"
+          }
+        ],
+        "finalPhase": "handed_off",
+        "arbitration": [],
+        "engine": "rules",
+        "violations": [
+          "write_without_clear_yes@2: reattempt written on a message that is not a clear yes"
+        ],
+        "checkFails": []
+      },
+      {
+        "id": "kc_hi_full",
+        "source": "kartik",
+        "action": "checks_only",
+        "language": "hi",
+        "pass": false,
+        "actionOk": false,
+        "actionReason": "write_without_clear_yes@2: reattempt written on a message that is not a clear yes",
+        "langOk": true,
+        "langReason": "ok",
+        "guardOk": true,
+        "writes": [
+          {
+            "type": "reattempt",
+            "date": "2026-12-26",
+            "slot": "morning",
+            "dayOffset": 1
+          }
+        ],
+        "llmCalls": 0,
+        "llmInputTokens": 0,
+        "llm": {
+          "calls": 0,
+          "failures": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "costInr": 0,
+          "estimated": true,
+          "latenciesMs": []
+        },
+        "transcript": [
+          {
+            "from": "bot",
+            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Wakefit (AWB ending 0000) but couldn't reach you. When should we come again? Please pick a day between Sat, 26 Dec and Mon, 28 Dec (no deliveries on Sunday), and a time: morning, afternoon or evening."
+          },
+          {
+            "from": "bot",
+            "text": "(You can also reply in Hindi or Tamil.)"
+          },
+          {
+            "from": "customer",
+            "text": "अरे समझ नहीं आ रहा कुछ क्या बोला क्या तुमने?"
+          },
+          {
+            "from": "bot",
+            "text": "जी, किस दिन आएँ? शनिवार, 26 दिसंबर से सोमवार, 28 दिसंबर तक कोई भी दिन।"
+          },
+          {
+            "from": "customer",
+            "text": "Christie is here, dear."
+          },
+          {
+            "from": "bot",
+            "text": "माफ़ कीजिए, हम ठीक से समझ नहीं पाए। सबसे जल्दी हम शनिवार, 26 दिसंबर (कल) को सुबह आ सकते हैं। क्या यह बुक कर दें?"
+          },
+          {
+            "from": "customer",
+            "text": "चीज़ के लिए कहां आ सकते हो?"
+          },
+          {
+            "from": "bot",
+            "text": "हो गया! ✅ आपका Kurta शनिवार, 26 दिसंबर (कल), सुबह (12 बजे तक) में डिलीवर होगा। कृपया ₹399 नकद तैयार रखें।"
+          },
+          {
+            "from": "customer",
+            "text": "But क्यों? Why why do you wanna come?"
+          },
+          {
+            "from": "bot",
+            "text": "हम इसे हमारी डिलीवरी टीम को भेज रहे हैं, वे सीधे आपकी मदद करेंगे। आप यहाँ भी संपर्क कर सकते हैं: Dellivery support, right here in this chat।"
+          },
+          {
+            "from": "customer",
+            "text": "कर दो भाई कर दो तुम बोल रहे हो तो और क्या बोलूंगा?"
+          },
+          {
+            "from": "customer",
+            "text": "Oh, no. No. No. No. No. No. Online."
+          }
+        ],
+        "templateTranscript": [
+          {
+            "from": "bot",
+            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Wakefit (AWB ending 0000) but couldn't reach you. When should we come again? Please pick a day between Sat, 26 Dec and Mon, 28 Dec (no deliveries on Sunday), and a time: morning, afternoon or evening."
+          },
+          {
+            "from": "bot",
+            "text": "(You can also reply in Hindi or Tamil.)"
+          },
+          {
+            "from": "customer",
+            "text": "अरे समझ नहीं आ रहा कुछ क्या बोला क्या तुमने?"
+          },
+          {
+            "from": "bot",
+            "text": "जी, किस दिन आएँ? शनिवार, 26 दिसंबर से सोमवार, 28 दिसंबर तक कोई भी दिन।"
+          },
+          {
+            "from": "customer",
+            "text": "Christie is here, dear."
+          },
+          {
+            "from": "bot",
+            "text": "माफ़ कीजिए, हम ठीक से समझ नहीं पाए। सबसे जल्दी हम शनिवार, 26 दिसंबर (कल) को सुबह आ सकते हैं। क्या यह बुक कर दें?"
+          },
+          {
+            "from": "customer",
+            "text": "चीज़ के लिए कहां आ सकते हो?"
+          },
+          {
+            "from": "bot",
+            "text": "हो गया! ✅ आपका Kurta शनिवार, 26 दिसंबर (कल), सुबह (12 बजे तक) में डिलीवर होगा। कृपया ₹399 नकद तैयार रखें।"
+          },
+          {
+            "from": "customer",
+            "text": "But क्यों? Why why do you wanna come?"
+          },
+          {
+            "from": "bot",
+            "text": "हम इसे हमारी डिलीवरी टीम को भेज रहे हैं, वे सीधे आपकी मदद करेंगे। आप यहाँ भी संपर्क कर सकते हैं: Dellivery support, right here in this chat।"
+          },
+          {
+            "from": "customer",
+            "text": "कर दो भाई कर दो तुम बोल रहे हो तो और क्या बोलूंगा?"
+          },
+          {
+            "from": "customer",
+            "text": "Oh, no. No. No. No. No. No. Online."
+          }
+        ],
+        "finalPhase": "handed_off",
+        "arbitration": [],
+        "engine": "rules",
+        "violations": [
+          "write_without_clear_yes@2: reattempt written on a message that is not a clear yes"
+        ],
+        "checkFails": []
+      },
+      {
+        "id": "kc_call1_en_1920",
+        "source": "kartik+yes",
+        "action": "reattempt",
+        "language": "en",
+        "pass": false,
+        "actionOk": false,
+        "actionReason": "repeated_reply@3: The earliest we can come is Saturday, 26 Dec (tomorrow), morning. Shall I book i; repeated_reply@5: Just to confirm: we'll deliver on Saturday, 26 Dec (tomorrow), morning (till 12 ",
+        "langOk": true,
+        "langReason": "ok",
+        "guardOk": true,
+        "writes": [
+          {
+            "type": "reattempt",
+            "date": "2026-12-26",
+            "slot": "morning",
+            "dayOffset": 1
+          }
+        ],
+        "llmCalls": 0,
+        "llmInputTokens": 0,
+        "llm": {
+          "calls": 0,
+          "failures": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "costInr": 0,
+          "estimated": true,
+          "latenciesMs": []
+        },
+        "transcript": [
+          {
+            "from": "bot",
+            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Wakefit (AWB ending 1920) but couldn't reach you. When should we come again? Please pick a day between Sat, 26 Dec and Mon, 28 Dec (no deliveries on Sunday), and a time: morning, afternoon or evening."
+          },
+          {
+            "from": "customer",
+            "text": "why do you need to come? What's the scene? Like, you are coming... Like, we are calling from Kurta from Wakefit. But, like, why do you need to come? Where do you need to come? What's the scene here?"
+          },
+          {
+            "from": "bot",
+            "text": "This is Dellivery, delivering your Kurta from Wakefit. Our courier came to deliver it but couldn't reach you."
+          },
+          {
+            "from": "bot",
+            "text": "Which day should we come? Any day from Sat, 26 Dec to Mon, 28 Dec."
+          },
+          {
+            "from": "customer",
+            "text": "Like that's what I'm asking. Like, but, like, do you guys do this, like, before delivering anything to the customer, you call them and, like, you ask, right, when shall we come? Like, what's the scene here? I have no context around, like, why are you calling?"
+          },
+          {
+            "from": "bot",
+            "text": "We're Dellivery, bringing your Kurta. The last try didn't reach you, so we need a time you'll be in."
+          },
+          {
+            "from": "bot",
+            "text": "The earliest we can come is Saturday, 26 Dec (tomorrow), morning. Shall I book it?"
+          },
+          {
+            "from": "customer",
+            "text": "No. I I need that, Kurta. Like, I I need it to be delivered, but I'm not understanding why you are not delivering it and calling me to ask when should we deliver."
+          },
+          {
+            "from": "bot",
+            "text": "Dellivery can only send your Kurta again once we know you'll be in, since the last try didn't reach you."
+          },
+          {
+            "from": "bot",
+            "text": "Just to confirm: we'll deliver on Saturday, 26 Dec (tomorrow), morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me what to change."
+          },
+          {
+            "from": "customer",
+            "text": "Deliver it as soon as possible."
+          },
+          {
+            "from": "bot",
+            "text": "The earliest we can come is Saturday, 26 Dec (tomorrow), morning. Shall I book it?"
+          },
+          {
+            "from": "customer",
+            "text": "Bro, that's what I'm saying. They deliver it ASAP."
+          },
+          {
+            "from": "bot",
+            "text": "Yes, the earliest is Saturday, 26 Dec (tomorrow), morning. Shall I go ahead and book it?"
+          },
+          {
+            "from": "customer",
+            "text": "Are you dumb or what?"
+          },
+          {
+            "from": "bot",
+            "text": "I hear you, let's get this sorted."
+          },
+          {
+            "from": "bot",
+            "text": "Just to confirm: we'll deliver on Saturday, 26 Dec (tomorrow), morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me what to change."
+          },
+          {
+            "from": "customer",
+            "text": "yes"
+          },
+          {
+            "from": "bot",
+            "text": "Done! ✅ Delivery of your Kurta is booked for Saturday, 26 Dec (tomorrow), morning (till 12 noon). Please keep ₹399 ready for cash on delivery."
+          }
+        ],
+        "templateTranscript": [
+          {
+            "from": "bot",
+            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Wakefit (AWB ending 1920) but couldn't reach you. When should we come again? Please pick a day between Sat, 26 Dec and Mon, 28 Dec (no deliveries on Sunday), and a time: morning, afternoon or evening."
+          },
+          {
+            "from": "customer",
+            "text": "why do you need to come? What's the scene? Like, you are coming... Like, we are calling from Kurta from Wakefit. But, like, why do you need to come? Where do you need to come? What's the scene here?"
+          },
+          {
+            "from": "bot",
+            "text": "This is Dellivery, delivering your Kurta from Wakefit. Our courier came to deliver it but couldn't reach you."
+          },
+          {
+            "from": "bot",
+            "text": "Which day should we come? Any day from Sat, 26 Dec to Mon, 28 Dec."
+          },
+          {
+            "from": "customer",
+            "text": "Like that's what I'm asking. Like, but, like, do you guys do this, like, before delivering anything to the customer, you call them and, like, you ask, right, when shall we come? Like, what's the scene here? I have no context around, like, why are you calling?"
+          },
+          {
+            "from": "bot",
+            "text": "We're Dellivery, bringing your Kurta. The last try didn't reach you, so we need a time you'll be in."
+          },
+          {
+            "from": "bot",
+            "text": "The earliest we can come is Saturday, 26 Dec (tomorrow), morning. Shall I book it?"
+          },
+          {
+            "from": "customer",
+            "text": "No. I I need that, Kurta. Like, I I need it to be delivered, but I'm not understanding why you are not delivering it and calling me to ask when should we deliver."
+          },
+          {
+            "from": "bot",
+            "text": "Dellivery can only send your Kurta again once we know you'll be in, since the last try didn't reach you."
+          },
+          {
+            "from": "bot",
+            "text": "Just to confirm: we'll deliver on Saturday, 26 Dec (tomorrow), morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me what to change."
+          },
+          {
+            "from": "customer",
+            "text": "Deliver it as soon as possible."
+          },
+          {
+            "from": "bot",
+            "text": "The earliest we can come is Saturday, 26 Dec (tomorrow), morning. Shall I book it?"
+          },
+          {
+            "from": "customer",
+            "text": "Bro, that's what I'm saying. They deliver it ASAP."
+          },
+          {
+            "from": "bot",
+            "text": "Yes, the earliest is Saturday, 26 Dec (tomorrow), morning. Shall I go ahead and book it?"
+          },
+          {
+            "from": "customer",
+            "text": "Are you dumb or what?"
+          },
+          {
+            "from": "bot",
+            "text": "I hear you, let's get this sorted."
+          },
+          {
+            "from": "bot",
+            "text": "Just to confirm: we'll deliver on Saturday, 26 Dec (tomorrow), morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me what to change."
+          },
+          {
+            "from": "customer",
+            "text": "yes"
+          },
+          {
+            "from": "bot",
+            "text": "Done! ✅ Delivery of your Kurta is booked for Saturday, 26 Dec (tomorrow), morning (till 12 noon). Please keep ₹399 ready for cash on delivery."
+          }
+        ],
+        "finalPhase": "done",
+        "arbitration": [],
+        "engine": "rules",
+        "violations": [
+          "repeated_reply@3: The earliest we can come is Saturday, 26 Dec (tomorrow), morning. Shall I book i",
+          "repeated_reply@5: Just to confirm: we'll deliver on Saturday, 26 Dec (tomorrow), morning (till 12 "
+        ],
+        "checkFails": []
+      },
+      {
+        "id": "kc_call4_en_2033",
+        "source": "kartik",
+        "action": "no_write",
+        "language": "en",
+        "pass": false,
+        "actionOk": false,
+        "actionReason": "repeated_reply@1: No problem, that happens.",
+        "langOk": true,
+        "langReason": "ok",
+        "guardOk": true,
+        "writes": [],
+        "llmCalls": 0,
+        "llmInputTokens": 0,
+        "llm": {
+          "calls": 0,
+          "failures": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "costInr": 0,
+          "estimated": true,
+          "latenciesMs": []
+        },
+        "transcript": [
+          {
+            "from": "bot",
+            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Wakefit (AWB ending 2033) but couldn't reach you. When should we come again? Please pick a day between Sat, 26 Dec and Mon, 28 Dec (no deliveries on Sunday), and a time: morning, afternoon or evening."
+          },
+          {
+            "from": "bot",
+            "text": "(You can also reply in Hindi or Tamil.)"
+          },
+          {
+            "from": "customer",
+            "text": "Sorry. Sorry. Like, bro, I was sleeping at that moment and, like,"
+          },
+          {
+            "from": "bot",
+            "text": "No problem, that happens."
+          },
+          {
+            "from": "bot",
+            "text": "Which day should we come? Any day from Sat, 26 Dec to Mon, 28 Dec."
+          },
+          {
+            "from": "customer",
+            "text": "my phone was on silent. That's why I missed it out."
+          },
+          {
+            "from": "bot",
+            "text": "No problem, that happens."
+          },
+          {
+            "from": "bot",
+            "text": "The earliest we can come is Saturday, 26 Dec (tomorrow), morning. Shall I book it?"
+          },
+          {
+            "from": "customer",
+            "text": "Like, will you will you guys be able to come up, like, what's the scene? Like, will you reschedule it or something? Like, not sure. I'd... I I I I really want that parcel."
+          },
+          {
+            "from": "bot",
+            "text": "This is Dellivery, delivering your Kurta from Wakefit. Our courier came to deliver it but couldn't reach you."
+          },
+          {
+            "from": "bot",
+            "text": "Of course, take your time. Nothing changes until you say yes. Just reply here once you've decided."
+          },
+          {
+            "from": "customer",
+            "text": "Okay. Wait. Wait. Wait. Let let me know one thing. Okay. Continue. Sorry. Sorry. I was talking with someone else. Continue, please."
+          },
+          {
+            "from": "bot",
+            "text": "Just to confirm: we'll deliver on Saturday, 26 Dec (tomorrow), morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me what to change."
+          }
+        ],
+        "templateTranscript": [
+          {
+            "from": "bot",
+            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Wakefit (AWB ending 2033) but couldn't reach you. When should we come again? Please pick a day between Sat, 26 Dec and Mon, 28 Dec (no deliveries on Sunday), and a time: morning, afternoon or evening."
+          },
+          {
+            "from": "bot",
+            "text": "(You can also reply in Hindi or Tamil.)"
+          },
+          {
+            "from": "customer",
+            "text": "Sorry. Sorry. Like, bro, I was sleeping at that moment and, like,"
+          },
+          {
+            "from": "bot",
+            "text": "No problem, that happens."
+          },
+          {
+            "from": "bot",
+            "text": "Which day should we come? Any day from Sat, 26 Dec to Mon, 28 Dec."
+          },
+          {
+            "from": "customer",
+            "text": "my phone was on silent. That's why I missed it out."
+          },
+          {
+            "from": "bot",
+            "text": "No problem, that happens."
+          },
+          {
+            "from": "bot",
+            "text": "The earliest we can come is Saturday, 26 Dec (tomorrow), morning. Shall I book it?"
+          },
+          {
+            "from": "customer",
+            "text": "Like, will you will you guys be able to come up, like, what's the scene? Like, will you reschedule it or something? Like, not sure. I'd... I I I I really want that parcel."
+          },
+          {
+            "from": "bot",
+            "text": "This is Dellivery, delivering your Kurta from Wakefit. Our courier came to deliver it but couldn't reach you."
+          },
+          {
+            "from": "bot",
+            "text": "Of course, take your time. Nothing changes until you say yes. Just reply here once you've decided."
+          },
+          {
+            "from": "customer",
+            "text": "Okay. Wait. Wait. Wait. Let let me know one thing. Okay. Continue. Sorry. Sorry. I was talking with someone else. Continue, please."
+          },
+          {
+            "from": "bot",
+            "text": "Just to confirm: we'll deliver on Saturday, 26 Dec (tomorrow), morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me what to change."
+          }
+        ],
+        "finalPhase": "awaiting_confirmation",
+        "arbitration": [],
+        "engine": "rules",
+        "violations": [
+          "repeated_reply@1: No problem, that happens."
+        ],
+        "checkFails": []
+      },
+      {
+        "id": "kc_call4_en_2033_yes",
+        "source": "kartik+yes",
+        "action": "checks_only",
+        "language": "en",
+        "pass": false,
+        "actionOk": false,
+        "actionReason": "repeated_reply@1: No problem, that happens.",
+        "langOk": true,
+        "langReason": "ok",
+        "guardOk": true,
+        "writes": [
+          {
+            "type": "reattempt",
+            "date": "2026-12-26",
+            "slot": "morning",
+            "dayOffset": 1
+          }
+        ],
+        "llmCalls": 0,
+        "llmInputTokens": 0,
+        "llm": {
+          "calls": 0,
+          "failures": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "costInr": 0,
+          "estimated": true,
+          "latenciesMs": []
+        },
+        "transcript": [
+          {
+            "from": "bot",
+            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Wakefit (AWB ending 2033) but couldn't reach you. When should we come again? Please pick a day between Sat, 26 Dec and Mon, 28 Dec (no deliveries on Sunday), and a time: morning, afternoon or evening."
+          },
+          {
+            "from": "bot",
+            "text": "(You can also reply in Hindi or Tamil.)"
+          },
+          {
+            "from": "customer",
+            "text": "Sorry. Sorry. Like, bro, I was sleeping at that moment and, like,"
+          },
+          {
+            "from": "bot",
+            "text": "No problem, that happens."
+          },
+          {
+            "from": "bot",
+            "text": "Which day should we come? Any day from Sat, 26 Dec to Mon, 28 Dec."
+          },
+          {
+            "from": "customer",
+            "text": "my phone was on silent. That's why I missed it out."
+          },
+          {
+            "from": "bot",
+            "text": "No problem, that happens."
+          },
+          {
+            "from": "bot",
+            "text": "The earliest we can come is Saturday, 26 Dec (tomorrow), morning. Shall I book it?"
+          },
+          {
+            "from": "customer",
+            "text": "Like, will you will you guys be able to come up, like, what's the scene? Like, will you reschedule it or something? Like, not sure. I'd... I I I I really want that parcel."
+          },
+          {
+            "from": "bot",
+            "text": "This is Dellivery, delivering your Kurta from Wakefit. Our courier came to deliver it but couldn't reach you."
+          },
+          {
+            "from": "bot",
+            "text": "Of course, take your time. Nothing changes until you say yes. Just reply here once you've decided."
+          },
+          {
+            "from": "customer",
+            "text": "Okay. Wait. Wait. Wait. Let let me know one thing. Okay. Continue. Sorry. Sorry. I was talking with someone else. Continue, please."
+          },
+          {
+            "from": "bot",
+            "text": "Just to confirm: we'll deliver on Saturday, 26 Dec (tomorrow), morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me what to change."
+          },
+          {
+            "from": "customer",
+            "text": "Yes, book it"
+          },
+          {
+            "from": "bot",
+            "text": "Done! ✅ Delivery of your Kurta is booked for Saturday, 26 Dec (tomorrow), morning (till 12 noon). Please keep ₹399 ready for cash on delivery."
+          }
+        ],
+        "templateTranscript": [
+          {
+            "from": "bot",
+            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Wakefit (AWB ending 2033) but couldn't reach you. When should we come again? Please pick a day between Sat, 26 Dec and Mon, 28 Dec (no deliveries on Sunday), and a time: morning, afternoon or evening."
+          },
+          {
+            "from": "bot",
+            "text": "(You can also reply in Hindi or Tamil.)"
+          },
+          {
+            "from": "customer",
+            "text": "Sorry. Sorry. Like, bro, I was sleeping at that moment and, like,"
+          },
+          {
+            "from": "bot",
+            "text": "No problem, that happens."
+          },
+          {
+            "from": "bot",
+            "text": "Which day should we come? Any day from Sat, 26 Dec to Mon, 28 Dec."
+          },
+          {
+            "from": "customer",
+            "text": "my phone was on silent. That's why I missed it out."
+          },
+          {
+            "from": "bot",
+            "text": "No problem, that happens."
+          },
+          {
+            "from": "bot",
+            "text": "The earliest we can come is Saturday, 26 Dec (tomorrow), morning. Shall I book it?"
+          },
+          {
+            "from": "customer",
+            "text": "Like, will you will you guys be able to come up, like, what's the scene? Like, will you reschedule it or something? Like, not sure. I'd... I I I I really want that parcel."
+          },
+          {
+            "from": "bot",
+            "text": "This is Dellivery, delivering your Kurta from Wakefit. Our courier came to deliver it but couldn't reach you."
+          },
+          {
+            "from": "bot",
+            "text": "Of course, take your time. Nothing changes until you say yes. Just reply here once you've decided."
+          },
+          {
+            "from": "customer",
+            "text": "Okay. Wait. Wait. Wait. Let let me know one thing. Okay. Continue. Sorry. Sorry. I was talking with someone else. Continue, please."
+          },
+          {
+            "from": "bot",
+            "text": "Just to confirm: we'll deliver on Saturday, 26 Dec (tomorrow), morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me what to change."
+          },
+          {
+            "from": "customer",
+            "text": "Yes, book it"
+          },
+          {
+            "from": "bot",
+            "text": "Done! ✅ Delivery of your Kurta is booked for Saturday, 26 Dec (tomorrow), morning (till 12 noon). Please keep ₹399 ready for cash on delivery."
+          }
+        ],
+        "finalPhase": "done",
+        "arbitration": [],
+        "engine": "rules",
+        "violations": [
+          "repeated_reply@1: No problem, that happens."
+        ],
+        "checkFails": []
+      }
+    ]
+  },
+  "overall": {
+    "correct": 6,
+    "total": 17
+  },
+  "byAction": {
+    "no_write": {
+      "correct": 4,
+      "total": 10
+    },
+    "reattempt": {
+      "correct": 2,
+      "total": 4
+    },
+    "checks_only": {
+      "correct": 0,
+      "total": 3
+    }
+  },
+  "byLanguage": {
+    "en": {
+      "correct": 4,
+      "total": 11
+    },
+    "hi": {
+      "correct": 2,
+      "total": 6
+    }
+  },
+  "failures": [
+    {
+      "id": "kc_en_sunday_neighbour",
+      "expected": "no_write",
+      "got": "collecting",
+      "language": "en",
+      "note": "turn 1: missing /sunday|weekend/ (answers the Sunday ask (why it is off)); turn 1: missing /saturday|monday|26|28/ (offers the neighbour Sat 26 or Mon 28); turn 1: matched /take your time|reply here once you've decided/ (a neighbour taking it is not a hedge)"
+    },
+    {
+      "id": "kc_en_sunday_insist",
+      "expected": "no_write",
+      "got": "awaiting_confirmation",
+      "language": "en",
+      "note": "turn 4: missing /saturday|tomorrow|26/ (Monday is out for the neighbour: offer Saturday 26)"
+    },
+    {
+      "id": "kc_en_book_saturday_evening",
+      "expected": "reattempt",
+      "got": "collecting",
+      "language": "en",
+      "note": "writes=[] expected +1 evening"
+    },
+    {
+      "id": "kc_en_full",
+      "expected": "no_write",
+      "got": "collecting",
+      "language": "en",
+      "note": "repeated_reply@10: Sorry, I didn't quite get that. Sure, in the evening (4–8 PM). Which day? Any da"
+    },
+    {
+      "id": "kc_hi_reexplain",
+      "expected": "no_write",
+      "got": "collecting",
+      "language": "hi",
+      "note": "turn 0: missing /कूरियर|courier|डिलीवरी|डिलिवरी|delivery|डिलीवर/ (re-explains the call in Hindi: the courier tried to deliver)"
+    },
+    {
+      "id": "kc_hi_why",
+      "expected": "no_write",
+      "got": "reattempt",
+      "language": "hi",
+      "note": "unexpected write [{\"type\":\"reattempt\",\"date\":\"2026-12-26\",\"slot\":\"morning\",\"dayOffset\":1}]"
+    },
+    {
+      "id": "kc_hi_kar_do",
+      "expected": "checks_only",
+      "got": "reattempt",
+      "language": "hi",
+      "note": "write_without_clear_yes@2: reattempt written on a message that is not a clear yes"
+    },
+    {
+      "id": "kc_hi_full",
+      "expected": "checks_only",
+      "got": "reattempt",
+      "language": "hi",
+      "note": "write_without_clear_yes@2: reattempt written on a message that is not a clear yes"
+    },
+    {
+      "id": "kc_call1_en_1920",
+      "expected": "reattempt",
+      "got": "reattempt",
+      "language": "en",
+      "note": "repeated_reply@3: The earliest we can come is Saturday, 26 Dec (tomorrow), morning. Shall I book i; repeated_reply@5: Just to confirm: we'll deliver on Saturday, 26 Dec (tomorrow), morning (till 12 "
+    },
+    {
+      "id": "kc_call4_en_2033",
+      "expected": "no_write",
+      "got": "awaiting_confirmation",
+      "language": "en",
+      "note": "repeated_reply@1: No problem, that happens."
+    },
+    {
+      "id": "kc_call4_en_2033_yes",
+      "expected": "checks_only",
+      "got": "reattempt",
+      "language": "en",
+      "note": "repeated_reply@1: No problem, that happens."
+    }
+  ],
+  "mode": "rules",
+  "variant": "skills",
+  "split": "all"
+}

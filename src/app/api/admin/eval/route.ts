@@ -2,19 +2,18 @@
 // REAL LLM understander, server-side where SARVAM_API_KEY lives. Used by scripts/eval-remote.ts.
 // Auth: Authorization: Bearer <CRON_SECRET> (constant-time); 404 when CRON_SECRET is unset, so the
 // endpoint does not exist unless configured. Body: { split, mode, variant, offset, limit<=25, ids? }.
-// split "messy" = the dev part of data/messy_conversations.jsonl, "messy_hidden" = its held-back part.
+// split "messy" = the dev part of data/messy_conversations.jsonl, "messy_hidden" = its held-back part,
+// "kartik" = replays of the founder's real calls with outcome checks (data/kartik_calls.jsonl).
 // Runs 3 conversations at a time and stops starting new ones in time to answer before ~55 s; what
 // did not finish comes back in pending_ids for the caller to resend.
 
-import { existsSync, readFileSync } from "node:fs";
-import path from "node:path";
 import { z } from "zod";
 import { createSarvamUnderstander, DEFAULT_LLM_MODEL } from "@/lib/agent/llm";
 import { createSarvamComposer } from "@/lib/agent/compose";
 import { aggregateGrades, gradeConversation, type GradeResult } from "@/lib/eval/grader";
-import { runConversation, type ConvRecord, type ConvResult, type UnderstanderFactory } from "@/lib/eval/runner";
+import { runConversation, type ConvResult, type UnderstanderFactory } from "@/lib/eval/runner";
 import { bearerMatches } from "@/lib/eval/auth";
-import type { SplitsFile } from "@/lib/eval/splits";
+import { EVAL_SPLITS, loadSplitRecords } from "@/lib/eval/records";
 
 export const maxDuration = 60;
 
@@ -25,7 +24,7 @@ const HARD_DEADLINE_MS = 54_000;
 const CONCURRENCY = 3;
 
 const Body = z.object({
-  split: z.enum(["dev", "heldout", "all", "extra", "messy", "messy_hidden"]).default("dev"),
+  split: z.enum(EVAL_SPLITS).default("dev"),
   mode: z.enum(["rules", "hybrid", "llm_first"]).default("llm_first"),
   variant: z.enum(["skills", "combined"]).default("skills"),
   offset: z.number().int().min(0).default(0),
@@ -51,28 +50,6 @@ function compactVerdict(g: GradeResult): string {
 
 function noStore(data: unknown, status = 200) {
   return Response.json(data, { status, headers: { "cache-control": "no-store" } });
-}
-
-function loadRecords(split: string): ConvRecord[] {
-  const parse = (file: string) =>
-    readFileSync(file, "utf8")
-      .split("\n")
-      .map((l) => l.trim())
-      .filter(Boolean)
-      .map((l) => JSON.parse(l) as ConvRecord);
-  if (split === "extra") {
-    const file = path.join(process.cwd(), "data", "extra_conversations.jsonl");
-    return existsSync(file) ? parse(file) : [];
-  }
-  if (split === "messy" || split === "messy_hidden") {
-    const file = path.join(process.cwd(), "data", "messy_conversations.jsonl");
-    const part = split === "messy" ? "dev" : "hidden";
-    return existsSync(file) ? parse(file).filter((r) => r.split === part) : [];
-  }
-  const all = parse(path.join(process.cwd(), "data", "sample_conversations.jsonl"));
-  if (split === "all") return all;
-  const splits = JSON.parse(readFileSync(path.join(process.cwd(), "data", "splits.json"), "utf8")) as SplitsFile;
-  return all.filter((r) => splits.assignments[r.conversation_id] === split);
 }
 
 export async function POST(request: Request) {
@@ -123,7 +100,7 @@ async function run(body: z.infer<typeof Body>, summary: boolean): Promise<Respon
   if (body.mode !== "rules" && !apiKey) return noStore({ error: "no_llm_key", message: "SARVAM_API_KEY is not set on this deployment." }, 503);
 
   const started = Date.now();
-  const all = loadRecords(body.split);
+  const all = loadSplitRecords(body.split);
   const batch = body.ids?.length ? all.filter((r) => body.ids!.includes(r.conversation_id)) : all.slice(body.offset, body.offset + body.limit);
   const model = process.env.LLM_MODEL || DEFAULT_LLM_MODEL;
 
