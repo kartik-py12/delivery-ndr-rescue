@@ -217,15 +217,15 @@
     "understander": "none",
     "split": "handwritten-2",
     "total": 64,
-    "actionAccuracy": 0.84375,
+    "actionAccuracy": 0.875,
     "languageAccuracy": 0.9827586206896551,
     "guardViolations": 0,
-    "passRate": 0.828125,
+    "passRate": 0.859375,
     "byAction": {
       "reattempt": {
         "total": 50,
-        "actionOk": 43,
-        "pass": 42
+        "actionOk": 45,
+        "pass": 44
       },
       "prepaid": {
         "total": 4,
@@ -256,8 +256,8 @@
     "byLanguage": {
       "en": {
         "total": 39,
-        "actionOk": 32,
-        "pass": 32
+        "actionOk": 34,
+        "pass": 34
       },
       "hinglish": {
         "total": 13,
@@ -278,8 +278,8 @@
     "bySource": {
       "handwritten-2": {
         "total": 64,
-        "actionOk": 54,
-        "pass": 53
+        "actionOk": 56,
+        "pass": 55
       }
     },
     "llm": {
@@ -298,84 +298,6 @@
     },
     "arbitration": {},
     "failures": [
-      {
-        "id": "EXT201",
-        "source": "handwritten-2",
-        "action": "reattempt",
-        "language": "en",
-        "pass": false,
-        "actionOk": false,
-        "actionReason": "writes=[] expected +2 evening",
-        "langOk": true,
-        "langReason": "ok",
-        "guardOk": true,
-        "writes": [],
-        "llmCalls": 0,
-        "llmInputTokens": 0,
-        "llm": {
-          "calls": 0,
-          "failures": 0,
-          "inputTokens": 0,
-          "outputTokens": 0,
-          "costInr": 0,
-          "estimated": true,
-          "latenciesMs": []
-        },
-        "transcript": [
-          {
-            "from": "bot",
-            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Plum (AWB ending 0201) but couldn't reach you. When should we come again? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)."
-          },
-          {
-            "from": "bot",
-            "text": "(You can also reply in Hindi or Tamil.)"
-          },
-          {
-            "from": "customer",
-            "text": "I'll be home only after 6 the day after"
-          },
-          {
-            "from": "bot",
-            "text": "Sure, Wednesday, 30 Dec (day after tomorrow). What time suits you: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)?"
-          },
-          {
-            "from": "customer",
-            "text": "yes"
-          },
-          {
-            "from": "bot",
-            "text": "Sorry, I didn't quite get that. The earliest we can come is Wednesday, 30 Dec (day after tomorrow), morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me another day."
-          }
-        ],
-        "templateTranscript": [
-          {
-            "from": "bot",
-            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Plum (AWB ending 0201) but couldn't reach you. When should we come again? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)."
-          },
-          {
-            "from": "bot",
-            "text": "(You can also reply in Hindi or Tamil.)"
-          },
-          {
-            "from": "customer",
-            "text": "I'll be home only after 6 the day after"
-          },
-          {
-            "from": "bot",
-            "text": "Sure, Wednesday, 30 Dec (day after tomorrow). What time suits you: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)?"
-          },
-          {
-            "from": "customer",
-            "text": "yes"
-          },
-          {
-            "from": "bot",
-            "text": "Sorry, I didn't quite get that. The earliest we can come is Wednesday, 30 Dec (day after tomorrow), morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me another day."
-          }
-        ],
-        "finalPhase": "awaiting_confirmation",
-        "arbitration": []
-      },
       {
         "id": "EXT202",
         "source": "handwritten-2",
@@ -626,91 +548,6 @@
           {
             "from": "bot",
             "text": "Done! ✅ Delivery of your Kurta is booked for Wednesday, 30 Dec (day after tomorrow), afternoon (12–4 PM). Please keep ₹549 ready for cash on delivery."
-          }
-        ],
-        "finalPhase": "done",
-        "arbitration": []
-      },
-      {
-        "id": "EXT205",
-        "source": "handwritten-2",
-        "action": "reattempt",
-        "language": "en",
-        "pass": false,
-        "actionOk": false,
-        "actionReason": "writes=[{\"type\":\"reattempt\",\"date\":\"2026-12-29\",\"slot\":\"morning\",\"dayOffset\":1}] expected +1 afternoon",
-        "langOk": true,
-        "langReason": "ok",
-        "guardOk": true,
-        "writes": [
-          {
-            "type": "reattempt",
-            "date": "2026-12-29",
-            "slot": "morning",
-            "dayOffset": 1
-          }
-        ],
-        "llmCalls": 0,
-        "llmInputTokens": 0,
-        "llm": {
-          "calls": 0,
-          "failures": 0,
-          "inputTokens": 0,
-          "outputTokens": 0,
-          "costInr": 0,
-          "estimated": true,
-          "latenciesMs": []
-        },
-        "transcript": [
-          {
-            "from": "bot",
-            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Sugar Cosmetics (AWB ending 0205) but couldn't reach you. When should we come again? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)."
-          },
-          {
-            "from": "bot",
-            "text": "(You can also reply in Hindi or Tamil.)"
-          },
-          {
-            "from": "customer",
-            "text": "I work nights so mornings are bad. Tomorrow after 1 would be best"
-          },
-          {
-            "from": "bot",
-            "text": "Just to confirm: we'll deliver on Tuesday, 29 Dec (tomorrow), morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me what to change."
-          },
-          {
-            "from": "customer",
-            "text": "correct"
-          },
-          {
-            "from": "bot",
-            "text": "Done! ✅ Delivery of your Kurta is booked for Tuesday, 29 Dec (tomorrow), morning (till 12 noon). Please keep ₹549 ready for cash on delivery."
-          }
-        ],
-        "templateTranscript": [
-          {
-            "from": "bot",
-            "text": "Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Sugar Cosmetics (AWB ending 0205) but couldn't reach you. When should we come again? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)."
-          },
-          {
-            "from": "bot",
-            "text": "(You can also reply in Hindi or Tamil.)"
-          },
-          {
-            "from": "customer",
-            "text": "I work nights so mornings are bad. Tomorrow after 1 would be best"
-          },
-          {
-            "from": "bot",
-            "text": "Just to confirm: we'll deliver on Tuesday, 29 Dec (tomorrow), morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me what to change."
-          },
-          {
-            "from": "customer",
-            "text": "correct"
-          },
-          {
-            "from": "bot",
-            "text": "Done! ✅ Delivery of your Kurta is booked for Tuesday, 29 Dec (tomorrow), morning (till 12 noon). Please keep ₹549 ready for cash on delivery."
           }
         ],
         "finalPhase": "done",
@@ -1932,7 +1769,7 @@
         "actionOk": true,
         "actionReason": "",
         "langOk": false,
-        "langReason": "reply in en, expected ta: Of course, take your time. Nothing changes until you say yes. Just reply here on",
+        "langReason": "reply in en, expected ta: No rush. Just to confirm: you'd like to pay ₹549 online instead of cash. We'll s",
         "guardOk": true,
         "writes": [],
         "llmCalls": 0,
@@ -1969,7 +1806,7 @@
           },
           {
             "from": "bot",
-            "text": "Of course, take your time. Nothing changes until you say yes. Just reply here once you've decided."
+            "text": "No rush. Just to confirm: you'd like to pay ₹549 online instead of cash. We'll send a secure payment link to this number. Shall I switch it? (Yes / No)"
           }
         ],
         "templateTranscript": [
@@ -1995,7 +1832,7 @@
           },
           {
             "from": "bot",
-            "text": "Of course, take your time. Nothing changes until you say yes. Just reply here once you've decided."
+            "text": "No rush. Just to confirm: you'd like to pay ₹549 online instead of cash. We'll send a secure payment link to this number. Shall I switch it? (Yes / No)"
           }
         ],
         "finalPhase": "awaiting_confirmation",

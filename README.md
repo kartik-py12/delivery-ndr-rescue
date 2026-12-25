@@ -52,11 +52,11 @@ npm run dev                       # http://localhost:3000
 ### Tests and evals
 
 ```bash
-npx vitest run                    # 1,086 tests in 47 files, no network. DB tests use TEST_DATABASE_URL
+npx vitest run                    # 1,246 tests in 48 files, no network. DB tests use TEST_DATABASE_URL
                                   # (default postgres://postgres@localhost:5433/ndr_test)
 npm run typecheck
 npm run eval                      # replays the 300 sample conversations, 160 hand-written and 100 messy ones, offline
-npm run persona                   # 46 spoken-style persona scripts on chat and voice, judged like a caller would (eval/README.md)
+npm run persona                   # 112 spoken-style persona scripts on chat and voice, judged like a caller would (eval/README.md)
 npx tsx scripts/eval.ts --mode llm_first                   # the same sets through the LLM path with a stub model
 npx tsx scripts/eval.ts --split heldout --mode llm_first   # held-out split, stub model
 npx tsx scripts/eval-remote.ts    # real model, run server-side through POST /api/admin/eval (see eval/README.md)
@@ -171,15 +171,15 @@ If "kal" falls on a Sunday the bot offers the next allowed day in its read-back;
 
 | What | Result | Command or source |
 |---|---|---|
-| Unit, integration, chaos and Postgres tests | **1,086 of 1,086 pass** (47 files) | `npx vitest run` |
+| Unit, integration, chaos and Postgres tests | **1,246 of 1,246 pass** (48 files) | `npx vitest run` |
 | Voice worker tests | 48 test functions | `cd voice-agent && pytest` |
 | Sample pack, 300 conversations, rules only | **300/300** right action, language and promise guard | `npm run eval` |
 | Sample pack, real model, live (24 Dec) | dev **150/150**, held-out **150/150** | `scripts/eval-remote.ts` |
 | Hand-written set, 96 | 96/96 (rules) | `npm run eval` |
-| Hard set, 64 phrasings the rules miss | rules 54/64 action (53 full pass); stub model 64/64; real model, live (24 Dec) **64/64** | `npm run eval`, `--mode llm_first` |
+| Hard set, 64 phrasings the rules miss | rules 56/64 action (55 full pass); stub model 64/64; real model, live (24 Dec) **64/64** | `npm run eval`, `--mode llm_first` |
 | Messy set, dev 68 (hedges, complaints, typos) | offline rules 66/68 action, 65/68 full pass; real model, live (25 Dec, before fixes) 64/68 | `npm run eval` |
 | Messy set, hidden 32 (never tuned on) | offline rules **32/32 action**, 29/32 full pass (three Roman-Tamil chats end with an English line); real model, live (25 Dec, run once) 30/32 | `npm run eval` |
-| Persona review, 46 spoken-style scripts (incl. three of the founder's 25 Dec calls) on chat and voice, rules and stub model | **182/182 runs pass**, no critical or major finding | `npm run persona` |
+| Persona review, 112 spoken-style scripts (incl. three of the founder's 25 Dec calls and 66 messy ones: interruptions, talking to someone else, changes of mind, scam/OTP worries, STT slips) on chat and voice, rules, stub model and an "eager" stub that reads any ok/haan/continue as yes | **642/642 runs pass**, no critical or major finding; no write without a fresh read-back in any run | `npm run persona` |
 | Model cost | ₹0.067 per conversation, **₹0.11 per rescued shipment** on the pack; ₹0.25 to ₹0.30 on the messy set | live runs, `/ops/metrics` |
 
 **Why there is a second, messier set.** The first numbers below (100% on the pack) were true but too kind: the pack and the hard set are tidy chats, and a conversation passed on its final write alone. Kartik's first real test on 25 Dec broke in three ways those sets never covered. "hmm sochta hu" (I'll think) was read as a yes and switched his order to prepaid, his complaint got no apology, and the reply ignored what he said. So we wrote 100 messy chats (`data/messy_conversations.jsonl`: hedges, complaints, side questions, changes of mind, typos, four languages and Roman Tamil) and split them 68 dev, 32 hidden. A chat passes only if the TMS write is exactly right, including **no write** after a hedge. A separate LLM grader scores tone from 1 to 5 against five criteria: acknowledges feelings, right language and script, no promises, clear next step, natural. It also checks for an apology wherever the chat calls for one.
@@ -203,7 +203,7 @@ With rules alone (offline, no model) the same set scored about 80% on action and
 |---|---|---|---|
 | Sample pack, dev split | 150 | **150 (100%)** | used while tuning |
 | Sample pack, held-out split | 150 | **150 (100%)** | never looked at while tuning |
-| Hard hand-written set (rules alone then: 79.7%; now 84.4%) | 64 | **64 (100%)** | 63/64 on the first run; the miss ("naalai kaalaila", Tamil in Roman script) became a rule, a prompt line and a regression test, then passed |
+| Hard hand-written set (rules alone then: 79.7%; now 87.5%) | 64 | **64 (100%)** | 63/64 on the first run; the miss ("naalai kaalaila", Tamil in Roman script) became a rule, a prompt line and a regression test, then passed |
 
 By action on the 300 pack conversations: reattempt 97, address update 55, prepaid 31, return 26, no reply 21, close politely 20, redirect 18, no promise 17, opt-out 15, all at 100%. By language: English 94, Hinglish 88, Hindi 69, Tamil 49, all at 100%.
 
@@ -216,7 +216,7 @@ By action on the 300 pack conversations: reattempt 97, address update 55, prepai
 
 **Speed (25 Dec 2026, measured by `/api/health?deep=1` on production).** Functions first ran in Washington while the database is in Singapore, so every query took 213 ms. Moving functions to Singapore (`vercel.json`, next to the database and close to India) cut a query to 2 ms: the queue read went from 430 ms to 7 ms, the "Needs a human" view from 427 ms to 4 ms, 30-day metrics from 1,960 ms to 53 ms, and the activity feed from 218 ms to 3 ms. A chat reply is now almost all model time (about 1 s). After that change, a rerun scored 150/150 on the held-out split and 64/64 on the hard set.
 
-What is already measured offline (deterministic, no network, `npm run eval`): the 300 sample conversations score 100% on action, reply language and the promise guard with rules alone, and so do 96 harder hand-written variants. A second hand-written set of 64 phrasings the rules miss scored 79.7% on action with rules alone on 24 Dec and 84.4% (54/64) on 25 Dec; with a stub model that reads each turn correctly, the LLM path reaches 100%, which proves the masking, arbitration and date code lose nothing but says nothing about the real model's accuracy. Estimated model cost with the default prompt: about ₹0.029 per customer turn (`deepseekv4.1-flash-1214` at ₹14 in and ₹55 out per million tokens). The console's `/ops/metrics` computes the live ₹ cost per rescued shipment from recorded token usage.
+What is already measured offline (deterministic, no network, `npm run eval`): the 300 sample conversations score 100% on action, reply language and the promise guard with rules alone, and so do 96 harder hand-written variants. A second hand-written set of 64 phrasings the rules miss scored 79.7% on action with rules alone on 24 Dec and 87.5% (56/64) on 25 Dec; with a stub model that reads each turn correctly, the LLM path reaches 100%, which proves the masking, arbitration and date code lose nothing but says nothing about the real model's accuracy. Estimated model cost with the default prompt: about ₹0.029 per customer turn (`deepseekv4.1-flash-1214` at ₹14 in and ₹55 out per million tokens). The console's `/ops/metrics` computes the live ₹ cost per rescued shipment from recorded token usage.
 
 ## What failed, and what we did
 

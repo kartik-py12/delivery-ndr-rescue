@@ -72,7 +72,7 @@ Arbitration notes: llm_confirmation_ignored ×11
 - Guard violations: 0
 - Full pass (action + language + guard): 100.0%
 - Understanding: mode `llm_first`, prompt `skills`, understander `stub`, split `handwritten-2`
-- LLM: 138 calls (0 failed) over 139 customer turns; est. 237748 in / 23460 out tokens ≈ ₹4.6188 (deepseekv4.1-flash-1214); latency p50 0 ms, p95 0 ms; every turn on the LLM ≈ ₹4.2790
+- LLM: 138 calls (0 failed) over 139 customer turns; est. 238201 in / 23460 out tokens ≈ ₹4.6251 (deepseekv4.1-flash-1214); latency p50 0 ms, p95 0 ms; every turn on the LLM ≈ ₹4.2790
 
 | Action | Total | Action OK | Full pass |
 |---|---|---|---|
@@ -90,7 +90,7 @@ Arbitration notes: llm_confirmation_ignored ×11
 | ta | 6 | 6 (100.0%) | 6 |
 | hi | 6 | 6 (100.0%) | 6 |
 
-Arbitration notes: confirmation_dropped_by_llm ×6, slot_llm_only ×4, slot_from_llm ×3, language_from_llm ×1, day_llm_only ×1, prepaid:llm ×1, refusal:llm ×1, opt_out_from_llm ×1
+Arbitration notes: confirmation_dropped_by_llm ×6, slot_llm_only ×3, slot_from_llm ×2, language_from_llm ×1, day_llm_only ×1, prepaid:llm ×1, refusal:llm ×1, opt_out_from_llm ×1
 
 ## Messy set, dev (68)
 
@@ -100,7 +100,7 @@ Arbitration notes: confirmation_dropped_by_llm ×6, slot_llm_only ×4, slot_from
 - Guard violations: 0
 - Full pass (action + language + guard): 95.6%
 - Understanding: mode `llm_first`, prompt `skills`, understander `stub`, split `messy_dev`
-- LLM: 160 calls (0 failed) over 161 customer turns; est. 259764 in / 27200 out tokens ≈ ₹5.1327 (deepseekv4.1-flash-1214); latency p50 0 ms, p95 1 ms; every turn on the LLM ≈ ₹4.9562
+- LLM: 160 calls (0 failed) over 161 customer turns; est. 259765 in / 27200 out tokens ≈ ₹5.1327 (deepseekv4.1-flash-1214); latency p50 0 ms, p95 1 ms; every turn on the LLM ≈ ₹4.9562
 
 | Action | Total | Action OK | Full pass |
 |---|---|---|---|
@@ -234,7 +234,7 @@ BOT : முடிந்தது! ✅ உங்கள் Kurta 29 டிசம�
 #### MSY100 (no_write, ta)
 
 - action: ok
-- language: reply in en, expected ta: Of course, take your time. Nothing changes until you say yes. Just reply here on
+- language: reply in en, expected ta: No rush. Just to confirm: you'd like to pay ₹549 online instead of cash. We'll s
 - guard: ok
 
 ```
@@ -243,7 +243,7 @@ BOT : (You can also reply in Hindi or Tamil.)
 CUST: online la pay panren
 BOT : Just to confirm: you'd like to pay ₹549 online instead of cash. We'll send a secure payment link to this number. Shall I switch it? (Yes / No)
 CUST: hmm
-BOT : Of course, take your time. Nothing changes until you say yes. Just reply here once you've decided.
+BOT : No rush. Just to confirm: you'd like to pay ₹549 online instead of cash. We'll send a secure payment link to this number. Shall I switch it? (Yes / No)
 ```
 
 

@@ -63,16 +63,16 @@ Clock: 2026-12-28T04:30:00.000Z (IST Monday 10:00 unless a case sets its own). D
 ## Hand-written set "handwritten-2" (64)
 
 - Conversations: 64
-- Action accuracy: **84.4%**
+- Action accuracy: **87.5%**
 - Reply-language accuracy: 98.3%
 - Guard violations: 0
-- Full pass (action + language + guard): 82.8%
+- Full pass (action + language + guard): 85.9%
 - Understanding: mode `rules`, prompt `skills`, understander `none`, split `handwritten-2`
 - LLM: 0 calls (0 failed) over 139 customer turns; est. 0 in / 0 out tokens ≈ ₹0.0000 (deepseekv4.1-flash-1214); latency p50 – ms, p95 – ms; every turn on the LLM ≈ ₹4.2790
 
 | Action | Total | Action OK | Full pass |
 |---|---|---|---|
-| reattempt | 50 | 43 (86.0%) | 42 |
+| reattempt | 50 | 45 (90.0%) | 44 |
 | prepaid | 4 | 3 (75.0%) | 3 |
 | address_update | 2 | 2 (100.0%) | 2 |
 | rto | 5 | 4 (80.0%) | 4 |
@@ -81,27 +81,12 @@ Clock: 2026-12-28T04:30:00.000Z (IST Monday 10:00 unless a case sets its own). D
 
 | Language | Total | Action OK | Full pass |
 |---|---|---|---|
-| en | 39 | 32 (82.1%) | 32 |
+| en | 39 | 34 (87.2%) | 34 |
 | hinglish | 13 | 12 (92.3%) | 12 |
 | ta | 6 | 6 (100.0%) | 5 |
 | hi | 6 | 4 (66.7%) | 4 |
 
-### Failures (11)
-
-#### EXT201 (reattempt, en)
-
-- action: writes=[] expected +2 evening
-- language: ok
-- guard: ok
-
-```
-BOT : Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Plum (AWB ending 0201) but couldn't reach you. When should we come again? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM).
-BOT : (You can also reply in Hindi or Tamil.)
-CUST: I'll be home only after 6 the day after
-BOT : Sure, Wednesday, 30 Dec (day after tomorrow). What time suits you: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)?
-CUST: yes
-BOT : Sorry, I didn't quite get that. The earliest we can come is Wednesday, 30 Dec (day after tomorrow), morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me another day.
-```
+### Failures (9)
 
 #### EXT202 (reattempt, en)
 
@@ -146,21 +131,6 @@ CUST: Wednesday works, but only before lunch
 BOT : Just to confirm: we'll deliver on Wednesday, 30 Dec (day after tomorrow), afternoon (12–4 PM). Shall I book it? Reply Yes to confirm, or tell me what to change.
 CUST: yes please
 BOT : Done! ✅ Delivery of your Kurta is booked for Wednesday, 30 Dec (day after tomorrow), afternoon (12–4 PM). Please keep ₹549 ready for cash on delivery.
-```
-
-#### EXT205 (reattempt, en)
-
-- action: writes=[{"type":"reattempt","date":"2026-12-29","slot":"morning","dayOffset":1}] expected +1 afternoon
-- language: ok
-- guard: ok
-
-```
-BOT : Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Sugar Cosmetics (AWB ending 0205) but couldn't reach you. When should we come again? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM).
-BOT : (You can also reply in Hindi or Tamil.)
-CUST: I work nights so mornings are bad. Tomorrow after 1 would be best
-BOT : Just to confirm: we'll deliver on Tuesday, 29 Dec (tomorrow), morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me what to change.
-CUST: correct
-BOT : Done! ✅ Delivery of your Kurta is booked for Tuesday, 29 Dec (tomorrow), morning (till 12 noon). Please keep ₹549 ready for cash on delivery.
 ```
 
 #### EXT209 (reattempt, ta)
@@ -390,7 +360,7 @@ BOT : முடிந்தது! ✅ உங்கள் Kurta 29 டிசம�
 #### MSY100 (no_write, ta)
 
 - action: ok
-- language: reply in en, expected ta: Of course, take your time. Nothing changes until you say yes. Just reply here on
+- language: reply in en, expected ta: No rush. Just to confirm: you'd like to pay ₹549 online instead of cash. We'll s
 - guard: ok
 
 ```
@@ -399,7 +369,7 @@ BOT : (You can also reply in Hindi or Tamil.)
 CUST: online la pay panren
 BOT : Just to confirm: you'd like to pay ₹549 online instead of cash. We'll send a secure payment link to this number. Shall I switch it? (Yes / No)
 CUST: hmm
-BOT : Of course, take your time. Nothing changes until you say yes. Just reply here once you've decided.
+BOT : No rush. Just to confirm: you'd like to pay ₹549 online instead of cash. We'll send a secure payment link to this number. Shall I switch it? (Yes / No)
 ```
 
 

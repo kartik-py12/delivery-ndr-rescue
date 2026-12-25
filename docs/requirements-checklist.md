@@ -112,7 +112,7 @@ Gaps, in order of risk for judging:
 | E4 | Write-back: "Correct, idempotent, full timeline" (15) | Met | M4 rows; chaos tests; ledger |
 | E5 | Ops console: "Usable, human takeover, metrics" (15) | Met | M5 rows; keyboard takeover, saved views, live activity |
 | E6 | Safety: "PII masking, no false promises, opt-out" (10) | Partly | M6 rows; voice vendors (S2) and timeline payloads (M6b) |
-| E7 | Engineering: "Deployment, docs, tests" (15) | Met | Vercel (Singapore functions), Neon; README, ARCHITECTURE, docs/; 1,086 vitest tests in 47 files pass offline; 48 Python test functions in `voice-agent/tests` |
+| E7 | Engineering: "Deployment, docs, tests" (15) | Met | Vercel (Singapore functions), Neon; README, ARCHITECTURE, docs/; 1,246 vitest tests in 48 files pass offline; 48 Python test functions in `voice-agent/tests` |
 | E8 | Bonus: "Any bonus feature, working live" (+30) | Met in code; live not checked here | X1 to X3 |
 | E9 | Walkthrough: "a role-play explaining a wrong reschedule to the Dellivery ops head, your scoping trade-offs, and what you would measure in week 1" | Met (prepared) | [docs/walkthrough-prep.md](walkthrough-prep.md) |
 
@@ -159,6 +159,6 @@ Gaps, in order of risk for judging:
 | S3 | No write without a fresh yes to the read-back, no write on a hedge or hesitation | Met | `execute()` in `engine.ts` (`write_blocked_hedge`, `write_blocked_needs_readback`) |
 | S4 | Exactly one TMS write per conversation; a later change goes to the desk | Met | `writeDone` + `change_after_write` hand-off |
 | S5 | No blame on courier or customer, no "won't happen again" | Met | Template wording; promise guard |
-| A1 | Spoken input: "why are you calling?", ASAP / "kitni jaldi", excuses vs complaints, mild insults (founder's 25 Dec calls) | Met | `tests/agent.kartik-calls.test.ts`, `tests/agent.asap-abuse-slots.test.ts`, persona review 182/182 runs (`npm run persona`) |
+| A1 | Spoken input: "why are you calling?", ASAP / "kitni jaldi", excuses vs complaints, mild insults (founder's 25 Dec calls) | Met | `tests/agent.kartik-calls.test.ts`, `tests/agent.asap-abuse-slots.test.ts`, persona review 642/642 runs (`npm run persona`) |
 | A2 | Voice: one utterance per turn, no digit dates or AWB read out, barge-in, a listening window after the last line | Met | `src/lib/voice/agent-api.ts`, `speakable.ts`, `phrasebook.ts`, `voice-agent/ndr_voice/controller.py`; `tests/voice.spoken.test.ts`, `voice-agent/tests/test_controller.py` |
 | A3 | Roman-script Tamil gets Tamil replies to the end | Partly | Messy set offline: 3 of 3 hidden Roman-Tamil chats and dev MSY095 end with an English line (right action, wrong language) |
