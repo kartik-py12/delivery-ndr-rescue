@@ -19,6 +19,7 @@ import {
   type PendingAction,
   type ReasonCode,
 } from "@/lib/agent";
+import { createSarvamComposer } from "@/lib/agent/compose";
 import { maskPii } from "@/lib/pii/mask";
 import { suggestPincodes } from "@/lib/geo";
 import { escalateToVoice } from "@/lib/voice/escalate";
@@ -272,6 +273,23 @@ function llmUnderstander(conversationId: string) {
   });
 }
 
+/** Model-written replies (REPLY_MODE=template turns them off; the vetted templates go out as they are). */
+function llmComposer(conversationId: string) {
+  const apiKey = process.env.SARVAM_API_KEY;
+  if (!apiKey || process.env.LLM_MODE === "off" || process.env.REPLY_MODE === "template") return undefined;
+  return createSarvamComposer({
+    apiKey,
+    model: process.env.LLM_MODEL || undefined,
+    onUsage: (u) => {
+      void sql(
+        `INSERT INTO llm_usage (conversation_id, model, purpose, input_tokens, output_tokens, cost_inr, latency_ms)
+         VALUES ($1,$2,'compose',$3,$4,$5,$6)`,
+        [conversationId, u.model, u.inputTokens, u.outputTokens, u.costInr, Math.round(u.latencyMs)],
+      ).catch(() => {});
+    },
+  });
+}
+
 function buildPorts(client: TmsClient, sh: ShipmentRow, conversationId: string, tl: Timeline, writeDeadlineMs: number): AgentPorts {
   return {
     async checkPincode(pin) {
@@ -303,6 +321,7 @@ function buildPorts(client: TmsClient, sh: ShipmentRow, conversationId: string, 
       return { ok: res.ok || !res.permanent };
     },
     understand: llmUnderstander(conversationId),
+    compose: llmComposer(conversationId),
     suggestPincodes(text, ctx) {
       const s = suggestPincodes(text, { city: ctx.city });
       // A far-away match is more likely a collision with an everyday word than the customer's area.

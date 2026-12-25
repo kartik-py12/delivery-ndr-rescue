@@ -235,6 +235,10 @@ export interface AgentPorts {
   nluMode?: NluMode;
   /** Hard cap on one understanding call, after which the rules' reading stands (default 6500 ms). */
   llmTimeoutMs?: number;
+  /** Optional: rewrites the turn's template reply in a natural voice (see compose.ts); checked, with the template as fallback. */
+  compose?(input: import("./compose").ComposeInput): Promise<string | null>;
+  /** "template" sends the vetted templates as they are; "llm" (default when `compose` is set) lets the model reword them. */
+  replyMode?: "template" | "llm";
 }
 
 export interface StartResult {

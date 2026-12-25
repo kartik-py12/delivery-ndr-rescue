@@ -7,6 +7,7 @@ import type { Lang } from "@/lib/brands/config";
 import type { Slot } from "@/lib/tms/types";
 import { maskPii } from "@/lib/pii/mask";
 import { arbitrate, mergeHybrid } from "./arbitrate";
+import { checkComposed, maskDraft, unmaskDraft } from "./compose";
 import { findForbiddenPromises } from "./guard";
 import { applyOverride, type OverrideVars, type TemplateKey } from "./overrides";
 import { hasHouseNumber, isAddressish, isCompleteLine1, understand, type DayRef, type Understanding } from "./nlu";
@@ -157,6 +158,10 @@ class Turn {
   raw = "";
   /** The customer hedged this turn ("hmm sochta hu"): no TMS write may happen in this turn. */
   hedge = false;
+  /** The customer complained this turn. */
+  complaint = false;
+  /** The turn's replies may be reworded by the model (not for STOP, abuse closes or hand-offs before reading). */
+  composable = false;
 
   constructor(
     readonly ctx: AgentContext,
@@ -906,17 +911,64 @@ export function startConversation(ctx: AgentContext): StartResult {
 }
 
 export async function handleCustomerMessage(ctx: AgentContext, state: AgentState, text: string, ports: AgentPorts): Promise<TurnResult> {
+  const t = await runTurn(ctx, state, text, ports);
+  if (t.composable && t.replies.length && ports.compose && ports.replyMode !== "template") await composeReplies(t, ports);
+  return t.result();
+}
+
+const COMPOSE_TIMEOUT_MS = 5000;
+
+/**
+ * Lets the model reword this turn's template replies into one natural message. The draft carries the
+ * facts; checkComposed rejects any rewrite that changes them, promises anything, drops the question
+ * or switches script. On rejection, timeout or error the templates go out unchanged.
+ */
+async function composeReplies(t: Turn, ports: AgentPorts): Promise<void> {
+  const { ctx, s } = t;
+  const p = s.pending;
+  const known = {
+    names: [persona(ctx, t.lang).name, ctx.customerFirstName],
+    address: p?.type === "address_update" ? [p.line1, p.landmark, p.pincode] : [ctx.currentAddress.line1, s.draft.line1, s.draft.landmark ?? null, s.draft.pincode],
+  };
+  const draftText = t.replies.join("\n\n");
+  const { masked: draft, map } = maskDraft(draftText, known);
+  const { masked: customerText } = maskPii(
+    t.raw,
+    { names: [ctx.customerFirstName], addressLines: [ctx.currentAddress.line1], pincode: ctx.currentAddress.pincode },
+    { keepLandmarks: true },
+  );
+  const started = Date.now();
+  let out: string | null | "timeout" = null;
+  try {
+    out = await withTimeout(ports.compose!({ lang: t.lang, reason: ctx.reason, tone: t.p.tone, customerText, draft, complaint: t.complaint, hedge: t.hedge }), COMPOSE_TIMEOUT_MS);
+  } catch {
+    out = null;
+  }
+  if (out === "timeout" || !out) {
+    t.decide("reply_template_kept", { reason: out === "timeout" ? "timeout" : "unavailable" });
+    return;
+  }
+  const problem = checkComposed(draft, out, t.lang);
+  if (problem) {
+    t.decide("reply_template_kept", { reason: problem });
+    return;
+  }
+  t.replies = [unmaskDraft(out, map)];
+  t.decide("reply_composed", { ms: Date.now() - started, parts: draftText.split("\n\n").length });
+}
+
+async function runTurn(ctx: AgentContext, state: AgentState, text: string, ports: AgentPorts): Promise<Turn> {
   const s = clone(state);
   const t = new Turn(ctx, s);
   t.raw = text ?? "";
   const msg = (text ?? "").trim();
-  if (!msg) return t.result();
+  if (!msg) return t;
   s.counters.turns++;
 
   // After STOP we never reply again, whatever arrives.
   if (s.phase === "opted_out") {
     t.decide("inbound_ignored", { phase: s.phase });
-    return t.result();
+    return t;
   }
 
   let u = understand(msg, { openQuestion: s.openQuestion, goal: s.goal, brand: ctx.brandConfig.displayName || ctx.brand });
@@ -929,16 +981,16 @@ export async function handleCustomerMessage(ctx: AgentContext, state: AgentState
   if (s.phase === "closed") {
     if (u.optOut) await doOptOut(t, ports);
     else t.decide("inbound_ignored", { phase: s.phase });
-    return t.result();
+    return t;
   }
   if (s.phase === "handed_off") {
     if (u.optOut) {
       await doOptOut(t, ports);
-      return t.result();
+      return t;
     }
     if (s.handoffReason !== "no_reply") {
       t.decide("inbound_ignored", { phase: s.phase, reason: s.handoffReason });
-      return t.result();
+      return t;
     }
     // The customer came back after the no-reply hand-off: pick the conversation up again.
     s.phase = s.pending ? "awaiting_confirmation" : "collecting";
@@ -966,21 +1018,21 @@ export async function handleCustomerMessage(ctx: AgentContext, state: AgentState
       t.say(T.apology(t.lang));
     } else if ((u.thanks || u.yes || u.greeting || u.hedge) && !actionable(u) && !u.askHuman) t.say(t.tpl("welcome", T.welcome(t.lang)));
     else handOff(t, "change_after_write", T.handoffGeneric(t.lang, t.p.ops));
-    return t.result();
+    return t;
   }
 
   // STOP found by the rules is authoritative: no model call, no further reading.
   if (u.optOut) {
     t.decide("understood", { intents: u.intents, lang: u.lang, source: "rules" });
     await doOptOut(t, ports);
-    return t.result();
+    return t;
   }
   // Brand phrases that always go to a person (DIY rule blockedPhrases), checked before any model call.
   const blocked = matchBlockedPhrase(msg, ctx.brandConfig.blockedPhrases);
   if (blocked !== null) {
     t.decide("blocked_phrase", { index: blocked });
     handOff(t, "blocked_phrase", t.tpl("human_handoff", T.humanHandoff(t.lang, t.p.ops)));
-    return t.result();
+    return t;
   }
 
   const mode = nluMode(ports);
@@ -989,21 +1041,23 @@ export async function handleCustomerMessage(ctx: AgentContext, state: AgentState
   }
   t.decide("understood", { intents: u.intents, lang: u.lang, mode });
   t.hedge = u.hedge;
+  t.complaint = u.complaint;
 
   // Global intents, in priority order.
   if (u.optOut) {
     await doOptOut(t, ports);
-    return t.result();
+    return t;
   }
   if (u.abuse && !actionable(u)) {
     closeAbuse(t);
-    return t.result();
+    return t;
   }
   if (u.askHuman) {
     handOff(t, "customer_asked_for_human", t.tpl("human_handoff", T.humanHandoff(t.lang, t.p.ops)));
-    return t.result();
+    return t;
   }
 
+  t.composable = true;
   const prefix: string[] = [];
   if (u.discountAsk) {
     s.counters.noPromise++;
@@ -1020,7 +1074,7 @@ export async function handleCustomerMessage(ctx: AgentContext, state: AgentState
         t.ask("reattempt_or_return", T.noPromise(t.lang, offer));
       }
       s.counters.offTopic = 0;
-      return t.result();
+      return t;
     }
     prefix.push(T.noPromise(t.lang, null));
   }
@@ -1043,12 +1097,12 @@ export async function handleCustomerMessage(ctx: AgentContext, state: AgentState
     t.decide("hedge_wait", { pending: s.pending?.type ?? null, openQuestion: s.openQuestion });
     for (const x of prefix) t.say(x);
     t.say(T.hedgeWait(t.lang, s.phase === "awaiting_confirmation" && !!s.pending));
-    return t.result();
+    return t;
   }
 
   if (s.phase === "awaiting_confirmation" && s.pending) await handleConfirmation(t, u, ports, prefix);
   else await handleCollecting(t, u, ports, prefix, msg);
-  return t.result();
+  return t;
 }
 
 /** Sends the one reminder after silence. A second call (or any call after the conversation ended) sends nothing. */
