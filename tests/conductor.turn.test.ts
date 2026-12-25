@@ -127,7 +127,7 @@ describe("conductor: proposals and the write", () => {
     expect(side.state.pending?.type).toBe("reattempt");
     const r = await c.send("yes");
     expect(c.ports.writes).toHaveLength(0);
-    expect(r.decisions.filter((d) => d.type === "conductor_turn").map((d) => d.detail.verdict)).toEqual(["readback_not_live", "readback_not_live"]);
+    expect(r.decisions.filter((d) => d.type === "conductor_turn").map((d) => d.detail.verdict)).toEqual(["readback_not_live", "confirm_forbidden"]);
     expect(r.replies).toEqual(["FALLBACK(readback_not_live)"]);
   });
 

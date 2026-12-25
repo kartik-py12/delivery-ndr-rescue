@@ -76,6 +76,8 @@ export interface ConverseInput {
   messages: { role: "user" | "assistant"; content: string }[];
   /** Set on a retry: why the previous answer was refused, in plain words for the model. */
   feedback?: string;
+  /** Actions the model may not use on this call (a retry after a refused confirm can't confirm again). */
+  forbid?: ModelAction["kind"][];
 }
 
 /** Calls the model. Returns null on timeout, HTTP error or JSON that doesn't parse (the turn then falls back). */

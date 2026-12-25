@@ -521,7 +521,7 @@ const YES_FEEDBACK: Record<YesWhy, string> = {
   hesitation: "they asked you to wait",
   hedge: "they have not decided yet",
   foreign: "it is not in a language we serve (likely speech-to-text noise)",
-  question: "they asked a question",
+  question: "they asked a question: answer it first in one short sentence (if you don't know, say the delivery team or courier will confirm; never invent), then ask again whether to book it",
   negation: "it contains a no",
   condition: "it is a conditional or hedged yes (if / but / maybe)",
   listening: "it means 'go on, I'm listening', not 'book it'",

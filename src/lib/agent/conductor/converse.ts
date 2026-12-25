@@ -44,6 +44,17 @@ export const CONVERSE_SCHEMA = {
   },
 } as const;
 
+/** The schema with some action kinds taken out (a retry after a refused confirm can't confirm again). */
+export function schemaFor(forbid?: readonly string[]): typeof CONVERSE_SCHEMA {
+  if (!forbid?.length) return CONVERSE_SCHEMA;
+  const kinds = KINDS.filter((k) => !forbid.includes(k));
+  const action = CONVERSE_SCHEMA.properties.action;
+  return {
+    ...CONVERSE_SCHEMA,
+    properties: { ...CONVERSE_SCHEMA.properties, action: { ...action, properties: { ...action.properties, kind: { type: "string", enum: kinds } } } },
+  } as unknown as typeof CONVERSE_SCHEMA;
+}
+
 const str = z.string().max(500).nullish();
 const Answer = z.object({
   reply: z.string().max(2000),
@@ -146,7 +157,7 @@ export function createSarvamConverser(opts: ConverserOptions): Converser {
           temperature: 0.3,
           max_tokens: input.channel === "voice" ? 300 : 450,
           reasoning_effort: "none",
-          response_format: { type: "json_schema", json_schema: { name: "ndr_conductor_turn", strict: true, schema: CONVERSE_SCHEMA } },
+          response_format: { type: "json_schema", json_schema: { name: "ndr_conductor_turn", strict: true, schema: schemaFor(input.forbid) } },
         }),
         signal: controller.signal,
       });

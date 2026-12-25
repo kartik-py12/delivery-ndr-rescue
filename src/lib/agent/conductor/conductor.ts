@@ -564,10 +564,19 @@ async function runTurn(t: ConductorTurn, ctx: AgentContext, ports: AgentPorts, d
       t.sayFallback(v, g);
       return t.result();
     }
-    const retry = await converse(ports, { ...input, feedback: v.feedback });
+    // After a refused confirm the model may not confirm again this turn: it has to answer what the
+    // customer said and read the change back (live chat, 25 Dec: "yes book it. and can she pay by upi
+    // at the door?" got a confirm twice, then a stiff canned read-back that ignored the question).
+    const confirmRefused = turn.action.kind === "confirm";
+    const retry = await converse(ports, { ...input, feedback: v.feedback, ...(confirmRefused ? { forbid: ["confirm" as const] } : {}) });
     if (!retry) {
       t.decide("conductor_retry_failed", {});
       t.sayFallback(firstRefusal, g);
+      return t.result();
+    }
+    if (confirmRefused && retry.action.kind === "confirm") {
+      t.decide("conductor_turn", { attempt: 2, ...actionDetail(retry.action), verdict: "confirm_forbidden", lang: s.lang, ms: Math.round(d.clock() - started) });
+      t.sayFallback(v, g);
       return t.result();
     }
     turn = retry;

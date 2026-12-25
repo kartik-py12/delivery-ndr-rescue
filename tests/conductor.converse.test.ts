@@ -133,3 +133,13 @@ describe("conductorModel", () => {
     expect(conductorModel("gpt-who-knows")).not.toBe("gpt-who-knows");
   });
 });
+
+describe("schemaFor", () => {
+  it("takes forbidden action kinds out of the enum, leaves the rest", async () => {
+    const { schemaFor, CONVERSE_SCHEMA } = await import("@/lib/agent/conductor/converse");
+    const kinds = (s: typeof CONVERSE_SCHEMA) => [...(s.properties.action.properties.kind.enum as readonly string[])];
+    expect(kinds(schemaFor(["confirm"]))).not.toContain("confirm");
+    expect(kinds(schemaFor(["confirm"]))).toContain("propose_reattempt");
+    expect(schemaFor()).toBe(CONVERSE_SCHEMA);
+  });
+});
