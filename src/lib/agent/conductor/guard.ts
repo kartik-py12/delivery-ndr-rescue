@@ -276,16 +276,31 @@ const TURN_BACK = set(`
   illa illai venam vendam வேண்டாம் வேணாம் இல்லை இல்ல ஆனா
 `);
 
+// Payment words don't change a re-attempt's day or slot: a side question about paying ("can she pay
+// by UPI at the door?") after a firm yes doesn't undo the yes.
+const PAYMENT_WORDS = set(`
+  online prepaid upi card gpay paytm phonepe cash cod payment pay link qr
+  ऑनलाइन पेमेंट कैश नकद யுபிஐ ஆன்லைன் பணம் கேஷ்
+`);
+
 export function yesReading(text: string, allow: Allow = NO_ALLOW): YesWhy {
   const whole = yesReadingOne(text, allow);
-  if (whole === "yes" || whole === "hesitation" || whole === "hedge" || whole === "question" || whole === "empty") return whole;
-  const sentences = (text ?? "").split(/(?<=[.!।])\s+/u).map((x) => x.trim()).filter(Boolean);
+  if (whole === "yes" || whole === "hesitation" || whole === "hedge" || whole === "empty") return whole;
+  const sentences = (text ?? "").split(/(?<=[.!?？।])\s+/u).map((x) => x.trim()).filter(Boolean);
   if (sentences.length < 2 || yesReadingOne(sentences[0], allow) !== "yes") return whole;
+  // "yes book it. can she pay by upi?": a firm yes (a booking phrase) may be followed by a side
+  // question; the booking goes ahead and the model answers the question in the same reply.
+  const firm = new RegExp(YES_PHRASE.source, "iu").test(sentences[0].toLowerCase());
   for (const rest of sentences.slice(1)) {
+    const asks = /[?？]/.test(rest);
+    if (asks && !firm) return whole;
     const toks = tokens(rest.toLowerCase().normalize("NFC"));
+    // "but can she pay by UPI?" asks something; "but not Saturday" turns back.
+    if (asks && (toks[0] === "but" || toks[0] === "लेकिन" || toks[0] === "and")) toks.shift();
     if (!toks.length) continue;
     if (TURN_BACK.has(toks[0])) return whole;
-    if (toks.some((x) => !allow.words.has(x) && (DETAIL_WORDS.has(x) || CONDITION_WORDS.has(x) || QUESTION_WORDS.has(x) || YES_WORDS.has(x) || FOREIGN_WORDS.has(x) || /\d{6}/.test(normalizeDigits(x))))) return whole;
+    const changes = (x: string) => DETAIL_WORDS.has(x) && !(asks && PAYMENT_WORDS.has(x));
+    if (toks.some((x) => !allow.words.has(x) && (changes(x) || CONDITION_WORDS.has(x) || (!asks && QUESTION_WORDS.has(x)) || YES_WORDS.has(x) || FOREIGN_WORDS.has(x) || /\d{6}/.test(normalizeDigits(x))))) return whole;
   }
   return "yes";
 }

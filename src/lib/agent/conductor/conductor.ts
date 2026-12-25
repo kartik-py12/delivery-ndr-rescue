@@ -178,7 +178,8 @@ function pendingText(p: PendingAction | undefined, bookable: BookableDay[], m: C
 type Plan =
   | { kind: "say"; reply: string }
   | { kind: "propose"; pending: PendingAction; reply: string }
-  | { kind: "execute" }
+  /** `answer`: the model's reply to a side question asked with the yes, said after the booking line. */
+  | { kind: "execute"; answer: string | null }
   | { kind: "handoff"; reason: string }
   | { kind: "opt_out" }
   | { kind: "close"; reason: string; reply: string | null };
@@ -379,7 +380,13 @@ class ConductorTurn {
         return r.ok && "reply" in r ? { ok: true, plan: { kind: "propose", pending: verdict.pending, reply: r.reply } } : (r as Evaluation);
       }
       case "confirm":
-        return { ok: true, plan: { kind: "execute" } };
+      {
+        // "yes book it. can she pay by UPI?": the model may answer the side question; it is said
+        // after the vetted booking line, and only if it passes the reply checks.
+        const said = turn.reply.trim();
+        const r = said ? this.guard.checkReply(g, said, lang, {}) : null;
+        return { ok: true, plan: { kind: "execute", answer: r && r.ok ? r.reply : null } };
+      }
       case "handoff":
         return { ok: true, plan: { kind: "handoff", reason: slug(action.reason, "model_handoff") } };
       case "opt_out":
@@ -411,8 +418,11 @@ class ConductorTurn {
         this.decide(same ? "readback_restated" : "confirmation_requested", { action: safeAction(plan.pending) });
         return this.say(m.unmask(plan.reply));
       }
-      case "execute":
-        return this.execute();
+      case "execute": {
+        await this.execute();
+        if (plan.answer && this.s.writeDone) this.say(m.unmask(plan.answer));
+        return;
+      }
       case "handoff":
         return this.handOff(plan.reason, this.handoffText(plan.reason));
       case "opt_out":

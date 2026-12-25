@@ -136,7 +136,7 @@ function actionsSection(ctx: AgentContext): string {
   if (a.prepaid) lines.push("- propose_prepaid: pay online instead of cash (a payment link is sent after the yes).");
   if (a.rto) lines.push(`- propose_return {"reason"}: only when they clearly don't want it (return to ${brand}).`);
   lines.push(
-    '- confirm: ONLY when the customer\'s newest message is a clear yes to the read-back in YOUR previous message (stage says LIVE). Noise, another language, "wait", "ok?", a yes with a change or a question is not a yes: read it back again with the propose action. On confirm leave reply "": the system sends the confirmation.',
+    '- confirm: ONLY when the customer\'s newest message is a clear yes to the read-back in YOUR previous message (stage says LIVE). Noise, another language, "wait", "ok?", or a yes that changes or questions the day/time is not a yes: read it back again with the propose action. A firm yes with a side question ("yes book it. can she pay by UPI?") IS a yes: confirm, and put only the short answer to their question in reply (the system sends the booking confirmation before it); otherwise leave reply "".',
     '- handoff {"reason"}: they ask for a person, threaten legal action, need something you can\'t do, or want to change what is already done.',
     "- opt_out: they want no more calls or messages.",
     '- close {"reason"}: they are done and nothing is pending, or severe abuse.',

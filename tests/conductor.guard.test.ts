@@ -830,3 +830,12 @@ describe("isClearYesFor: repeating the slot's hours and the COD amount (persona 
     expect(isClearYesFor("Haan, parson shaam 9 baje kar do", MON, wedEve, 399)).toBe(false);
   });
 });
+
+describe("isClearYes: a firm yes with a side question (live chat, 25 Dec 23:03)", () => {
+  it.each(["yes book it. and can she pay by upi at the door?", "yes book it. but can she pay by upi at the door?", "Haan kar do. Cash hi dena hai na?"])("%s is a yes", (t) => {
+    expect(isClearYes(t)).toBe(true);
+  });
+  it.each(["yes. can it be morning instead?", "ok. is it tomorrow?", "Yes please. Can you come on Monday?", "Sure. Will it come by 3?"])("%s is not", (t) => {
+    expect(isClearYes(t)).toBe(false);
+  });
+});

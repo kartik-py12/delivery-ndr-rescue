@@ -122,25 +122,38 @@ describe("conductor + real guard: a guessed placeholder never reaches the custom
 });
 
 
-describe("conductor + real guard: a yes with a question gets an answer, not a canned read-back", () => {
-  it("'yes book it. and can she pay by upi at the door?': the retry may not confirm, answers, and reads back", async () => {
+describe("conductor + real guard: a yes that questions the time gets an answer, not a canned read-back", () => {
+  it("'yes. can it be morning instead?': the retry may not confirm, answers, and reads back", async () => {
     const model = scripted([
       say("Tomorrow, Saturday the 26th, in the evening between 4 and 8. Shall I book it?", SAT_EVE),
       say("", { kind: "confirm" }),
       (i) => {
         expect(i.forbid).toEqual(["confirm"]);
-        expect(i.feedback ?? "").toMatch(/answer it first/);
-        return say("The courier usually carries a UPI QR, but he'll confirm at the door. Shall I book tomorrow evening, Saturday the 26th, between 4 and 8?", SAT_EVE);
+        return say("Sure, tomorrow morning then, Saturday the 26th, till 12 noon. Shall I book that?", SAT_MOR);
       },
       say("", { kind: "confirm" }),
     ]);
     const c = new Convo(wakefitCtx(), model);
     await c.send("saturday evening works for her");
-    const r = await c.send("yes book it. and can she pay by upi at the door?");
+    await c.send("yes. can it be morning instead?");
     expect(c.ports.writes).toHaveLength(0);
-    expect(r.replies.join(" ")).toMatch(/UPI/);
-    expect(c.state.readBackLive).toBe(true);
+    expect(c.state.pending).toMatchObject({ slot: "morning" });
     await c.send("yes please");
+    expect(c.ports.writes).toEqual([{ type: "reattempt", date: "2026-12-26", slot: "morning", dayOffset: 1 }]);
+  });
+});
+
+describe("conductor + real guard: a firm yes with a side question books and answers (live chat, 25 Dec 23:03)", () => {
+  it("'yes book it. and can she pay by upi at the door?' books once; the answer follows the booking line", async () => {
+    const model = scripted([
+      say("Tomorrow, Saturday the 26th, in the evening between 4 and 8. Shall I book it?", SAT_EVE),
+      say("Many couriers carry a UPI QR, but the courier will confirm at the door; please keep cash handy just in case.", { kind: "confirm" }),
+    ]);
+    const c = new Convo(wakefitCtx(), model);
+    await c.send("saturday evening works for her");
+    const r = await c.send("yes book it. and can she pay by upi at the door?");
     expect(c.ports.writes).toHaveLength(1);
+    expect(r.replies).toHaveLength(2);
+    expect(r.replies[1]).toMatch(/UPI/);
   });
 });
