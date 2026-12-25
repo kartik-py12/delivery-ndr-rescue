@@ -148,6 +148,18 @@ const COURIER_CALL: RegExp[] = [
   /வருவதற்கு\s*முன்\S*\s*(?:கால்|போன்)|(?:கூரியர்|டெலிவரி)\S*.*(?:கால்|போன்)\s*(?:பண்ணுவாரா|பண்ணுவாங்களா|செய்வாரா|பண்ணுவாங்க)/u,
 ];
 
+// "Is this a scam / fraud call?", "how do I know this is real?", "I won't give an OTP": a fair worry,
+// answered with who we are, which parcel, and that this assistant never asks for an OTP or bank details.
+const SCAM_WORRY: RegExp[] = [
+  /\b(scam|scammer|fraud|fake\s+call|phishing|spam\s+call)\b|\bhow\s+(do|can|would)\s+i\s+know\s+(this|it|you)\b|\bis\s+(this|it)\s+(real|genuine|legit|legitimate|safe)\b|\b(otp|one[\s-]time\s+password)\b/i,
+  /\b(fraud|froud|fake|nakli|naqli|dhokha|scam)\b|\basli\s+(hai|ho)\b/i,
+  /फ्रॉड|फ़्रॉड|धोखा|धोखाधड़ी|नकली|फर्जी|फ़र्ज़ी|ओटीपी|\bOTP\b/iu,
+  /மோசடி|ஃப்ராட்|ப்ராட்|போலி|ஏமாற்று|ஓடிபி|\bOTP\b/iu,
+];
+export function isScamWorry(text: string): boolean {
+  return any(L(text), SCAM_WORRY);
+}
+
 export function isCourierCallQuestion(text: string): boolean {
   return any(L(text), COURIER_CALL);
 }

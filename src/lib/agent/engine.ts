@@ -1397,6 +1397,13 @@ async function runTurn(ctx: AgentContext, state: AgentState, text: string, ports
     s.whyAnswered = true;
     s.whyCount = n + 1;
   }
+  // "Is this a scam? I won't give an OTP": who we are, the parcel, and that we ask for no OTP. It says
+  // who we are, so a "why are you calling?" in the same message needs no second answer.
+  if (u.scamWorry) {
+    t.decide("scam_worry_answered", {});
+    if (u.whyContact) prefix.pop();
+    prefix.push(T.scamAnswer(t.p));
+  }
   // "Will the courier call me first?": what we know (they have the number), never a promise.
   if (u.courierCall) {
     t.decide("courier_call_answered", {});

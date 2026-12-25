@@ -280,7 +280,7 @@ export function arbitrate(u: Understanding, r: LlmUnderstanding, ctx: Arbitratio
   if (m.orderQuestion && m.offTopic && !r.offTopic) m.offTopic = false;
   // "Can I pick it up from your hub?" is a question about the delivery, answered honestly: not
   // off-topic, and not a request for a person unless the rules also heard one.
-  if (u.hubPickup || u.whyContact || u.courierCall) {
+  if (u.hubPickup || u.whyContact || u.courierCall || u.scamWorry) {
     if (m.offTopic || (m.askHuman && !u.askHuman)) notes.push(u.whyContact ? "why_contact_answered" : u.courierCall ? "courier_call_answered" : "hub_pickup_not_handoff");
     m.offTopic = false;
     m.askHuman = u.askHuman;

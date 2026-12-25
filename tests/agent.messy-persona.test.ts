@@ -109,3 +109,40 @@ describe("a bare 'bakwas service hai tumhari' as the whole first reply is still 
     expect(types(r.last)).toContain("closed_abuse");
   });
 });
+
+describe("'is this a scam? I won't give an OTP' is answered: who we are, which parcel, no OTP asked", () => {
+  const nlu = (t: string) => understand(t, { openQuestion: "slot", goal: null });
+  it.each([
+    "How do I know this isn't a scam? Everyone is getting fraud calls these days.",
+    "Will you ask me for an OTP or send some link? I don't share OTP with anyone.",
+    "Ye fraud call toh nahi hai na? OTP vagera nahi dunga main.",
+    "ये कोई फ्रॉड कॉल तो नहीं है? मैं OTP नहीं दूँगा।",
+    "இது மோசடி கால் இல்லையே? OTP சொல்ல மாட்டேன்.",
+  ])("%s", (t) => {
+    const u = nlu(t);
+    expect(u.scamWorry).toBe(true);
+    expect(u.offTopic).toBe(false);
+    expect(u.intents).not.toContain("unclear");
+  });
+
+  it.each([
+    ["en", "How do I know this isn't a scam?", /Dellivery[\s\S]*Kurta[\s\S]*Snitch[\s\S]*OTP/],
+    ["hinglish", "Ye fraud call toh nahi hai na?", /Dellivery[\s\S]*Snitch[\s\S]*Kurta[\s\S]*OTP/],
+    ["hi", "ये कोई फ्रॉड कॉल तो नहीं है?", /Dellivery[\s\S]*Snitch[\s\S]*Kurta[\s\S]*OTP/],
+    ["ta", "இது மோசடி கால் இல்லையே?", /Dellivery[\s\S]*Snitch[\s\S]*Kurta[\s\S]*OTP/],
+  ] as const)("%s: the answer, then the open question, no apology, nothing written", async (lang, t, re) => {
+    const r = await run(makeCtx("CUSTOMER_NOT_REACHABLE", { now: MON_10, preferredLanguage: lang }), [t]);
+    const said = r.last.replies.join(" ");
+    expect(said).toMatch(re);
+    expect(types(r.last)).toContain("scam_worry_answered");
+    expect(types(r.last)).not.toContain("unclear");
+    expect(r.ports.writes).toHaveLength(0);
+    expect(said).not.toMatch(/sorry|maaf|माफ़|மன்னிக்க/i);
+  });
+
+  it("an OTP for the doorstep is not promised away: the answer only says this assistant won't ask for one", async () => {
+    const r = await run(makeCtx("COD_NOT_READY", { now: MON_10 }), ["Will you ask me for an OTP or send some link? I don't share OTP with anyone."]);
+    expect(r.last.replies.join(" ")).toMatch(/I won't ask/);
+    expect(r.last.replies.join(" ")).not.toMatch(/never ask|courier (won't|will not)/i);
+  });
+});

@@ -25,6 +25,7 @@ import {
   isHubPickup,
   isWhyContact,
   isCourierCallQuestion,
+  isScamWorry,
   justDeliver,
   isStatusQuestion,
   isThanks,
@@ -82,6 +83,8 @@ export interface Understanding {
   whyContact?: boolean;
   /** "Will the courier call me before coming?": answered honestly (no promise), then carry on. */
   courierCall?: boolean;
+  /** "Is this a scam? I won't give an OTP": answered with who we are, the parcel, and that we ask for no OTP. */
+  scamWorry?: boolean;
   /** Blames the courier or the service ("delivery wale ka phone hi nahi aya"): apologise first. */
   complaint: boolean;
   /** Explains why they missed the courier ("I was in a meeting, couldn't pick up"): not a complaint, not a no. */
@@ -182,6 +185,7 @@ export function understand(text: string, ctx: NluContext): Understanding {
     hubPickup: isHubPickup(t),
     whyContact: isWhyContact(t),
     courierCall: isCourierCallQuestion(t),
+    scamWorry: isScamWorry(t),
     intents: [],
     confidence: 0,
   };
@@ -218,14 +222,14 @@ export function understand(text: string, ctx: NluContext): Understanding {
     const i = intents.indexOf("off_topic");
     if (i >= 0) intents.splice(i, 1);
   }
-  if (u.hubPickup || u.whyContact || u.courierCall || excuse || asap) {
+  if (u.hubPickup || u.whyContact || u.courierCall || u.scamWorry || excuse || asap) {
     u.offTopic = false;
     const i = intents.indexOf("off_topic");
     if (i >= 0) intents.splice(i, 1);
   }
   if (u.hedge) intents.push("hedge");
   if (u.complaint) intents.push("complaint");
-  const answered = u.hubPickup || u.whyContact || u.courierCall || excuse || asap;
+  const answered = u.hubPickup || u.whyContact || u.courierCall || u.scamWorry || excuse || asap;
   if (intents.length === 0 && !answered && looksLikeQuestion(t)) {
     u.offTopic = true;
     intents.push("off_topic");
