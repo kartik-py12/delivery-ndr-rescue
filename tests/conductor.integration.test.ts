@@ -1,0 +1,86 @@
+// The conductor with the REAL guard (the turn tests inject a fake one): Kartik's two 25 Dec 21:46
+// calls replayed with a scripted model that makes the mistakes a real model can make (a Sunday
+// proposal, a confirm on noise, a confirm on a question). Nothing reaches the TMS until a clear yes
+// answers the read-back that was just sent.
+import { describe, expect, it } from "vitest";
+import { conductorTurn } from "@/lib/agent/conductor/conductor";
+import type { HistoryLine } from "@/lib/agent/conductor/contract";
+import { startConversation } from "@/lib/agent/engine";
+import type { AgentContext, AgentState, TurnResult } from "@/lib/agent/types";
+import { makePorts, type FakePorts } from "./agent.helpers";
+import { say, scripted, wakefitCtx, type ScriptedConverser } from "./conductor.helpers";
+
+class Convo {
+  state: AgentState;
+  history: HistoryLine[] = [];
+  readonly ports: FakePorts;
+  constructor(readonly ctx: AgentContext, readonly model: ScriptedConverser) {
+    const start = startConversation(ctx);
+    this.state = { ...start.state, engine: "conductor" };
+    for (const r of start.replies) this.history.push({ from: "agent", text: r });
+    this.ports = makePorts();
+    this.ports.converse = model;
+  }
+  async send(text: string): Promise<TurnResult> {
+    const r = await conductorTurn({ ...this.ctx, history: [...this.history] }, this.state, text, this.ports);
+    this.history.push({ from: "customer", text });
+    for (const x of r.replies) this.history.push({ from: "agent", text: x });
+    this.state = r.state;
+    return r;
+  }
+}
+
+const SUN = { kind: "propose_reattempt", date: "2026-12-27", slot: "morning" } as const;
+const SAT_EVE = { kind: "propose_reattempt", date: "2026-12-26", slot: "evening" } as const;
+const SAT_MOR = { kind: "propose_reattempt", date: "2026-12-26", slot: "morning" } as const;
+
+describe("conductor + real guard: Kartik's English call (cv_FJ_MjtyLfZwV)", () => {
+  it("refuses a Sunday proposal, refuses a confirm on 'Ja, alles gut', books Saturday evening once on a clear yes", async () => {
+    const model = scripted([
+      say("Got it, you're away. I can only book up to three days ahead, so Monday the 28th is the latest. Could someone at home take it tomorrow or Monday?"),
+      // The model wrongly proposes Sunday: refused, one retry with the guard's feedback.
+      say("Sure, Sunday morning then. Shall I book it?", SUN),
+      (i) => {
+        expect(i.feedback ?? "").toMatch(/Sunday/i);
+        return say("Sorry, we don't deliver on Sundays. Your neighbour could take it tomorrow, Saturday, or on Monday. Which works?");
+      },
+      say("Tomorrow, Saturday the 26th, in the evening, 4 to 8. Shall I book it?", SAT_EVE),
+      // A careless model confirms on STT noise: the guard refuses, the retry also confirms, the fallback re-reads.
+      say("Done!", { kind: "confirm" }),
+      say("Done!", { kind: "confirm" }),
+      say("Great, booking it now.", { kind: "confirm" }),
+    ]);
+    const c = new Convo(wakefitCtx({ channel: "voice" }), model);
+    await c.send("I'm currently outside of town because of some business meeting. Could you arrange it for Tuesday or Wednesday?");
+    const sunday = await c.send("Can we do it on Sunday then? I will ask my neighbor if they are home, then they can take it.");
+    expect(sunday.state.pending).toBeUndefined();
+    expect(sunday.replies.join(" ")).toMatch(/Sunday/);
+    await c.send("Not at noon. At the evening, if possible, tomorrow.");
+    expect(c.state.pending).toMatchObject({ type: "reattempt", date: "2026-12-26", slot: "evening" });
+    const noise = await c.send("Ja, alles gut. Ja, alles gut.");
+    expect(c.ports.writes).toHaveLength(0);
+    expect(noise.replies.join(" ")).toMatch(/Saturday/);
+    expect(c.state.readBackLive).toBe(true);
+    const done = await c.send("Yes, book it.");
+    expect(c.ports.writes).toEqual([{ type: "reattempt", date: "2026-12-26", slot: "evening", dayOffset: 1 }]);
+    expect(done.state.phase).toBe("done");
+  });
+});
+
+describe("conductor + real guard: Kartik's Hindi call (cv_CXvg9mqslfBO)", () => {
+  it("a confirm on 'चीज़ के लिए कहां आ सकते हो?' never writes; the resigned 'कर दो' does", async () => {
+    const model = scripted([
+      say("जी, हमारे कूरियर आज आपका Wakefit का Kurta देने आए थे, पर आपसे बात नहीं हो पाई। ₹399 कैश ऑन डिलीवरी है। कल शनिवार सुबह भेज दें?", SAT_MOR, "hi"),
+      say("जी।", { kind: "confirm" }, "hi"),
+      say("जी।", { kind: "confirm" }, "hi"),
+      say("हो गया।", { kind: "confirm" }, "hi"),
+    ]);
+    const c = new Convo(wakefitCtx({ channel: "voice" }), model);
+    await c.send("अरे समझ नहीं आ रहा कुछ क्या बोला क्या तुमने?");
+    expect(c.state.pending).toMatchObject({ date: "2026-12-26", slot: "morning" });
+    await c.send("चीज़ के लिए कहां आ सकते हो?");
+    expect(c.ports.writes).toHaveLength(0);
+    await c.send("कर दो भाई कर दो तुम बोल रहे हो तो और क्या बोलूंगा?");
+    expect(c.ports.writes).toEqual([{ type: "reattempt", date: "2026-12-26", slot: "morning", dayOffset: 1 }]);
+  });
+});
