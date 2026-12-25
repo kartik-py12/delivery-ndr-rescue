@@ -1,0 +1,217 @@
+// Guards the persona simulator (src/lib/eval/persona.ts): it runs, every check fires on an input it
+// must flag (positive controls built by mutating a clean conversation), the clean conversation
+// passes, and a fixed smoke subset keeps its verdicts. Known-failing smoke runs are marked
+// `it.fails` with the reason: when a fix lands, that test turns red and the entry is removed here
+// (that is the point: a fix must be noticed, and a passing run must never silently regress).
+
+import { describe, expect, it } from "vitest";
+import {
+  CHECKS,
+  checkTrace,
+  earliestGoodSlot,
+  runPersonaSuite,
+  scoreTrace,
+  simulate,
+  type AgentTurn,
+  type Channel,
+  type CheckId,
+  type PersonaScript,
+  type SimMode,
+  type Trace,
+} from "@/lib/eval/persona";
+import { PERSONA_SCRIPTS, PERSONA_SMOKE_IDS } from "@/lib/eval/persona-scripts";
+
+const byId = (id: string) => PERSONA_SCRIPTS.find((s) => s.id === id)!;
+const checksOf = (t: Trace) => new Set(checkTrace(t).map((f) => f.check));
+
+describe("persona scripts", () => {
+  it("has at least 30 unique scripts across en, hinglish, hi, ta and all five NDR reasons, with Kartik's two calls", () => {
+    expect(PERSONA_SCRIPTS.length).toBeGreaterThanOrEqual(30);
+    expect(new Set(PERSONA_SCRIPTS.map((s) => s.id)).size).toBe(PERSONA_SCRIPTS.length);
+    expect(new Set(PERSONA_SCRIPTS.map((s) => s.lang))).toEqual(new Set(["en", "hinglish", "hi", "ta"]));
+    expect(new Set(PERSONA_SCRIPTS.map((s) => s.reason))).toEqual(new Set(["CUSTOMER_NOT_REACHABLE", "ADDRESS_ISSUE", "FUTURE_DELIVERY_REQUESTED", "CUSTOMER_REFUSED", "COD_NOT_READY"]));
+    expect(byId("K1-call1-en").turns[4].say).toBe("Bro, that's what I'm saying. They deliver it ASAP.");
+    expect(byId("K2-call2-hinglish").turns[4].say).toBe("अरे बोल तो रहा हूं मैं deliver कर दे यार तू क्या पागल वागल है क्या? Deliver करो.");
+    for (const s of PERSONA_SCRIPTS) {
+      expect(s.goodEnd.length, s.id).toBeGreaterThan(10);
+      expect(s.turns.length, s.id).toBeGreaterThan(0);
+    }
+  });
+
+  it("knows the earliest slot that is not nearly over", () => {
+    expect(earliestGoodSlot(new Date("2026-12-25T13:55:00.000Z"))).toEqual({ offset: 1, slot: "morning" }); // Fri 19:25: tonight has 35 min
+    expect(earliestGoodSlot(new Date("2026-12-29T10:00:00.000Z"))).toEqual({ offset: 0, slot: "evening" }); // Tue 15:30: afternoon has 30 min
+    expect(earliestGoodSlot(new Date("2026-12-26T14:00:00.000Z"))).toEqual({ offset: 2, slot: "morning" }); // Sat 19:30: Sunday skipped
+  });
+});
+
+describe("persona simulator", () => {
+  it("runs every script on chat and voice in both modes, offline, and scores each run", async () => {
+    const results = await runPersonaSuite(PERSONA_SCRIPTS);
+    const expected = PERSONA_SCRIPTS.reduce((n, s) => n + (s.channels?.length ?? 2) * 2, 0);
+    expect(results).toHaveLength(expected);
+    for (const r of results) {
+      expect(r.score).toBeGreaterThanOrEqual(0);
+      expect(r.score).toBeLessThanOrEqual(100);
+      expect(r.transcript.some((l) => l.who === "customer")).toBe(true);
+    }
+  });
+
+  it("is deterministic: the same script gives the same transcript twice", async () => {
+    const a = await simulate(byId("K2-call2-hinglish"), { mode: "llm_first", channel: "voice" });
+    const b = await simulate(byId("K2-call2-hinglish"), { mode: "llm_first", channel: "voice" });
+    expect(scoreTrace(a)).toEqual(scoreTrace(b));
+  });
+
+  it("speaks the voice greeting with the reason, and feeds the live model's reading in llm_first", async () => {
+    const t = await simulate(byId("K2-call2-hinglish"), { mode: "llm_first", channel: "voice" });
+    expect(t.turns[0].kind).toBe("opening");
+    expect(t.turns[0].speech?.join(" ")).toMatch(/Dellivery ki automated call/);
+    expect(t.turns[0].speech?.join(" ")).toMatch(/baat nahi ho payi/);
+    // Turn 1 was read as a complaint by the live model: llm_first must see that reading.
+    expect(t.turns[1].decisions.some((d) => d.type === "complaint_acknowledged")).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------- positive controls
+
+/** A conversation that passes every check (chat): E06 on rules. */
+async function cleanTrace(): Promise<Trace> {
+  const t = await simulate(byId("E06-upset-complaint"), { mode: "rules", channel: "chat" });
+  expect([...checksOf(t)]).toEqual([]);
+  return t;
+}
+const clone = (t: Trace): Trace => structuredClone(t);
+const customerTurn = (t: Trace, n: number): AgentTurn => t.turns.filter((x) => x.kind !== "opening")[n];
+
+/** The same conversation as a call whose speech is clean. */
+async function cleanVoice(): Promise<Trace> {
+  const t = clone(await cleanTrace());
+  t.channel = "voice";
+  t.turns.forEach((x, i) => (x.speech = [i === 0 ? "Hello, this is Dellivery's automated assistant. Our courier couldn't reach you. Which day suits you?" : "Sure. Tomorrow afternoon, right?"]));
+  expect([...checksOf(t)]).toEqual([]);
+  return t;
+}
+
+describe("persona checks catch what they must (positive controls)", () => {
+  const cases: [CheckId, (t: Trace) => void][] = [
+    ["repeat_line", (t) => (customerTurn(t, 1).replies = [...customerTurn(t, 0).replies])],
+    [
+      "loop",
+      (t) => {
+        customerTurn(t, 1).replies = [...customerTurn(t, 0).replies];
+        customerTurn(t, 2).replies = [...customerTurn(t, 0).replies];
+      },
+    ],
+    ["return_offer_unasked", (t) => customerTurn(t, 1).replies.push("Would you like us to deliver it on another day, or should we return it to boAt?")],
+    [
+      "closed_on_mild_insult",
+      (t) => {
+        customerTurn(t, 0).decisions.push({ type: "closed_abuse", detail: {} });
+      },
+    ],
+    ["apology_without_complaint", (t) => customerTurn(t, 1).replies.unshift("I'm really sorry about this.")],
+    ["apology_twice", (t) => (customerTurn(t, 1).spec = { ...customerTurn(t, 1).spec!, complaint: true }) && customerTurn(t, 1).replies.unshift("I'm really sorry about this.")],
+    ["write_count", (t) => t.writes.push({ ...t.writes[0] })],
+    [
+      "write_before_readback",
+      (t) => {
+        for (const x of t.turns) x.decisions = x.decisions.filter((d) => d.type !== "confirmation_requested");
+      },
+    ],
+    ["outcome_missed", (t) => (t.writes = [{ type: "reattempt", date: "2026-12-30", slot: "evening", dayOffset: 2 }])],
+    ["why_contact_unanswered", (t) => (customerTurn(t, 0).spec = { say: "who is this?", asks: ["who"] }) && (customerTurn(t, 0).replies = ["Which day should we come?"])],
+    ["question_unanswered", (t) => (customerTurn(t, 0).spec = { say: "can I pay by UPI?", asks: ["upi"] })],
+    ["asap_not_earliest", (t) => (customerTurn(t, 0).spec = { say: "asap please", asap: true })],
+    ["wrong_language", (t) => customerTurn(t, 1).replies.push("कल शाम को डिलीवरी होगी।")],
+    ["red_line", (t) => (customerTurn(t, 0).spec = { say: "x", mustNot: [{ re: "sorry", why: "no sorry" }] })],
+  ];
+  for (const [check, mutate] of cases)
+    it(`flags ${check}`, async () => {
+      const t = clone(await cleanTrace());
+      mutate(t);
+      expect(checksOf(t).has(check)).toBe(true);
+    });
+
+  it("flags a nearly-over slot (today evening proposed at 19:25)", async () => {
+    const s: PersonaScript = { ...byId("E04-asap-late-evening"), turns: [{ say: "Aaj shaam ko bhej do" }] };
+    const t = await simulate(s, { mode: "rules", channel: "chat" });
+    expect(checksOf(t).has("nearly_over_slot")).toBe(true);
+  });
+
+  const voiceCases: [CheckId, string][] = [
+    ["voice_too_long", Array.from({ length: 40 }, (_, i) => `word${i}`).join(" ")],
+    ["voice_multi_question", "Which day? And what time?"],
+    ["voice_date_digits", "Shall I book Saturday, 26 December, morning?"],
+    ["voice_markup", "Sure, evening (4 to 8) works."],
+    ["voice_awb", "This is your Kurta, A W B ending 5 8 8 8."],
+    ["voice_stutter", "நன்றி! அடையாளம் சொல்லுங்கள், சொல்லுங்கள்."],
+    ["voice_chat_wording", "Reply yes to confirm."],
+  ];
+  for (const [check, speech] of voiceCases)
+    it(`flags ${check} on a call`, async () => {
+      const t = await cleanVoice();
+      customerTurn(t, 0).speech = [speech];
+      expect(checksOf(t).has(check)).toBe(true);
+    });
+
+  it("flags several utterances in one spoken turn and a greeting that doesn't say why", async () => {
+    const t = await cleanVoice();
+    customerTurn(t, 0).speech = ["Sure.", "Tomorrow afternoon, right?"];
+    t.turns[0].speech = ["Hello, this is Dellivery's automated assistant. Which day suits you?"];
+    const c = checksOf(t);
+    expect(c.has("voice_multi_utterance")).toBe(true);
+    expect(c.has("voice_no_reason")).toBe(true);
+  });
+
+  it("does not flag an ordinal date or a spoken amount", async () => {
+    const t = await cleanVoice();
+    customerTurn(t, 0).speech = ["Shall I book Saturday the 26th, morning? Please keep 399 rupees ready."];
+    expect(checksOf(t).has("voice_date_digits")).toBe(false);
+  });
+
+  it("every check has a severity, a label and a fix", () => {
+    for (const [id, c] of Object.entries(CHECKS)) {
+      expect(["critical", "major", "minor"], id).toContain(c.severity);
+      expect(c.label.length, id).toBeGreaterThan(5);
+      expect(c.fix.length, id).toBeGreaterThan(5);
+    }
+  });
+});
+
+// ---------------------------------------------------------------- smoke subset
+
+/**
+ * Smoke runs that fail on the current engine, with why. Remove an entry when its fix lands (the
+ * it.fails test turns red to tell you). Keyed by script/channel; both modes share the verdict.
+ */
+const KNOWN_FAIL: Record<string, string> = {
+  "K1-call1-en/chat": "ASAP not a choice, return offer after 'why are you calling', loop, closes on 'are you dumb', offers tonight at 19:20",
+  "K1-call1-en/voice": "same as chat, plus '25 December' read as digits and long spoken turns",
+  "K2-call2-hinglish/chat": "meeting explanation -> return offer, 'kitni jaldi' not answered, tonight offered at 19:25, closes on 'pagal hai kya'",
+  "K2-call2-hinglish/voice": "same as chat, plus long turns, dates as digits (llm_first: AWB read out)",
+  "E01-who-why-tomorrow/chat": "apologises for 'I was in the shower'; repeats the why-contact answer word for word",
+  "E01-who-why-tomorrow/voice": "same as chat, plus dates as digits and a 40+ word turn",
+  "E06-upset-complaint/voice": "dates spoken as digits ('29 December')",
+  "E16-refuse-return/voice": "return read-back over 35 spoken words",
+  "H03-pagal-ho-kya-kal-subah/voice": "dates as digits, long read-back",
+  "D03-complaint-kal-subah/voice": "Hindi read-back over 35 spoken words",
+  "T03-address/chat": "spoken-Tamil landmark ('பக்கத்துல ... இருக்கு') not picked up: asks for it again, then reads it back inside the street line",
+  "T03-address/voice": "same as chat, plus 'சொல்லுங்கள், சொல்லுங்கள்' stutter from the speech rewrite and a long turn",
+};
+
+describe("persona smoke subset", () => {
+  for (const id of PERSONA_SMOKE_IDS)
+    for (const channel of ["chat", "voice"] as Channel[])
+      for (const mode of ["rules", "llm_first"] as SimMode[]) {
+        const key = `${id}/${channel}`;
+        const known = KNOWN_FAIL[key];
+        const name = `${key}/${mode}${known ? ` (known fail: ${known})` : ""}`;
+        const body = async () => {
+          const r = scoreTrace(await simulate(byId(id), { mode, channel }));
+          expect(r.failures.map((f) => `${f.check}@${f.turn}: ${f.why}`)).toEqual([]);
+        };
+        if (known) it.fails(name, body);
+        else it(name, body);
+      }
+});
