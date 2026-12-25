@@ -28,7 +28,7 @@ FALLBACK_API_DOWN = {
 }
 # Spoken in English with the English voice, when the worker has no voice for the caller's language.
 VOICE_UNAVAILABLE = "Sorry, voice calls in your language aren't available right now. Please continue on chat. Goodbye!"
-FALLBACK_FILLER = {"en": "One moment, please.", "hinglish": "Ek second.", "hi": "एक पल रुकिए।", "ta": "ஒரு நிமிடம்."}
+FALLBACK_FILLER = {"en": "Okay, one second.", "hinglish": "Ji, ek second.", "hi": "जी, एक सेकंड।", "ta": "ஒரு நிமிடம்."}
 
 
 # How long the agent's own words stay "recent" for the echo check, and how soon after the agent stops
@@ -60,6 +60,15 @@ def is_echo(text: str, recent_agent_texts: list[str], *, over_agent: bool) -> bo
         return True
     agent = {w for t in recent_agent_texts for w in _words(t)}
     return bool(agent) and sum(1 for w in words if w in agent) / len(words) >= 0.6
+
+
+_STOP = re.compile(r"[.!?।]$")
+
+
+def join_utterance(texts: list[str]) -> str:
+    """Joins reply parts into one string, each part ending with a sentence stop."""
+    parts = [t.strip() for t in texts if t and t.strip()]
+    return " ".join(p if i == len(parts) - 1 or _STOP.search(p) else f"{p}." for i, p in enumerate(parts))
 
 
 class SpeechHandle(Protocol):
@@ -142,11 +151,10 @@ class CallController:
         return self._say(text)
 
     def _speak_all(self, texts: list[str]) -> Any:
-        last = None
-        for t in texts:
-            if t.strip():
-                last = self._speak(t)
-        return last
+        """Speaks a turn's replies as ONE utterance (the API already sends one; older API versions
+        sent several, and a say() per part left a gap between "I'm sorry..." and the question)."""
+        text = join_utterance(texts)
+        return self._speak(text) if text else None
 
     # ------------------------------------------------------------ echo guard
 

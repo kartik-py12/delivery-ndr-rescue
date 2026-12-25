@@ -1,4 +1,4 @@
-// On a call the same state machine asks one thing at a time, without clock times, and the replies
+// On a call the same state machine asks one thing at a time, without clock times, and plain answers
 // are not reworded by the model (a chat-length reply read aloud was the first complaint). No network.
 import { describe, expect, it } from "vitest";
 import { handleCustomerMessage, openQuestionText, startConversation } from "@/lib/agent/engine";
@@ -13,7 +13,7 @@ const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
 describe("the question a call opens with", () => {
   it.each(["en", "hinglish", "hi", "ta"] as const)("asks only for the day, with no clock times (%s)", (lang) => {
     const ctx = voice("CUSTOMER_NOT_REACHABLE", lang);
-    const q = toSpeakable(openQuestionText(ctx, startConversation(ctx).state), lang);
+    const q = toSpeakable(openQuestionText(ctx, startConversation(ctx).state), lang, { now: ctx.now });
     expect(q).not.toMatch(/\d\s*(to|se|से|முதல்)\s*\d/); // no "4 to 8"
     expect(q).not.toMatch(/morning|subah|सुबह|காலை/i); // the time comes next
     expect(words(q)).toBeLessThanOrEqual(16);
@@ -40,7 +40,8 @@ describe("a voice turn", () => {
     expect(ask).not.toMatch(/pincode/i);
   });
 
-  it("is never reworded by the model", async () => {
+  // Off-script turns (a complaint, a side question) are reworded on a call too: tests/agent.compose.test.ts.
+  it("an on-script answer is never reworded by the model", async () => {
     const ports = makePorts({ nluMode: "rules" });
     let composed = 0;
     ports.compose = async () => {
@@ -49,7 +50,7 @@ describe("a voice turn", () => {
     };
     const ctx = voice("CUSTOMER_NOT_REACHABLE");
     const s: AgentState = startConversation(ctx).state;
-    await handleCustomerMessage(ctx, s, "nobody called me, come tomorrow evening", ports);
+    await handleCustomerMessage(ctx, s, "come tomorrow evening", ports);
     expect(composed).toBe(0);
   });
 });

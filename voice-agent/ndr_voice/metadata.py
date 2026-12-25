@@ -28,6 +28,9 @@ class TtsProfile:
     model: str
     speaker: str | None = None
     language_code: str | None = None
+    # Speaking rate from the app (config.ts): Deepgram `speed`, Sarvam `pace`. None = provider default.
+    speed: float | None = None
+    pace: float | None = None
 
 
 @dataclass(frozen=True)
@@ -71,6 +74,18 @@ class MetadataError(ValueError):
     pass
 
 
+# What the plugins accept (livekit-plugins-deepgram / -sarvam 1.9.7); clamped, never rejected.
+DEEPGRAM_SPEED = (0.7, 1.5)
+SARVAM_PACE = (0.5, 2.0)
+
+
+def _rate(value: Any, bounds: tuple[float, float]) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    lo, hi = bounds
+    return min(hi, max(lo, float(value)))
+
+
 def _profile(lang: str, raw: Any) -> VoiceProfile:
     if not isinstance(raw, dict):
         return default_profile(lang)
@@ -91,6 +106,8 @@ def _profile(lang: str, raw: Any) -> VoiceProfile:
         model=str(tts_raw.get("model") or base.tts.model),
         speaker=tts_raw.get("speaker") or (base.tts.speaker if provider == "sarvam" else None),
         language_code=tts_raw.get("languageCode") or (base.tts.language_code if provider == "sarvam" else None),
+        speed=_rate(tts_raw.get("speed"), DEEPGRAM_SPEED) if provider == "deepgram" else None,
+        pace=_rate(tts_raw.get("pace"), SARVAM_PACE) if provider == "sarvam" else None,
     )
     return VoiceProfile(lang=lang, stt=stt, tts=tts)
 

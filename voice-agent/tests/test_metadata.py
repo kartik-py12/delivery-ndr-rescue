@@ -21,8 +21,15 @@ def meta(**over):
                     "languageHint": ["hi", "en"],
                     "endpointingMs": 100,
                 },
-                "tts": {"provider": "sarvam", "model": "bulbul:v3", "speaker": "shubh", "languageCode": "hi-IN"},
-            }
+                "tts": {
+                    "provider": "sarvam",
+                    "model": "bulbul:v3",
+                    "speaker": "shubh",
+                    "languageCode": "hi-IN",
+                    "pace": 1.2,
+                },
+            },
+            "en": {"tts": {"provider": "deepgram", "model": "aura-2-apollo-en", "speed": 1.1}},
         },
         "keyterms": ["Dellivery", "Snitch", "x" * 61],
         "ringTimeoutSec": 60,
@@ -40,6 +47,21 @@ def test_parses_the_apps_metadata():
     assert m.profile("hi").tts.speaker == "shubh"
     assert m.profile("hi").stt.language_hint == ("hi", "en")
     assert m.keyterms == ("Dellivery", "Snitch")  # over-long keyterms dropped
+    assert m.profile("hi").tts.pace == 1.2
+    assert m.profile("en").tts.speed == 1.1
+
+
+def test_speed_and_pace_are_clamped_to_what_the_providers_accept_and_absent_means_provider_default():
+    voices = {
+        "en": {"tts": {"provider": "deepgram", "model": "aura-2-apollo-en", "speed": 9}},
+        "hi": {"tts": {"provider": "sarvam", "model": "bulbul:v3", "pace": "fast"}},
+        "ta": {"tts": {"provider": "sarvam", "model": "bulbul:v4-flash", "pace": 0.1}},
+    }
+    m = parse_metadata(meta(voices=voices))
+    assert m.profile("en").tts.speed == 1.5
+    assert m.profile("hi").tts.pace is None
+    assert m.profile("ta").tts.pace == 0.5
+    assert parse_metadata(meta(voices={})).profile("en").tts.speed is None
 
 
 def test_missing_profiles_fall_back_to_safe_defaults():

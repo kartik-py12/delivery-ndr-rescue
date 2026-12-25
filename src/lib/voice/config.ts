@@ -30,8 +30,10 @@ export interface SttProfile {
 }
 
 export type TtsProfile =
-  | { provider: "deepgram"; model: string }
-  | { provider: "sarvam"; model: string; speaker: string; languageCode: string };
+  /** speed: Aura-2 speaking rate, 0.7-1.5 (1.0 = Deepgram's normal rate). */
+  | { provider: "deepgram"; model: string; speed: number }
+  /** pace: Sarvam speech rate multiplier, 0.5-2.0 here (bulbul:v4-flash's range; v3 takes 0.3-3.0). */
+  | { provider: "sarvam"; model: string; speaker: string; languageCode: string; pace: number };
 
 export interface VoiceProfile {
   lang: Lang;
@@ -55,18 +57,35 @@ function pick(env: Env, key: string, fallback: string): string {
   return v ? v : fallback;
 }
 
+// Speaking rate. Kartik found the English voice "slow with gaps" on the 25 Dec test call: a touch
+// above the providers' normal rate sounds like a quick human agent without rushing. Ranges from the
+// installed plugins (livekit-plugins-deepgram 1.9.7 MIN/MAX_SPEED; livekit-plugins-sarvam 1.9.7 pace
+// bounds); out-of-range values are clamped so a typo in Vercel can't break a call.
+const DEFAULT_RATE = 1.1;
+const DEEPGRAM_SPEED: [number, number] = [0.7, 1.5];
+const SARVAM_PACE: [number, number] = [0.5, 2.0];
+
+function rate(env: Env, key: string, [lo, hi]: [number, number]): number {
+  const raw = env[key]?.trim();
+  const v = raw ? Number(raw) : NaN;
+  if (!Number.isFinite(v)) return DEFAULT_RATE;
+  return Math.min(hi, Math.max(lo, Math.round(v * 100) / 100));
+}
+
 function ttsFor(lang: Lang, env: Env): TtsProfile {
-  if (lang === "en") return { provider: "deepgram", model: pick(env, "DEEPGRAM_TTS_VOICE_EN", "aura-2-apollo-en") };
-  const suffix = lang === "ta" ? "TA" : "HI";
+  const suffix = lang === "en" ? "EN" : lang === "ta" ? "TA" : "HI";
+  const speed = rate(env, `DEEPGRAM_TTS_SPEED_${suffix}`, DEEPGRAM_SPEED);
+  if (lang === "en") return { provider: "deepgram", model: pick(env, "DEEPGRAM_TTS_VOICE_EN", "aura-2-apollo-en"), speed };
   // A Deepgram voice wins if the owner sets one (for the day Deepgram ships Hindi or Tamil).
   const deepgram = env[`DEEPGRAM_TTS_VOICE_${suffix}`]?.trim();
-  if (deepgram) return { provider: "deepgram", model: deepgram };
+  if (deepgram) return { provider: "deepgram", model: deepgram, speed };
   const defaults = lang === "ta" ? { model: "bulbul:v4-flash", speaker: "gokul_ta_narration" } : { model: "bulbul:v3", speaker: "shubh" };
   return {
     provider: "sarvam",
     model: pick(env, `SARVAM_TTS_MODEL_${suffix}`, defaults.model),
     speaker: pick(env, `SARVAM_TTS_SPEAKER_${suffix}`, defaults.speaker),
     languageCode: SARVAM_LANGUAGE_CODE[lang],
+    pace: rate(env, `SARVAM_TTS_PACE_${suffix}`, SARVAM_PACE),
   };
 }
 

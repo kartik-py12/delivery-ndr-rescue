@@ -31,6 +31,8 @@ export interface ComposeInput {
   /** An apology was already given earlier in this chat: acknowledge briefly, don't apologise again. */
   apologizedBefore?: boolean;
   hedge: boolean;
+  /** "voice": the reply is spoken on a call (spoken-style prompt, tighter checks). Default chat. */
+  channel?: "chat" | "voice";
 }
 
 export type Composer = (input: ComposeInput) => Promise<string | null>;
@@ -130,14 +132,21 @@ function letters(s: string): number {
   return (s.match(/\p{L}/gu) ?? []).length || 1;
 }
 
-/** Why a model rewrite can't be sent (null = it can). */
+/** Why a model rewrite can't be sent (null = it can). On a call (`voice`) it must also be speech:
+ *  one short paragraph, no emoji, no list, not much longer than the template. */
 export function checkComposed(
   draft: string,
   out: string,
   lang: Lang,
+  opts: { voice?: boolean } = {},
 ): string | null {
   const o = out.trim();
   if (!o) return "empty";
+  if (opts.voice) {
+    if (/\p{Extended_Pictographic}/u.test(o)) return "emoji";
+    if (/\n/.test(o)) return "format";
+    if (o.length > draft.length * 1.25 + 60) return "too_long";
+  }
   if (o.length > draft.length * 1.6 + 200) return "too_long";
   const ph = (s: string) => new Set(s.match(PLACEHOLDER) ?? []);
   if (!subset(ph(draft), ph(o)) || !subset(ph(o), ph(draft)))
@@ -242,7 +251,55 @@ const LANG_RULE: Record<Lang, string> = {
   ta: "Tamil in Tamil script. Brand, product and words like 'online', 'link', 'AWB' may stay in Roman letters.",
 };
 
-export function composeSystemPrompt(lang: Lang): string {
+// ------------------------------------------------------------------ calls
+
+/** The model's budget on a call: past this the template is spoken (a caller can't wait in silence). */
+export const VOICE_COMPOSE_TIMEOUT_MS = 2500;
+
+/**
+ * Decisions that mean the caller said something off-script this turn: a complaint, a side question
+ * (why are you calling, which order, can I pick it up, are you a bot, a discount), or a hedge. Only
+ * then does a call wait for the model; a plain answer ("tomorrow", "evening", "yes") is spoken from
+ * the template at once. Add a decision here when the engine learns a new kind of side answer.
+ */
+const VOICE_COMPOSE_DECISIONS = new Set([
+  "complaint_acknowledged",
+  "why_contact_answered",
+  "order_info_given",
+  "hub_pickup_not_offered",
+  "disclosed_automation",
+  "no_promise",
+  "hedge_wait",
+  "excuse_acknowledged",
+  "status_answered",
+]);
+const VOICE_COMPOSE_INTENTS = new Set(["complaint", "hedge", "status_question", "order_question", "off_topic"]);
+
+export function voiceWantsCompose(decisions: readonly { type: string; detail?: Record<string, unknown> }[]): boolean {
+  return decisions.some(
+    (d) =>
+      VOICE_COMPOSE_DECISIONS.has(d.type) ||
+      (d.type === "understood" && Array.isArray(d.detail?.intents) && (d.detail.intents as unknown[]).some((i) => VOICE_COMPOSE_INTENTS.has(String(i)))),
+  );
+}
+
+function voiceSystemPrompt(lang: Lang): string {
+  return [
+    "You are the voice of Dellivery, an Indian courier, on a phone call about a cash-on-delivery parcel that could not be delivered. You sound like a warm, quick, sharp human support agent talking, never like an IVR or a chat message.",
+    "You get what the caller just said and a DRAFT reply that already holds the right content. Rewrite the DRAFT as what you would SAY next, so it answers what the caller actually said.",
+    `Language: ${LANG_RULE[lang]}`,
+    "Hard rules:",
+    "1. Keep every fact exactly: every number, date, weekday, month, time range, amount (₹) and placeholder like <NAME_1>, written as in the draft (they are turned into speech later). Add no new fact, number, date, time, name or link.",
+    "2. Never promise or offer a refund, discount, cashback, compensation or a guarantee, and never say the delivery person will call or that it won't happen again. Don't blame the caller or the delivery person.",
+    "3. First acknowledge what the caller said in a few natural words (an explanation like 'I was in a meeting' gets an easy 'no problem', not an apology; a complaint gets one short sincere sorry; never apologise twice in a call).",
+    "4. Spoken style: 1-3 short sentences, plain words, no emoji, no brackets, no lists, no colons, no line breaks, no 'Hi'/'Hello', no sign-off. Fewer commas: every comma is a pause.",
+    "5. If the draft asks something, end with the draft's question (same choice, same yes/no words if shown). One question only.",
+    'Return only JSON: {"reply": "..."}.',
+  ].join("\n");
+}
+
+export function composeSystemPrompt(lang: Lang, channel: "chat" | "voice" = "chat"): string {
+  if (channel === "voice") return voiceSystemPrompt(lang);
   return [
     "You write WhatsApp replies for Dellivery, an Indian courier, after a cash-on-delivery parcel could not be delivered. You sound like a kind, sharp human support agent: warm, calm, specific, never robotic.",
     "You get the customer's latest message and a DRAFT reply that already holds the right content. Rewrite the DRAFT so it reads naturally and fits what the customer just said.",
@@ -266,7 +323,7 @@ export function composeUserMessage(input: ComposeInput): string {
     .join("; ");
   return [
     `Failed-delivery reason: ${input.reason}. Brand tone: ${input.tone}.${flags ? ` Note: ${flags}.` : ""}`,
-    `Customer just wrote: """${input.customerText.slice(0, 600)}"""`,
+    `${input.channel === "voice" ? "Caller just said" : "Customer just wrote"}: """${input.customerText.slice(0, 600)}"""`,
     `DRAFT: """${input.draft}"""`,
   ].join("\n");
 }
@@ -307,11 +364,11 @@ export function createSarvamComposer(opts: ComposerOptions): Composer {
           body: JSON.stringify({
             model,
             messages: [
-              { role: "system", content: composeSystemPrompt(input.lang) },
+              { role: "system", content: composeSystemPrompt(input.lang, input.channel) },
               { role: "user", content: composeUserMessage(input) },
             ],
             temperature: 0.2,
-            max_tokens: 500,
+            max_tokens: input.channel === "voice" ? 250 : 500,
             reasoning_effort: "none",
             response_format: {
               type: "json_schema",

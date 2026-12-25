@@ -71,11 +71,13 @@ describe("voice channel end to end", () => {
 
     const start = await voiceStart(conversationId);
     expect(start.ended).toBe(false);
-    expect(start.greeting[0]).toMatch(/automated assistant/);
-    expect(start.greeting[0]).toMatch(/transcribed/);
-    expect(start.greeting).toHaveLength(3); // opening, why we're calling, the open question
-    expect(start.greeting[1]).toBe("Our courier came to deliver it but couldn't reach you. We'd like to sort out the delivery with you now.");
-    expect(start.greeting[2]).not.toMatch(/^Hi\b/); // chat greeting not repeated
+    // One utterance: who, the parcel, why we're calling, the AI and transcript notice, then the question.
+    expect(start.greeting).toHaveLength(1);
+    const g = start.greeting[0];
+    expect(g).toMatch(/^Hi Asha, this is Dellivery calling about your .+\. Our courier came by with it but couldn't reach you, so I'd love to set up a new delivery time with you\./);
+    expect(g).toMatch(/I'm an automated assistant, and this call is transcribed for our records\. Which day works for you\? We can come any day from today till /);
+    expect(g.match(/\bHi\b/g)).toHaveLength(1); // chat greeting not repeated
+    expect(g).not.toMatch(/\b\d{1,2} Dec/);
 
     const t1 = await voiceTurn({ conversationId, text: `I was out. Deliver ${day.en} evening please`, turnId: "turn-1" });
     expect(t1.ended).toBe(false);
@@ -85,7 +87,9 @@ describe("voice channel end to end", () => {
     const t2 = await voiceTurn({ conversationId, text: "Yes, that's right", turnId: "turn-2" });
     expect(t2.ended).toBe(true);
     expect(t2.status).toBe("resolved");
-    expect(t2.replies.at(-1)).toBe("Thank you for your time. Goodbye!");
+    expect(t2.replies).toHaveLength(1); // the booked line and the goodbye in one breath
+    expect(t2.replies[0]).toMatch(/^All done! We'll bring your .+ in the evening between four and eight\./);
+    expect(t2.replies[0]).toMatch(/Thank you for your time\. Goodbye!$/);
     const sh = mock.shipment(apiKey, ndr.awb)!;
     expect(sh.next_attempt).toEqual({ date: istDay(day.offset).iso, slot: "evening" });
     expect(sh.timeline.filter((t) => t.event === "REATTEMPT_SCHEDULED")).toHaveLength(1);
@@ -117,11 +121,12 @@ describe("voice channel end to end", () => {
     const { ndr, conversationId } = await newConversation("CUSTOMER_NOT_REACHABLE", lang);
     const d = pickDay();
     const start = await voiceStart(conversationId);
-    expect(start.greeting[2]).toMatch(script);
-    expect(start.greeting[2]).not.toMatch(/\d\s*(se|முதல்)\s*\d/); // no clock times read out
+    expect(start.greeting).toHaveLength(1);
+    expect(start.greeting[0]).toMatch(script);
+    expect(start.greeting[0]).not.toMatch(/\d\s*(se|முதல்)\s*\d/); // no clock times read out
 
     const t1 = await voiceTurn({ conversationId, text: day[d.offset - 1], turnId: `${lang}-1` });
-    expect(t1.replies.join(" ")).toMatch(lang === "ta" ? /காலை, மதியம் அல்லது மாலை/ : /subah, dopahar ya shaam/);
+    expect(t1.replies.join(" ")).toMatch(lang === "ta" ? /காலை, மதியம் அல்லது மாலை/ : /subah, dopahar mein ya shaam ko\?/);
     const t2 = await voiceTurn({ conversationId, text: slot, turnId: `${lang}-2` });
     expect(mock.shipment(apiKey, ndr.awb)?.next_attempt).toBeNull(); // read back first
     expect(t2.ended).toBe(false);

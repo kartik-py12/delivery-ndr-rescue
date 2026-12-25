@@ -70,7 +70,8 @@ async def settle():
 async def test_greets_with_the_opening_then_the_open_question():
     c, said, hung, _ = make(FakeApi())
     await c.greet()
-    assert said == ["Hello, this is Dellivery's automated assistant.", "When should we deliver?"]
+    # One say() for the whole greeting: separate calls left an audible gap between the parts.
+    assert said == ["Hello, this is Dellivery's automated assistant. When should we deliver?"]
     assert hung == [] and not c.closing
 
 
@@ -90,8 +91,8 @@ async def test_a_turn_speaks_the_api_replies_and_hangs_up_after_the_last_one_whe
     await c.on_user_text("  yes  ")
     await settle()
     assert api.seen[0][0] == "yes"
-    assert said[-2:] == ["Done! Delivery tomorrow evening.", "Thank you. Goodbye!"]
-    assert hung == [("resolved", "Thank you. Goodbye!")]
+    assert said[-1] == "Done! Delivery tomorrow evening. Thank you. Goodbye!"
+    assert hung == [("resolved", "Done! Delivery tomorrow evening. Thank you. Goodbye!")]
     assert c.turns == 1
 
 
@@ -197,3 +198,20 @@ async def test_time_limit_ends_the_call_politely():
     c.on_time_limit()
     await settle()
     assert hung == [("max_duration", "Thank you. Goodbye!")]
+
+
+async def test_a_turns_replies_are_one_utterance_with_sentence_stops_between_them():
+    api = FakeApi(turns=[TurnReply(["I'm sorry about that", "  ", "Which day works for you?"], False, "active", "en")])
+    c, said, _, _ = make(api, filler_after=1.0)
+    await c.greet()
+    before = len(said)
+    await c.on_user_text("nobody called me")
+    assert said[before:] == ["I'm sorry about that. Which day works for you?"]
+
+
+async def test_a_joined_hindi_reply_keeps_the_danda():
+    api = FakeApi(turns=[TurnReply(["माफ़ी चाहते हैं।", "किस दिन आएँ?"], False, "active", "hi")])
+    c, said, _, _ = make(api, filler_after=1.0)
+    await c.greet()
+    await c.on_user_text("कोई कॉल नहीं आया")
+    assert said[-1] == "माफ़ी चाहते हैं। किस दिन आएँ?"

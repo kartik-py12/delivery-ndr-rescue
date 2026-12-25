@@ -6,11 +6,27 @@ import { sql, withAdvisoryLock } from "@/lib/db";
 import { handleInbound, voiceOpenQuestion } from "@/lib/conversation/service";
 import type { Lang } from "@/lib/brands/config";
 import { FINAL_STATUSES, normalizeLang } from "./config";
-import { openingLine, reasonLine, voiceLines, type VoiceLines } from "./lines";
-import { toSpeakable } from "./speakable";
+import { openingLine, voiceLines, type VoiceLines } from "./lines";
+import { toSpeakable, type SpeakOptions } from "./speakable";
 import { VoiceError } from "./session";
 
 const ORDER_WORD: Record<Lang, string> = { en: "order", hinglish: "order", hi: "ऑर्डर", ta: "ஆர்டர்" };
+
+/** The customer asked for the tracking number: only then is the AWB read out on a call. */
+const ASKS_AWB = /\b(awb|tracking|track(?:ing)?\s*(?:no|number|id)|consignment)\b|ट्रैकिंग|எண்/i;
+
+/**
+ * A turn's replies as ONE utterance. Two say() calls left a gap between "I'm sorry..." and the
+ * question; one string is spoken in one breath. Each part ends with a sentence stop so the joins
+ * stay sentences.
+ */
+export function joinSpoken(parts: string[]): string {
+  return parts
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p, i, all) => (i < all.length - 1 && !/[.!?।]$/.test(p) ? `${p}.` : p))
+    .join(" ");
+}
 
 /** Voice turns get a shorter TMS write budget than chat: a caller can't wait 40 s in silence. */
 export const VOICE_WRITE_DEADLINE_MS = 15_000;
@@ -69,12 +85,11 @@ export async function voiceStart(conversationId: string): Promise<StartResult> {
   if (c.takeover_by) return { ...base, greeting: [lines.withTeam], ended: true };
   if (FINAL_STATUSES.has(c.status)) return { ...base, greeting: [lines.alreadyDone], ended: true };
 
-  const first = (c.customer_name ?? "").trim().split(/\s+/)[0] ?? "";
-  const opening = openingLine(lang, { name: first, item: c.items?.[0]?.name ?? ORDER_WORD[lang], brand: c.brand });
+  const opening = openingLine(lang, { name: c.customer_name ?? "", item: c.items?.[0]?.name ?? ORDER_WORD[lang], brand: c.brand, reasonCode: c.reason_code });
 
   // The question the chat is waiting on, worded for a call: one thing at a time, no clock times
   // (reading out the last chat message gave the caller a whole menu at once).
-  const question = toSpeakable(await voiceOpenQuestion(c.id), lang);
+  const question = toSpeakable(await voiceOpenQuestion(c.id), lang, { now: new Date(), reasonCode: c.reason_code });
 
   // The opening is part of the transcript; the question already is.
   await sql(`INSERT INTO messages (conversation_id, direction, author, text, language, meta) VALUES ($1,'out','bot',$2,$3,$4::jsonb)`, [
@@ -84,11 +99,12 @@ export async function voiceStart(conversationId: string): Promise<StartResult> {
     JSON.stringify({ channel: "voice", voice_opening: true }),
   ]);
   await addEvent(c, "voice_call_answered", { language: lang });
-  return { ...base, greeting: [opening, reasonLine(lang, c.reason_code), question].filter(Boolean), ended: false };
+  // One utterance: opening, reason, notice and the first question with no gaps between them.
+  return { ...base, greeting: [joinSpoken([opening, question])], ended: false };
 }
 
 export interface TurnResult {
-  /** What the voice says (speakable form). */
+  /** What the voice says (speakable form): one utterance per turn, so at most one entry. */
   replies: string[];
   /** The same replies as written to the chat transcript. */
   written: string[];
@@ -119,14 +135,16 @@ async function botMessagesBetween(conversationId: string, fromId: number, toId: 
   return rows.map((r) => r.text);
 }
 
-async function finish(conversationId: string, written: string[], deduped: boolean): Promise<TurnResult> {
+async function finish(conversationId: string, written: string[], deduped: boolean, customerText = ""): Promise<TurnResult> {
   const c = await loadConv(conversationId);
   const lang = normalizeLang(c.language);
   const lines = voiceLines(lang);
   const ended = FINAL_STATUSES.has(c.status) || !!c.takeover_by;
-  const replies = written.map((w) => toSpeakable(w, lang)).filter(Boolean);
-  if (c.takeover_by && replies.length === 0) replies.push(lines.withTeam);
-  else if (ended && c.status !== "opted_out") replies.push(lines.goodbye);
+  const opts: SpeakOptions = { now: new Date(), reasonCode: c.reason_code, keepAwb: ASKS_AWB.test(customerText) };
+  const parts = written.map((w) => toSpeakable(w, lang, opts)).filter(Boolean);
+  if (c.takeover_by && parts.length === 0) parts.push(lines.withTeam);
+  else if (ended && c.status !== "opted_out") parts.push(lines.goodbye);
+  const replies = parts.length ? [joinSpoken(parts)] : [];
   return { replies, written, ended, status: c.status, language: lang, deduped };
 }
 
@@ -143,7 +161,7 @@ export async function voiceTurn(input: { conversationId: string; text: string; t
       );
       if (seen.rows[0]) {
         const { from_id, to_id } = seen.rows[0].payload;
-        return finish(c.id, await botMessagesBetween(c.id, from_id, to_id), true);
+        return finish(c.id, await botMessagesBetween(c.id, from_id, to_id), true, text);
       }
     }
 
@@ -152,7 +170,7 @@ export async function voiceTurn(input: { conversationId: string; text: string; t
     const r = await handleInbound(c.id, text, { channel: "voice", writeDeadlineMs: VOICE_WRITE_DEADLINE_MS });
     const toId = await maxMessageId(c.id);
     const written = r.messages.map((m) => m.text);
-    const out = await finish(c.id, written, false);
+    const out = await finish(c.id, written, false, text);
     // Ids and timings only: the timeline never holds customer text.
     await addEvent(c, "voice_turn", { turn_id: input.turnId ?? null, from_id: fromId, to_id: toId, replies: written.length, ms: Date.now() - started, ended: out.ended });
     return out;

@@ -1,8 +1,8 @@
 // Model-written replies: the template carries the facts, the model only rewords it, and code rejects
 // any rewrite that changes a fact, promises something, drops the question or switches script.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { handleCustomerMessage, startConversation } from "@/lib/agent/engine";
-import { checkComposed, composeSystemPrompt, maskDraft, unmaskDraft, createSarvamComposer, type ComposeInput } from "@/lib/agent/compose";
+import { checkComposed, composeSystemPrompt, maskDraft, unmaskDraft, createSarvamComposer, VOICE_COMPOSE_TIMEOUT_MS, type ComposeInput } from "@/lib/agent/compose";
 import type { AgentState } from "@/lib/agent/types";
 import { makeCtx, makePorts } from "./agent.helpers";
 
@@ -142,5 +142,98 @@ describe("createSarvamComposer", () => {
     expect(p).toMatch(/Never promise/);
     expect(p).toMatch(/No apology when they didn't complain/);
     expect(p).toMatch(/Never Devanagari/);
+  });
+});
+
+// On a call the fixed templates carry the booking, and the model only joins in when the caller says
+// something off-script (a complaint, a side question, an explanation, a hedge), with a spoken-style
+// prompt and a short budget, so the call stays quick and still answers what they actually said.
+describe("composing on a call", () => {
+  async function voiceTurn(text: string, compose: (i: ComposeInput) => Promise<string | null> | string | null, lang: "en" | "hinglish" = "en") {
+    const inputs: ComposeInput[] = [];
+    const ports = makePorts({ nluMode: "rules" });
+    ports.compose = async (i) => {
+      inputs.push(i);
+      return compose(i);
+    };
+    const ctx = makeCtx("CUSTOMER_NOT_REACHABLE", { channel: "voice", preferredLanguage: lang });
+    const s: AgentState = startConversation(ctx).state;
+    return { inputs, r: handleCustomerMessage(ctx, s, text, ports) };
+  }
+
+  it.each(["tomorrow", "evening", "tomorrow evening please"])("leaves an on-script answer (%s) to the template", async (text) => {
+    const { inputs, r } = await voiceTurn(text, () => "should not be used?");
+    await r;
+    expect(inputs).toHaveLength(0);
+  });
+
+  it("rewords a complaint turn in spoken style, keeping the facts", async () => {
+    const { inputs, r } = await voiceTurn("nobody called me, the courier never came", (i) => {
+      expect(i.channel).toBe("voice");
+      return "Oh, I'm so sorry nobody called you first. Which day should we come? Any day from Mon, 28 Dec to Thu, 31 Dec.";
+    });
+    const res = await r;
+    expect(inputs).toHaveLength(1);
+    expect(res.replies).toEqual(["Oh, I'm so sorry nobody called you first. Which day should we come? Any day from Mon, 28 Dec to Thu, 31 Dec."]);
+    expect(res.decisions.map((d) => d.type)).toContain("reply_composed");
+  });
+
+  it("rewords side questions too: why are you calling, which order", async () => {
+    for (const text of ["why are you calling me? what's the scene?", "which order is this?"]) {
+      const { inputs, r } = await voiceTurn(text, () => null);
+      await r;
+      expect(inputs, text).toHaveLength(1);
+    }
+  });
+
+  it("falls back to the template when the rewrite breaks a fact or reads like a chat", async () => {
+    const { r } = await voiceTurn("nobody called me", () => "So sorry! 🙏 Which day should we come? Any day from Mon, 28 Dec to Fri, 1 Jan.");
+    const res = await r;
+    expect(res.decisions.find((d) => d.type === "reply_template_kept")).toBeTruthy();
+    expect(res.replies.join(" ")).toMatch(/Mon, 28 Dec to Thu, 31 Dec/);
+  });
+
+  it("gives the model at most 2.5 s on a call, then speaks the template", async () => {
+    vi.useFakeTimers();
+    try {
+      const { r } = await voiceTurn("nobody called me", () => new Promise((ok) => setTimeout(() => ok("too late?"), 4000)));
+      await vi.advanceTimersByTimeAsync(VOICE_COMPOSE_TIMEOUT_MS + 10);
+      const res = await r;
+      expect(VOICE_COMPOSE_TIMEOUT_MS).toBeLessThanOrEqual(2500);
+      expect(res.decisions.find((d) => d.type === "reply_template_kept")?.detail).toEqual({ reason: "timeout" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("checkComposed on a call", () => {
+  const draft = "I'm really sorry about this, it shouldn't have happened. I've noted what you told us.\n\nWhich day should we come? Any day from Mon, 28 Dec to Thu, 31 Dec.";
+  it("accepts a short spoken rewrite", () => {
+    expect(checkComposed(draft, "I'm so sorry about that, I've noted it. Which day should we come? Any day from Mon, 28 Dec to Thu, 31 Dec.", "en", { voice: true })).toBeNull();
+  });
+  it.each([
+    ["an emoji", "So sorry 🙏 Which day should we come? Any day from Mon, 28 Dec to Thu, 31 Dec.", "emoji"],
+    ["a list", "So sorry.\n- Which day should we come?\n- Any day from Mon, 28 Dec to Thu, 31 Dec.", "format"],
+    [
+      "a long speech",
+      "I am truly, deeply sorry that this happened to you, and I completely understand how frustrating it must be to wait at home for a parcel that never arrived and to get no call at all from anybody on our side, which is not the experience we want for you. Which day should we come? Any day from Mon, 28 Dec to Thu, 31 Dec.",
+      "too_long",
+    ],
+  ])("rejects %s", (_n, out, why) => {
+    expect(checkComposed(draft, out, "en", { voice: true })).toBe(why);
+  });
+});
+
+describe("the spoken compose prompt", () => {
+  it("asks for speech, not a chat message", () => {
+    const p = composeSystemPrompt("en", "voice");
+    expect(p).toMatch(/phone call|spoken/i);
+    expect(p).toMatch(/no emoji/i);
+    expect(p).toMatch(/bracket/i);
+    expect(p).toMatch(/1.3 short sentences/i);
+    expect(p).toMatch(/end with the draft's question/i);
+    expect(p).not.toMatch(/WhatsApp/);
+    expect(composeSystemPrompt("en")).toMatch(/WhatsApp/);
   });
 });
