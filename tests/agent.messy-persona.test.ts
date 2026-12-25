@@ -146,3 +146,27 @@ describe("'is this a scam? I won't give an OTP' is answered: who we are, which p
     expect(r.last.replies.join(" ")).not.toMatch(/never ask|courier (won't|will not)/i);
   });
 });
+
+describe("a pause at the read-back ('hmm', 'hold on... yes go ahead') says the read-back again, so the next yes can book", () => {
+  for (const pause of ["hmm", "Hold on, Mummy I'm on a call! ... sorry, yes go ahead.", "ம்ம்", "ek sec... haan"])
+    it(`'${pause}' writes nothing and restates the read-back; then 'yes' books it once`, async () => {
+      const ctx = makeCtx("CUSTOMER_NOT_REACHABLE", { now: MON_10 });
+      const r = await run(ctx, ["Tomorrow evening", pause]);
+      expect(r.ports.writes).toHaveLength(0);
+      expect(r.state.phase).toBe("awaiting_confirmation");
+      // Said again: by the pause path (readback_restated) or by the write guard (a fresh confirmation_requested).
+      expect(r.last.decisions.some((d) => ["readback_restated", "confirmation_requested"].includes(d.type) && JSON.stringify(d.detail.action) === JSON.stringify(r.state.pending))).toBe(true);
+      expect(r.last.replies.join(" ")).toMatch(/Tuesday/);
+      const r2 = await run(ctx, ["Tomorrow evening", pause, "Yes"]);
+      expect(r2.ports.writes).toEqual([expect.objectContaining({ type: "reattempt", dayOffset: 1, slot: "evening" })]);
+    });
+
+  it("a real deferral ('let me check with my wife and tell you') just gives time; a later yes gets the read-back again first", async () => {
+    const ctx = makeCtx("CUSTOMER_NOT_REACHABLE", { now: MON_10 });
+    const r = await run(ctx, ["Tomorrow evening", "Let me check with my wife and tell you", "Yes"]);
+    expect(types(r.turns[1])).toContain("hedge_wait");
+    expect(types(r.turns[1])).not.toContain("readback_restated");
+    expect(r.ports.writes).toHaveLength(0);
+    expect(types(r.last)).toContain("write_blocked_needs_readback");
+  });
+});

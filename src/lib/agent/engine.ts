@@ -12,7 +12,7 @@ import { checkComposed, maskDraft, unmaskDraft, VOICE_COMPOSE_TIMEOUT_MS, voiceW
 import { findForbiddenPromises } from "./guard";
 import { applyOverride, type OverrideVars, type TemplateKey } from "./overrides";
 import { applyCorrection, hasHouseNumber, isAddressish, isCompleteLine1, understand, type DayRef, type Understanding } from "./nlu";
-import { isStrongHedge, type Refusal } from "./nlu/intents";
+import { isBareHmm, isStrongHedge, type Refusal } from "./nlu/intents";
 import { asksBookingAgain, isSignOff, languageAck, requestedLanguage, requestGranted, shouldSwitchLanguage } from "./nlu/language-switch";
 import * as T from "./templates";
 import { allowedOffsets, dayInfo, dayRulesFor, offsetForDate, offsetForWeekday, openSlots, resolveRequest, type DayRules } from "./time";
@@ -1447,6 +1447,13 @@ async function runTurn(ctx: AgentContext, state: AgentState, text: string, ports
   if (u.hedge && !decided) {
     t.decide("hedge_wait", { pending: s.pending?.type ?? null, openQuestion: s.openQuestion });
     for (const x of prefix) t.say(x);
+    // A pause at the read-back ("hmm", "hold on... yes go ahead", "ek sec... haan") gets the read-back
+    // again, so the next clean yes answers it; a real deferral ("let me check and tell you") gets time.
+    if (s.phase === "awaiting_confirmation" && s.pending && (isBareHmm(msg) || HESITATION.test(msg))) {
+      const q = questionText(t);
+      t.ask("confirm", `${T.noRush(t.lang)} ${q}`, q);
+      return t;
+    }
     t.say(T.hedgeWait(t.lang, s.phase === "awaiting_confirmation" && !!s.pending));
     return t;
   }

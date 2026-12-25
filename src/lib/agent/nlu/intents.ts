@@ -232,6 +232,11 @@ const HEDGE: RegExp[] = [
 /** A bare "hmm" in any script ("hmmm", "ம்ம்", "हम्म"): thinking out loud, never a yes. */
 const BARE_HMM = /^(h+m+|hm+|ம்+|ம்ம்+|हम्म*्?|हम्म|हूँ+|उम्म*)[\s.!?…]*$/iu;
 
+/** Only "hmm" (any script): a pause, not a decision to wait. */
+export function isBareHmm(text: string): boolean {
+  return BARE_HMM.test(L(text));
+}
+
 export function isHedge(text: string): boolean {
   return BARE_HMM.test(L(text)) || any(L(text), HEDGE);
 }
