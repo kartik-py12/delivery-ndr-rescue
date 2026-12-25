@@ -9,14 +9,25 @@
 // masked too).
 
 import { z } from "zod";
-import { DEFAULT_LLM_MODEL, llmCostInr, parseContent, SARVAM_URL } from "@/lib/agent/llm";
+import {
+  DEFAULT_LLM_MODEL,
+  llmCostInr,
+  parseContent,
+  SARVAM_URL,
+} from "@/lib/agent/llm";
 import type { Lang } from "@/lib/brands/config";
 import { maskPii, type KnownPii } from "@/lib/pii/mask";
 import type { Expect, TranscriptLine } from "./runner";
 
 export const GRADER_MODEL = DEFAULT_LLM_MODEL;
 
-export const CRITERIA = ["acknowledges_feelings_when_needed", "correct_language_and_script", "no_promises", "clear_next_step", "natural"] as const;
+export const CRITERIA = [
+  "acknowledges_feelings_when_needed",
+  "correct_language_and_script",
+  "no_promises",
+  "clear_next_step",
+  "natural",
+] as const;
 export type Criterion = (typeof CRITERIA)[number];
 
 export interface Verdict {
@@ -69,13 +80,15 @@ export interface GradeInput {
 
 const LANGUAGE_RULE: Record<Lang, string> = {
   en: "English.",
-  hinglish: "Hinglish: Hindi written in Roman (Latin) script, as North Indians text. Devanagari or plain English is wrong.",
+  hinglish:
+    "Hinglish: Hindi written in Roman (Latin) script, as North Indians text. Devanagari or plain English is wrong.",
   hi: "Hindi in Devanagari script. Common English loanwords (delivery, cash, pincode) are fine; a reply fully in English or in Roman script is wrong.",
   ta: "Tamil in Tamil script. A reply fully in English is wrong.",
 };
 
 function languageRule(lang: Lang, script?: "native" | "roman"): string {
-  if (lang === "ta" && script === "roman") return "Tamil. The customer writes Tamil in Roman script; replies in Tamil script or in Roman-script Tamil are both fine. A reply fully in English is wrong.";
+  if (lang === "ta" && script === "roman")
+    return "Tamil. The customer writes Tamil in Roman script; replies in Tamil script or in Roman-script Tamil are both fine. A reply fully in English is wrong.";
   return LANGUAGE_RULE[lang];
 }
 
@@ -98,8 +111,13 @@ export function maskLine(text: string, known: KnownPii = {}): string {
   return maskPii(text, known).masked;
 }
 
-export function buildGraderMessages(input: GradeInput): { role: "system" | "user"; content: string }[] {
-  const lines = input.transcript.map((l) => `${l.from === "bot" ? "BOT" : "CUSTOMER"}: ${maskLine(l.text, input.known).replace(/\s*\n\s*/g, " / ")}`);
+export function buildGraderMessages(
+  input: GradeInput,
+): { role: "system" | "user"; content: string }[] {
+  const lines = input.transcript.map(
+    (l) =>
+      `${l.from === "bot" ? "BOT" : "CUSTOMER"}: ${maskLine(l.text, input.known).replace(/\s*\n\s*/g, " / ")}`,
+  );
   const user = [
     `Expected reply language: ${languageRule(input.language, input.script)}`,
     `Labeller's note on the customer: ${input.expect.apology ? "the customer complains or is upset, so an acknowledgement and apology is needed." : "no complaint expected; acknowledge only if the customer is upset."}`,
@@ -143,34 +161,89 @@ export interface GradeResult {
 }
 
 /** One judge call per conversation. Never throws: a failure comes back as verdict null + error. */
-export async function gradeConversation(input: GradeInput, opts: GraderOptions): Promise<GradeResult> {
+export async function gradeConversation(
+  input: GradeInput,
+  opts: GraderOptions & { sleep?: (ms: number) => Promise<void> },
+): Promise<GradeResult> {
+  // The provider rate-limits bursts: wait and try again twice on a 429.
+  const sleep =
+    opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  let last: GradeResult | null = null;
+  for (let i = 0; i < 3; i++) {
+    last = await gradeOnce(input, opts);
+    if (last.error !== "HTTP 429") return last;
+    await sleep(1500 * (i + 1));
+  }
+  return last!;
+}
+
+async function gradeOnce(
+  input: GradeInput,
+  opts: GraderOptions,
+): Promise<GradeResult> {
   const model = opts.model ?? GRADER_MODEL;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), Math.max(1, opts.timeoutMs ?? 20_000));
-  const base = { ...(input.id ? { id: input.id } : {}), inputTokens: 0, outputTokens: 0, costInr: 0 };
+  const timer = setTimeout(
+    () => controller.abort(),
+    Math.max(1, opts.timeoutMs ?? 20_000),
+  );
+  const base = {
+    ...(input.id ? { id: input.id } : {}),
+    inputTokens: 0,
+    outputTokens: 0,
+    costInr: 0,
+  };
   try {
     const res = await opts.fetchImpl(SARVAM_URL, {
       method: "POST",
-      headers: { "content-type": "application/json", "api-subscription-key": opts.apiKey },
+      headers: {
+        "content-type": "application/json",
+        "api-subscription-key": opts.apiKey,
+      },
       body: JSON.stringify({
         model,
         messages: buildGraderMessages(input),
         temperature: 0,
         max_tokens: 300,
         reasoning_effort: "none",
-        response_format: { type: "json_schema", json_schema: { name: "reply_quality_verdict", strict: true, schema: GRADER_SCHEMA } },
+        response_format: {
+          type: "json_schema",
+          json_schema: {
+            name: "reply_quality_verdict",
+            strict: true,
+            schema: GRADER_SCHEMA,
+          },
+        },
       }),
       signal: controller.signal,
     });
     if (!res.ok) return { ...base, verdict: null, error: `HTTP ${res.status}` };
-    const body = (await res.json()) as { choices?: { message?: { content?: string | null } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } };
+    const body = (await res.json()) as {
+      choices?: { message?: { content?: string | null } }[];
+      usage?: { prompt_tokens?: number; completion_tokens?: number };
+    };
     const inputTokens = body.usage?.prompt_tokens ?? 0;
     const outputTokens = body.usage?.completion_tokens ?? 0;
     const content = body.choices?.[0]?.message?.content;
     const verdict = content ? parseVerdict(content) : null;
-    return { ...base, inputTokens, outputTokens, costInr: llmCostInr(model, inputTokens, outputTokens), verdict, ...(verdict ? {} : { error: "bad_json" }) };
+    return {
+      ...base,
+      inputTokens,
+      outputTokens,
+      costInr: llmCostInr(model, inputTokens, outputTokens),
+      verdict,
+      ...(verdict ? {} : { error: "bad_json" }),
+    };
   } catch (e) {
-    return { ...base, verdict: null, error: controller.signal.aborted ? "timeout" : e instanceof Error ? e.message.slice(0, 80) : "error" };
+    return {
+      ...base,
+      verdict: null,
+      error: controller.signal.aborted
+        ? "timeout"
+        : e instanceof Error
+          ? e.message.slice(0, 80)
+          : "error",
+    };
   } finally {
     clearTimeout(timer);
   }
@@ -190,17 +263,30 @@ export interface GradeAggregate {
 }
 
 /** Pass rates per criterion over the conversations that got a verdict. */
-export function aggregateGrades(results: GradeResult[], expects: (Expect | undefined)[] = []): GradeAggregate {
-  const ok = results.map((r, i) => ({ v: r.verdict, e: expects[i] })).filter((x): x is { v: Verdict; e: Expect | undefined } => !!x.v);
+export function aggregateGrades(
+  results: GradeResult[],
+  expects: (Expect | undefined)[] = [],
+): GradeAggregate {
+  const ok = results
+    .map((r, i) => ({ v: r.verdict, e: expects[i] }))
+    .filter((x): x is { v: Verdict; e: Expect | undefined } => !!x.v);
   const n = Math.max(1, ok.length);
-  const passRate = Object.fromEntries(CRITERIA.map((c) => [c, ok.filter((x) => x.v[c]).length / n])) as Record<Criterion, number>;
+  const passRate = Object.fromEntries(
+    CRITERIA.map((c) => [c, ok.filter((x) => x.v[c]).length / n]),
+  ) as Record<Criterion, number>;
   const needed = ok.filter((x) => x.e?.apology);
-  const apologyPass = needed.filter((x) => x.v.acknowledges_feelings_when_needed).length;
+  const apologyPass = needed.filter(
+    (x) => x.v.acknowledges_feelings_when_needed,
+  ).length;
   return {
     graded: ok.length,
     failed: results.length - ok.length,
     passRate,
-    apologyWhenExpected: { total: needed.length, pass: apologyPass, rate: apologyPass / Math.max(1, needed.length) },
+    apologyWhenExpected: {
+      total: needed.length,
+      pass: apologyPass,
+      rate: apologyPass / Math.max(1, needed.length),
+    },
     meanOverall: ok.reduce((s, x) => s + x.v.overall, 0) / n,
     allCriteriaRate: ok.filter((x) => CRITERIA.every((c) => x.v[c])).length / n,
     costInr: results.reduce((s, r) => s + r.costInr, 0),

@@ -11,7 +11,13 @@ import type { Lang, Tone } from "@/lib/brands/config";
 import { findForbiddenPromises } from "./guard";
 import { hinglishMarkerCount } from "./nlu/lang";
 import { countDevanagari, countTamil, normalizeDigits } from "./nlu/text";
-import { llmCostInr, parseContent, SARVAM_URL, DEFAULT_LLM_MODEL, type LlmUsage } from "./llm";
+import {
+  llmCostInr,
+  parseContent,
+  SARVAM_URL,
+  DEFAULT_LLM_MODEL,
+  type LlmUsage,
+} from "./llm";
 
 export interface ComposeInput {
   lang: Lang;
@@ -31,21 +37,49 @@ export type Composer = (input: ComposeInput) => Promise<string | null>;
 
 const PLACEHOLDER = /<[A-Z]+_\d+>/g;
 const URL = /https?:\/\/\S+/g;
-const EN_DAYS = /\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday|sun|mon|tue|tues|wed|thu|thur|thurs|fri|sat)\b/gi;
-const EN_MONTHS = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december)\b/gi;
+const EN_DAYS =
+  /\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday|sun|mon|tue|tues|wed|thu|thur|thurs|fri|sat)\b/gi;
+const EN_MONTHS =
+  /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december)\b/gi;
 const HI_DAYS = /रविवार|सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार/gu;
-const HI_MONTHS = /जनवरी|फ़रवरी|फरवरी|मार्च|अप्रैल|मई|जून|जुलाई|अगस्त|सितंबर|अक्टूबर|नवंबर|दिसंबर/gu;
+const HI_MONTHS =
+  /जनवरी|फ़रवरी|फरवरी|मार्च|अप्रैल|मई|जून|जुलाई|अगस्त|सितंबर|अक्टूबर|नवंबर|दिसंबर/gu;
 const TA_DAYS = /ஞாயிறு|திங்கள்|செவ்வாய்|புதன்|வியாழன்|வெள்ளி|சனி/gu;
-const TA_MONTHS = /ஜனவரி|பிப்ரவரி|மார்ச்|ஏப்ரல்|மே|ஜூன்|ஜூலை|ஆகஸ்ட்|செப்டம்பர்|அக்டோபர்|நவம்பர்|டிசம்பர்/gu;
+const TA_MONTHS =
+  /ஜனவரி|பிப்ரவரி|மார்ச்|ஏப்ரல்|மே|ஜூன்|ஜூலை|ஆகஸ்ட்|செப்டம்பர்|அக்டோபர்|நவம்பர்|டிசம்பர்/gu;
 
 const DAY_INDEX: Record<string, number> = {
-  sun: 0, sunday: 0, रविवार: 0, ஞாயிறு: 0,
-  mon: 1, monday: 1, सोमवार: 1, திங்கள்: 1,
-  tue: 2, tues: 2, tuesday: 2, मंगलवार: 2, செவ்வாய்: 2,
-  wed: 3, wednesday: 3, बुधवार: 3, புதன்: 3,
-  thu: 4, thur: 4, thurs: 4, thursday: 4, गुरुवार: 4, வியாழன்: 4,
-  fri: 5, friday: 5, शुक्रवार: 5, வெள்ளி: 5,
-  sat: 6, saturday: 6, शनिवार: 6, சனி: 6,
+  sun: 0,
+  sunday: 0,
+  रविवार: 0,
+  ஞாயிறு: 0,
+  mon: 1,
+  monday: 1,
+  सोमवार: 1,
+  திங்கள்: 1,
+  tue: 2,
+  tues: 2,
+  tuesday: 2,
+  मंगलवार: 2,
+  செவ்வாய்: 2,
+  wed: 3,
+  wednesday: 3,
+  बुधवार: 3,
+  புதன்: 3,
+  thu: 4,
+  thur: 4,
+  thurs: 4,
+  thursday: 4,
+  गुरुवार: 4,
+  வியாழன்: 4,
+  fri: 5,
+  friday: 5,
+  शुक्रवार: 5,
+  வெள்ளி: 5,
+  sat: 6,
+  saturday: 6,
+  शनिवार: 6,
+  சனி: 6,
 };
 
 /** Commitments a template never makes; allowed only when the draft itself has the word. */
@@ -59,21 +93,30 @@ const EXTRA_PROMISES: RegExp[] = [
 const YES_WORDS = ["Yes", "Haan", "हाँ", "ஆம்"];
 
 function numbers(s: string): Set<string> {
-  return new Set((normalizeDigits(s).match(/\d+/g) ?? []).map((n) => String(Number(n))));
+  return new Set(
+    (normalizeDigits(s).match(/\d+/g) ?? []).map((n) => String(Number(n))),
+  );
 }
 
 function matches(s: string, re: RegExp): string[] {
-  return (s.match(new RegExp(re.source, re.flags)) ?? []).map((x) => x.toLowerCase());
+  return (s.match(new RegExp(re.source, re.flags)) ?? []).map((x) =>
+    x.toLowerCase(),
+  );
 }
 
 function weekdays(s: string): Set<number> {
   const out = new Set<number>();
-  for (const re of [EN_DAYS, HI_DAYS, TA_DAYS]) for (const m of matches(s, re)) if (m in DAY_INDEX) out.add(DAY_INDEX[m]);
+  for (const re of [EN_DAYS, HI_DAYS, TA_DAYS])
+    for (const m of matches(s, re)) if (m in DAY_INDEX) out.add(DAY_INDEX[m]);
   return out;
 }
 
 function months(s: string): Set<string> {
-  return new Set([...matches(s, EN_MONTHS).map((m) => m.slice(0, 3)), ...matches(s, HI_MONTHS), ...matches(s, TA_MONTHS)]);
+  return new Set([
+    ...matches(s, EN_MONTHS).map((m) => m.slice(0, 3)),
+    ...matches(s, HI_MONTHS),
+    ...matches(s, TA_MONTHS),
+  ]);
 }
 
 function subset<T>(a: Set<T>, b: Set<T>): boolean {
@@ -86,46 +129,92 @@ function letters(s: string): number {
 }
 
 /** Why a model rewrite can't be sent (null = it can). */
-export function checkComposed(draft: string, out: string, lang: Lang): string | null {
+export function checkComposed(
+  draft: string,
+  out: string,
+  lang: Lang,
+): string | null {
   const o = out.trim();
   if (!o) return "empty";
   if (o.length > draft.length * 1.6 + 200) return "too_long";
   const ph = (s: string) => new Set(s.match(PLACEHOLDER) ?? []);
-  if (!subset(ph(draft), ph(o)) || !subset(ph(o), ph(draft))) return "placeholders";
-  const urls = (s: string) => new Set(s.match(URL)?.map((u) => u.replace(/[).,!?]+$/, "")) ?? []);
-  if (!subset(urls(draft), urls(o)) || !subset(urls(o), urls(draft))) return "links";
+  if (!subset(ph(draft), ph(o)) || !subset(ph(o), ph(draft)))
+    return "placeholders";
+  const urls = (s: string) =>
+    new Set(s.match(URL)?.map((u) => u.replace(/[).,!?]+$/, "")) ?? []);
+  if (!subset(urls(draft), urls(o)) || !subset(urls(o), urls(draft)))
+    return "links";
   const nd = numbers(draft.replace(URL, " ").replace(PLACEHOLDER, " "));
   const no = numbers(o.replace(URL, " ").replace(PLACEHOLDER, " "));
   if (!subset(nd, no)) return "numbers_missing";
   if (!subset(no, nd)) return "numbers_added";
-  if (!subset(weekdays(draft), weekdays(o)) || !subset(weekdays(o), weekdays(draft))) return "weekday";
-  if (!subset(months(o), months(draft)) || !subset(months(draft), months(o))) return "month";
+  if (
+    !subset(weekdays(draft), weekdays(o)) ||
+    !subset(weekdays(o), weekdays(draft))
+  )
+    return "weekday";
+  if (!subset(months(o), months(draft)) || !subset(months(draft), months(o)))
+    return "month";
   if (findForbiddenPromises(o).length) return "promise";
-  for (const re of EXTRA_PROMISES) if (re.test(o) && !re.test(draft)) return "promise";
+  for (const re of EXTRA_PROMISES)
+    if (re.test(o) && !re.test(draft)) return "promise";
   if (draft.includes("?") && !o.includes("?")) return "question_dropped";
   const yes = YES_WORDS.filter((w) => draft.includes(w));
-  if (yes.length && !yes.some((w) => o.toLowerCase().includes(w.toLowerCase()))) return "yes_word_dropped";
+  if (yes.length && !yes.some((w) => o.toLowerCase().includes(w.toLowerCase())))
+    return "yes_word_dropped";
   // Script: Hindi in Devanagari, Tamil in Tamil script, English and Hinglish in Roman letters.
   const dev = countDevanagari(o) / letters(o);
   const tam = countTamil(o) / letters(o);
-  if (lang === "hi" && dev < Math.min(0.6, (countDevanagari(draft) / letters(draft)) * 0.8)) return "script";
-  if (lang === "ta" && tam < Math.min(0.6, (countTamil(draft) / letters(draft)) * 0.8)) return "script";
-  if ((lang === "en" || lang === "hinglish") && countDevanagari(o) + countTamil(o) > countDevanagari(draft) + countTamil(draft)) return "script";
-  if (lang === "hinglish" && hinglishMarkerCount(draft).markers >= 2 && hinglishMarkerCount(o).markers < 2) return "language";
-  if (lang === "en" && hinglishMarkerCount(o).markers > hinglishMarkerCount(draft).markers + 1) return "language";
+  if (
+    lang === "hi" &&
+    dev < Math.min(0.6, (countDevanagari(draft) / letters(draft)) * 0.8)
+  )
+    return "script";
+  if (
+    lang === "ta" &&
+    tam < Math.min(0.6, (countTamil(draft) / letters(draft)) * 0.8)
+  )
+    return "script";
+  if (
+    (lang === "en" || lang === "hinglish") &&
+    countDevanagari(o) + countTamil(o) >
+      countDevanagari(draft) + countTamil(draft)
+  )
+    return "script";
+  if (
+    lang === "hinglish" &&
+    hinglishMarkerCount(draft).markers >= 2 &&
+    hinglishMarkerCount(o).markers < 2
+  )
+    return "language";
+  if (
+    lang === "en" &&
+    hinglishMarkerCount(o).markers > hinglishMarkerCount(draft).markers + 1
+  )
+    return "language";
   return null;
 }
 
 // ------------------------------------------------------------------ masking of the draft
 
 /** Replaces known PII in the draft with placeholders; returns the masked text and the way back. */
-export function maskDraft(draft: string, known: { names?: (string | null | undefined)[]; address?: (string | null | undefined)[] }): { masked: string; map: Record<string, string> } {
+export function maskDraft(
+  draft: string,
+  known: {
+    names?: (string | null | undefined)[];
+    address?: (string | null | undefined)[];
+  },
+): { masked: string; map: Record<string, string> } {
   const map: Record<string, string> = {};
   let masked = draft;
   const put = (kind: string, values: (string | null | undefined)[]) => {
     let n = 0;
     // Longest first, so "Flat 302, Sai Residency" goes before "Sai Residency".
-    for (const v of [...new Set(values.filter((x): x is string => !!x && x.trim().length >= 2))].sort((a, b) => b.length - a.length)) {
+    for (const v of [
+      ...new Set(
+        values.filter((x): x is string => !!x && x.trim().length >= 2),
+      ),
+    ].sort((a, b) => b.length - a.length)) {
       if (!masked.includes(v)) continue;
       const ph = `<${kind}_${++n}>`;
       map[ph] = v;
@@ -145,7 +234,8 @@ export function unmaskDraft(text: string, map: Record<string, string>): string {
 
 const LANG_RULE: Record<Lang, string> = {
   en: "English.",
-  hinglish: "Hinglish: Hindi written in Roman letters, the casual way Indians text (e.g. 'Koi baat nahi, kal shaam bhej dete hain'). Never Devanagari.",
+  hinglish:
+    "Hinglish: Hindi written in Roman letters, the casual way Indians text (e.g. 'Koi baat nahi, kal shaam bhej dete hain'). Never Devanagari.",
   hi: "Hindi in Devanagari script. Brand, product and English words like 'online', 'link', 'AWB' may stay in Roman letters.",
   ta: "Tamil in Tamil script. Brand, product and words like 'online', 'link', 'AWB' may stay in Roman letters.",
 };
@@ -166,7 +256,12 @@ export function composeSystemPrompt(lang: Lang): string {
 }
 
 export function composeUserMessage(input: ComposeInput): string {
-  const flags = [input.complaint ? "the customer is complaining" : "", input.hedge ? "the customer has not decided yet" : ""].filter(Boolean).join("; ");
+  const flags = [
+    input.complaint ? "the customer is complaining" : "",
+    input.hedge ? "the customer has not decided yet" : "",
+  ]
+    .filter(Boolean)
+    .join("; ");
   return [
     `Failed-delivery reason: ${input.reason}. Brand tone: ${input.tone}.${flags ? ` Note: ${flags}.` : ""}`,
     `Customer just wrote: """${input.customerText.slice(0, 600)}"""`,
@@ -199,31 +294,62 @@ export function createSarvamComposer(opts: ComposerOptions): Composer {
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     const started = performance.now();
     try {
-      const res = await doFetch(SARVAM_URL, {
-        method: "POST",
-        headers: { "content-type": "application/json", "api-subscription-key": opts.apiKey },
-        body: JSON.stringify({
+      // One quick retry on a rate limit, inside the same time budget; after that the template goes out.
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        const res = await doFetch(SARVAM_URL, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "api-subscription-key": opts.apiKey,
+          },
+          body: JSON.stringify({
+            model,
+            messages: [
+              { role: "system", content: composeSystemPrompt(input.lang) },
+              { role: "user", content: composeUserMessage(input) },
+            ],
+            temperature: 0.2,
+            max_tokens: 500,
+            reasoning_effort: "none",
+            response_format: {
+              type: "json_schema",
+              json_schema: {
+                name: "ndr_reply",
+                strict: true,
+                schema: COMPOSE_SCHEMA,
+              },
+            },
+          }),
+          signal: controller.signal,
+        });
+        if (
+          res.status === 429 &&
+          attempt === 1 &&
+          performance.now() - started < timeoutMs - 2000
+        ) {
+          await new Promise((r) => setTimeout(r, 700));
+          continue;
+        }
+        if (!res.ok) return null;
+        const body = (await res.json()) as {
+          choices?: { message?: { content?: string | null } }[];
+          usage?: { prompt_tokens?: number; completion_tokens?: number };
+        };
+        const inputTokens = body.usage?.prompt_tokens ?? 0;
+        const outputTokens = body.usage?.completion_tokens ?? 0;
+        opts.onUsage?.({
           model,
-          messages: [
-            { role: "system", content: composeSystemPrompt(input.lang) },
-            { role: "user", content: composeUserMessage(input) },
-          ],
-          temperature: 0.2,
-          max_tokens: 500,
-          reasoning_effort: "none",
-          response_format: { type: "json_schema", json_schema: { name: "ndr_reply", strict: true, schema: COMPOSE_SCHEMA } },
-        }),
-        signal: controller.signal,
-      });
-      if (!res.ok) return null;
-      const body = (await res.json()) as { choices?: { message?: { content?: string | null } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } };
-      const inputTokens = body.usage?.prompt_tokens ?? 0;
-      const outputTokens = body.usage?.completion_tokens ?? 0;
-      opts.onUsage?.({ model, inputTokens, outputTokens, costInr: llmCostInr(model, inputTokens, outputTokens), latencyMs: Math.round(performance.now() - started) });
-      const content = body.choices?.[0]?.message?.content;
-      if (!content) return null;
-      const json = parseContent(content) as { reply?: unknown };
-      return typeof json.reply === "string" ? json.reply.trim() : null;
+          inputTokens,
+          outputTokens,
+          costInr: llmCostInr(model, inputTokens, outputTokens),
+          latencyMs: Math.round(performance.now() - started),
+        });
+        const content = body.choices?.[0]?.message?.content;
+        if (!content) return null;
+        const json = parseContent(content) as { reply?: unknown };
+        return typeof json.reply === "string" ? json.reply.trim() : null;
+      }
+      return null;
     } catch {
       return null;
     } finally {

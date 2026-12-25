@@ -35,6 +35,8 @@ const Body = z.object({
   reply: z.enum(["llm", "template"]).default("llm"),
   /** Also score reply quality with the LLM judge (one extra call per conversation). */
   grade: z.boolean().default(false),
+  /** Conversations run at once (the provider rate-limits bursts; 1-2 when grading). */
+  conc: z.number().int().min(1).max(3).default(3),
   /** Summary rows carry the transcript too. */
   tx: z.boolean().default(false),
 });
@@ -100,6 +102,7 @@ export async function GET(request: Request) {
       reply: q.get("reply") ?? undefined,
       grade: q.get("grade") === "1",
       tx: q.get("tx") === "1",
+      conc: q.has("conc") ? Number(q.get("conc")) : undefined,
     });
   } catch (e) {
     return noStore({ error: "bad_request", message: e instanceof Error ? e.message.slice(0, 300) : "invalid query" }, 400);
@@ -184,7 +187,7 @@ async function run(body: z.infer<typeof Body>, summary: boolean): Promise<Respon
   }
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<void>((resolve) => (timer = setTimeout(resolve, Math.max(0, HARD_DEADLINE_MS - (Date.now() - started)))));
-  await Promise.race([Promise.all(Array.from({ length: Math.min(CONCURRENCY, batch.length) }, worker)), deadline]);
+  await Promise.race([Promise.all(Array.from({ length: Math.min(body.conc ?? CONCURRENCY, batch.length) }, worker)), deadline]);
   clearTimeout(timer);
 
   const done = batch.filter((r) => results.has(r.conversation_id));
