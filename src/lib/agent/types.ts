@@ -21,6 +21,9 @@ export interface AgentContext {
   now: Date;
   /** "voice" on a call: questions ask one thing at a time, without clock times, and are not reworded by the model. */
   channel?: "chat" | "voice";
+  /** The conversation so far, oldest first, NOT including the new customer message (conductor only;
+   *  the rules engine ignores it). Raw text: the conductor masks it before the model sees it. */
+  history?: import("./conductor/contract").HistoryLine[];
 }
 
 export type Phase =
@@ -80,6 +83,8 @@ export type Outcome =
 
 export interface AgentState {
   version: 1;
+  /** Which brain runs this conversation (set at the start, never switched halfway). Absent = rules. */
+  engine?: import("./conductor/contract").EngineKind;
   phase: Phase;
   lang: Lang;
   goal: Goal | null;
@@ -261,6 +266,8 @@ export interface AgentPorts {
   compose?(input: import("./compose").ComposeInput): Promise<string | null>;
   /** "template" sends the vetted templates as they are; "llm" (default when `compose` is set) lets the model reword them. */
   replyMode?: "template" | "llm";
+  /** The conductor's model call (conductor/converse.ts). Without it a conductor turn falls back to the rules engine. */
+  converse?: import("./conductor/contract").Converser;
 }
 
 export interface StartResult {
