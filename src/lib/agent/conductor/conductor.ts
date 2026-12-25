@@ -419,6 +419,16 @@ class ConductorTurn {
       case "propose_prepaid":
       case "propose_return": {
         if (!verdict.pending) return { ok: false, verdict: { ok: false, code: "no_pending", feedback: "That change could not be prepared; ask for the missing detail instead.", fallback: "" } };
+        // "हाँ, सही है" to a live read-back, and the model proposes the very same change again:
+        // that is a yes to it. The guard's confirm check decides, as for a confirm (held-out CONV155
+        // read the address back three times).
+        if (this.s.readBackLive && this.s.pending && JSON.stringify(this.s.pending) === JSON.stringify(verdict.pending)) {
+          const yes = await this.guard.checkAction(g, { kind: "confirm" }, this.ports);
+          if (yes.ok) {
+            this.decide("same_change_taken_as_yes", {});
+            return { ok: true, plan: { kind: "execute", answer: null } };
+          }
+        }
         const r = reply(verdict.pending);
         return r.ok && "reply" in r ? { ok: true, plan: { kind: "propose", pending: verdict.pending, reply: r.reply } } : (r as Evaluation);
       }

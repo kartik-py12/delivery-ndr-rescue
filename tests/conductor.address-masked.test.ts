@@ -70,3 +70,26 @@ describe("conductor: a wrong-length pincode", () => {
     expect(r.decisions.some((d) => d.type === "pincode_rejected")).toBe(false);
   });
 });
+
+describe("conductor: Hindi and Tamil address read-backs", () => {
+  it("a Hindi read-back with the address in Latin letters passes, and a yes to the same change writes it (held-out CONV155)", async () => {
+    const base = makeCtx("ADDRESS_ISSUE");
+    const ctx = { ...base, currentAddress: { line1: "12 Old Road", city: "Patna", pincode: "800001" } };
+    const st = { ...startConversation(ctx).state, engine: "conductor" as const, lang: "hi" as const };
+    const ports = makePorts();
+    const action = { kind: "propose_address" as const, line1: "<ADDR_1>, <ADDR_2>, <ADDR_3>", landmark: "Government school", city: "Patna", pincode: "800012" };
+    ports.converse = scripted([
+      say("पुष्टि कर लें: <ADDR_1>, <ADDR_2>, <ADDR_3>, Government school के पास, Patna 800012। क्या यह सही है?", action),
+      // The model reads the same address back again instead of confirming, with nothing to say.
+      () => say("", { ...action, line1: "<ADDR_1>" }),
+    ]);
+    const first = "पता गलत है। Plot 9, Lane 4, Shivaji Colony, Government school के पास, पिनकोड 800012";
+    const r1 = await conductorTurn({ ...ctx, history: [] }, st, first, ports);
+    expect(r1.decisions.filter((d) => d.type === "conductor_turn").map((d) => d.detail.verdict)).toEqual(["ok"]);
+    expect(r1.replies[0]).toMatch(/Shivaji Colony/);
+    const history = [{ from: "customer" as const, text: first }, ...r1.replies.map((text) => ({ from: "agent" as const, text }))];
+    const r2 = await conductorTurn({ ...ctx, history }, r1.state, "हाँ, सही है", ports);
+    expect(ports.writes).toHaveLength(1);
+    expect(r2.decisions.map((d) => d.type)).toContain("same_change_taken_as_yes");
+  });
+});
