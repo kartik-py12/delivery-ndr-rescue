@@ -86,6 +86,8 @@ export interface Understanding {
   courierCall?: boolean;
   /** "Is this a scam? I won't give an OTP": answered with who we are, the parcel, and that we ask for no OTP. */
   scamWorry?: boolean;
+  /** "Raat 10 baje", "after 9 pm": a time after the last slot; answered with the latest slot. */
+  lateHours?: boolean;
   /** "I'm driving, call me later": a callback request (to the desk unless a day came with it). */
   callLater?: boolean;
   /** Blames the courier or the service ("delivery wale ka phone hi nahi aya"): apologise first. */
@@ -144,7 +146,7 @@ export function understand(text: string, ctx: NluContext): Understanding {
   if (!address && inAddressFlow && saysNoLandmark(t)) address = { line1: null, landmark: null, noLandmark: true, pincode: null, city: null };
 
   // Day/slot words inside an address ("Sun City Apartments", "2nd Cross") are not a delivery time.
-  const slots = addressy ? { day: null, slot: null, anySlot: false } : extractSlot(t);
+  const slots: ReturnType<typeof extractSlot> = addressy ? { day: null, slot: null, anySlot: false } : extractSlot(t);
   const yn = yesNo(t);
   const hedge = isHedge(t);
   const complaint = isComplaint(t);
@@ -201,6 +203,7 @@ export function understand(text: string, ctx: NluContext): Understanding {
     courierCall: isCourierCallQuestion(t),
     scamWorry: isScamWorry(t),
     callLater: wantsCallLater(t),
+    lateHours: slots.lateHours,
     intents: [],
     confidence: 0,
   };
@@ -245,14 +248,14 @@ export function understand(text: string, ctx: NluContext): Understanding {
     const i = intents.indexOf("off_topic");
     if (i >= 0) intents.splice(i, 1);
   }
-  if (u.hubPickup || u.whyContact || u.courierCall || u.scamWorry || u.callLater || excuse || asap) {
+  if (u.hubPickup || u.whyContact || u.courierCall || u.scamWorry || u.callLater || u.lateHours || excuse || asap) {
     u.offTopic = false;
     const i = intents.indexOf("off_topic");
     if (i >= 0) intents.splice(i, 1);
   }
   if (u.hedge) intents.push("hedge");
   if (u.complaint) intents.push("complaint");
-  const answered = u.hubPickup || u.whyContact || u.courierCall || u.scamWorry || u.callLater || excuse || asap;
+  const answered = u.hubPickup || u.whyContact || u.courierCall || u.scamWorry || u.callLater || u.lateHours || excuse || asap;
   if (intents.length === 0 && !answered && looksLikeQuestion(t)) {
     u.offTopic = true;
     intents.push("off_topic");

@@ -1171,6 +1171,20 @@ export function whyContactAgain(p: Persona, reason: string): string {
  * "Is this a scam? I won't give an OTP": who we are and which parcel, and that THIS assistant asks for
  * no OTP, card or bank details. It says nothing about the courier's doorstep process (not our fact).
  */
+/** "Raat 10 baje aana", "after 9 pm?": deliveries end with the evening slot (4-8 PM). */
+export function lateHoursAnswer(lang: Lang): string {
+  switch (lang) {
+    case "en":
+      return "We deliver only till 8 PM, so the latest we can come is the evening (4–8 PM).";
+    case "hinglish":
+      return "Delivery sirf 8 baje tak hoti hai, toh sabse late hum shaam (4–8 baje) mein aa sakte hain.";
+    case "hi":
+      return "डिलीवरी सिर्फ़ रात 8 बजे तक होती है, इसलिए सबसे देर से हम शाम (4–8 बजे) में आ सकते हैं।";
+    case "ta":
+      return "டெலிவரி இரவு 8 மணி வரை மட்டுமே, அதனால் அதிகபட்சம் மாலை (4–8 மணி) வர முடியும்.";
+  }
+}
+
 /** "I'm driving, call me later": no pushing; the desk follows up. */
 export function callbackLater(lang: Lang): string {
   switch (lang) {

@@ -385,3 +385,29 @@ describe("'Haan kar do... arey nahi ruko' / 'no wait' at the read-back pause; th
     expect(r.state.pending).toMatchObject({ type: "reattempt", dayOffset: 1, slot: "morning" });
   });
 });
+describe("'after 9 pm?' is answered honestly: deliveries end at 8 PM", () => {
+  it("no 'Sure', the evening slot named as the latest, nothing proposed for 9 PM", async () => {
+    const r = await run(makeCtx("CUSTOMER_NOT_REACHABLE", { now: MON_10 }), ["can you deliver after 9 pm?"]);
+    const said = r.last.replies.join(" ");
+    expect(said).not.toMatch(/^Sure/);
+    expect(said).toMatch(/8 PM/);
+    expect(r.state.pending).toBeUndefined();
+  });
+});
+
+
+describe("a night-time hour ('raat 10 baje', '10 pm') is past the last slot, never the morning", () => {
+  const nlu = (t: string) => understand(t, { openQuestion: "slot", goal: null });
+  it.each(["raat 10 baje aana", "kal raat 9 baje", "रात 9 बजे", "tomorrow at 10 pm", "can you deliver after 9 pm?"])("'%s': no slot, late hours", (t) => {
+    const u = nlu(t);
+    expect(u.slot).toBeNull();
+    expect(u.lateHours).toBe(true);
+  });
+  it.each([
+    ["subah 10 baje", "morning"],
+    ["kal 8 baje raat ko", "evening"],
+    ["7 pm tomorrow", "evening"],
+    ["shaam 6 baje", "evening"],
+    ["10 baje", "morning"],
+  ])("'%s' is %s", (t, slot) => expect(nlu(t).slot).toBe(slot));
+});

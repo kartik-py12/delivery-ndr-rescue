@@ -14,6 +14,8 @@ export interface SlotExtraction {
   slot: Slot | null;
   /** "anytime", "kabhi bhi": the customer lets us pick the slot. */
   anySlot: boolean;
+  /** "raat 10 baje", "after 9 pm": a time after the last slot (8 PM); no slot is assumed for it. */
+  lateHours?: boolean;
 }
 
 const WEEKDAY_WORDS: Record<string, number> = {
@@ -285,7 +287,8 @@ function hourToSlot(h: number, meridiem: "am" | "pm" | null): Slot | null {
   if (meridiem === "am") return h >= 5 && h < 12 ? "morning" : h === 12 ? "afternoon" : null;
   if (meridiem === "pm") {
     if (h === 12 || (h >= 1 && h < 4)) return "afternoon";
-    if (h >= 4 && h <= 11) return "evening";
+    // 9-11 PM is after the last slot (4-8 PM): no slot (the caller marks it as late hours).
+    if (h >= 4 && h <= 8) return "evening";
     return null;
   }
   // "5 baje": Indian usage, hours 7-11 are mornings, 12-3 afternoons, 4-9 evenings.
@@ -297,7 +300,7 @@ function hourToSlot(h: number, meridiem: "am" | "pm" | null): Slot | null {
   return null;
 }
 
-function slotHits(text: string, toks: Tok[]): { hits: Hit<Slot>[]; any: boolean } {
+function slotHits(text: string, toks: Tok[]): { hits: Hit<Slot>[]; any: boolean; late: boolean } {
   const hits: Hit<Slot>[] = [];
   const c = toks.map((t) => canonToken(t.tok));
   let any = false;
@@ -324,13 +327,25 @@ function slotHits(text: string, toks: Tok[]): { hits: Hit<Slot>[]; any: boolean 
   add(/மாலை|சாயங்கால|இரவ|ராத்திரி/u, "evening");
   if (/कभी भी|எப்போது வேண்டுமானாலும்|எந்த நேரமும்/u.test(text)) any = true;
 
-  // Clock times: "10 am", "4pm", "5 baje", "शाम 5 बजे", "மாலை 5 மணி".
+  // Clock times: "10 am", "4pm", "5 baje", "शाम 5 बजे", "மாலை 5 மணி". A period word next to a bare hour
+  // sets its half of the day ("raat 10 baje" is 10 PM, not the morning); 9-11 PM is past the last slot.
+  let late = false;
+  const meridiemNear = (pos: number, end: number): "am" | "pm" | null => {
+    const near = `${text.slice(Math.max(0, pos - 14), pos)} ${text.slice(end, end + 14)}`;
+    if (/\b(raat|rat|night|tonight|shaam|sham|evening)\b|रात|शाम|இரவு|ராத்திரி|மாலை|சாயங்கால/iu.test(near)) return "pm";
+    if (/\b(subah|morning|savere)\b|सुबह|सवेरे|காலை/iu.test(near)) return "am";
+    return null;
+  };
   const clock = /(?<![\d:])(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?|baje|bje|o'?clock|बजे|மணி)(?![a-z])/giu;
   let m: RegExpExecArray | null;
   while ((m = clock.exec(text))) {
     const h = Number(m[1]);
     const unit = m[3].toLowerCase().replace(/\./g, "");
-    const mer = unit === "am" ? "am" : unit === "pm" ? "pm" : null;
+    const mer = unit === "am" ? "am" : unit === "pm" ? "pm" : meridiemNear(m.index, m.index + m[0].length);
+    if ((mer === "pm" && h >= 9 && h <= 11) || (h >= 21 && h <= 23)) {
+      late = true;
+      continue;
+    }
     const s = hourToSlot(h, mer);
     if (s) hits.push({ pos: m.index, value: s });
   }
@@ -339,10 +354,17 @@ function slotHits(text: string, toks: Tok[]): { hits: Hit<Slot>[]; any: boolean 
   while ((m = after.exec(text))) {
     const h = /\d/.test(m[1]) ? Number(m[1]) : HOUR_WORDS[m[1].toLowerCase()];
     const unit = (m[2] ?? "").toLowerCase().replace(/\./g, "");
-    const s = hourToSlot(h, unit === "am" ? "am" : unit === "pm" ? "pm" : null);
+    const mer = unit === "am" ? "am" : unit === "pm" ? "pm" : null;
+    if (mer === "pm" && h >= 9 && h <= 11) {
+      late = true;
+      continue;
+    }
+    const s = hourToSlot(h, mer);
     if (s) hits.push({ pos: m.index, value: s });
   }
-  return { hits, any };
+  // A night-time hour: the "raat / night" word next to it is not a choice of the evening slot either.
+  if (late) return { hits: hits.filter((x) => x.value !== "evening"), any, late };
+  return { hits, any, late };
 }
 
 // A slot the customer says they are OUT for: "Afternoon mein jaana hai", "shaam ko nahi", "I'm busy in
@@ -371,8 +393,8 @@ export function extractSlot(text: string): SlotExtraction {
   const t = normalizeDigits(text);
   const toks = latinTokensPos(t);
   const day = lastHit([...latinDayHits(toks, t), ...nativeDayHits(t)].filter((h) => !dayNegated(t, h)));
-  const { hits: all, any } = slotHits(t, toks);
+  const { hits: all, any, late } = slotHits(t, toks);
   const hits = all.filter((h) => notOutFor(t, h));
   const slot = lastHit(hits);
-  return { day, slot, anySlot: any && !slot };
+  return { day, slot, anySlot: any && !slot, ...(late && !slot ? { lateHours: true } : {}) };
 }

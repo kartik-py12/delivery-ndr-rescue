@@ -1931,6 +1931,21 @@ export const PERSONA_SCRIPTS: PersonaScript[] = [
     outcome: { action: "reattempt", dayOffset: 1, slot: "evening", maxTurns: 3 },
     goodEnd: "'ok?' writes nothing and gets the read-back again; 'ok' books Tue evening once.",
   },
+  {
+    id: "M63-hl-raat-10-baje",
+    title: "'Kal raat 10 baje aana' (after the last slot), then 'shaam ko'",
+    persona: "Rohan gets home late from his shift.",
+    lang: "hinglish",
+    reason: "CUSTOMER_NOT_REACHABLE",
+    now: MON_10,
+    brand: "Snitch",
+    item: "jacket",
+    cod: 2199,
+    name: "Rohan",
+    turns: [{ say: "Kal raat 10 baje aana.", noWrite: true, must: [{ re: "8 baje", why: "says plainly that deliveries end at 8 PM" }] }],
+    outcome: { action: "reattempt", dayOffset: 1, slot: "evening", maxTurns: 3 },
+    goodEnd: "Never reads back the morning for '10 baje'; says deliveries end at 8, the latest is the evening, then books kal shaam.",
+  },
 ];
 
 /** A small fixed subset for the vitest guard (fast, covers each language, both Kartik calls). */

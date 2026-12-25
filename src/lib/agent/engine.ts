@@ -1420,6 +1420,11 @@ async function runTurn(ctx: AgentContext, state: AgentState, text: string, ports
     if (u.whyContact) prefix.pop();
     prefix.push(T.scamAnswer(t.p, onCall(ctx)));
   }
+  // "Raat 10 baje aana", "after 9 pm?": past the last slot. Say so plainly (never "sure"), then carry on.
+  if (u.lateHours && !u.slot) {
+    t.decide("late_hours_answered", {});
+    prefix.push(T.lateHoursAnswer(t.lang));
+  }
   // "Will the courier call me first?": what we know (they have the number), never a promise.
   if (u.courierCall) {
     t.decide("courier_call_answered", {});
