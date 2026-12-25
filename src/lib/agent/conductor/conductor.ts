@@ -347,6 +347,19 @@ class ConductorTurn {
       action = { ...action, line1: m.unmask(action.line1), landmark: action.landmark ? m.unmask(action.landmark) : null, city: m.unmask(action.city), pincode: m.unmask(action.pincode) };
     }
     const reply = (proposed?: PendingAction): Evaluation | { ok: true; reply: string } => {
+      // A placeholder the conversation never had (the model guessed "<ADDR_1>") would reach the
+      // customer as a literal tag after unmasking: refuse it, the model rewrites in plain words.
+      const unknown = (turn.reply.match(/<[A-Z]+_\d+>/g) ?? []).filter((ph) => m.unmask(ph) === ph);
+      if (unknown.length)
+        return {
+          ok: false,
+          verdict: {
+            ok: false,
+            code: "reply_bad_placeholder",
+            feedback: `Your reply used ${unknown.join(", ")}, which does not exist in this conversation. Never write placeholders you were not given; say "your address" in plain words, in the reply language.`,
+            fallback: "",
+          },
+        };
       const r = this.guard.checkReply(g, turn.reply, lang, proposed ? { proposed } : {});
       return r.ok ? { ok: true, reply: r.reply } : { ok: false, verdict: r };
     };

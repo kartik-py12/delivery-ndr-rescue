@@ -140,11 +140,22 @@ describe("conductor system prompt: style, language, format", () => {
     expect(p).toMatch(/refunds?, discounts?/);
   });
 
-  it("stays within the token budget (Sarvam credit is low)", () => {
+  // Kartik (25 Dec): reply quality over cost. The cap still keeps latency in check on calls.
+  it("stays within the token budget", () => {
     for (const channel of ["chat", "voice"] as const) {
       const p = prompt({ channel });
-      expect(estimateTokens(p)).toBeLessThan(2250);
+      expect(estimateTokens(p)).toBeLessThan(2600);
     }
+  });
+
+  it("an ASAP or 'just deliver it' with no time is proposed as the earliest slot, not asked again", () => {
+    expect(prompt()).toMatch(/EARLIEST bookable slot: propose it at once/);
+  });
+
+  it("never invents placeholders; the address is 'your address'", () => {
+    const p = prompt();
+    expect(p).not.toMatch(/Placeholders \(<NAME_1>, <ADDR_1>/);
+    expect(p).toMatch(/your address/);
   });
 });
 

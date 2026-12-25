@@ -105,3 +105,19 @@ describe("conductor + real guard: one misheard English line keeps a Hindi call i
   });
 });
 
+describe("conductor + real guard: a guessed placeholder never reaches the customer", () => {
+  it("'<ADDR_1>' that the conversation never had is refused and rewritten", async () => {
+    const model = scripted([
+      say("आपके पते <ADDR_1> पर, Mumbai में। कल शनिवार को कब भेजें?", { kind: "none" }, "hi"),
+      (i) => {
+        expect(i.feedback ?? "").toMatch(/<ADDR_1>/);
+        return say("आपके पते पर ही, Mumbai में। कल शनिवार को सुबह, दोपहर या शाम, कब भेजें?", { kind: "none" }, "hi");
+      },
+    ]);
+    const c = new Convo(wakefitCtx({ channel: "voice" }), model);
+    const r = await c.send("चीज़ के लिए कहां आ सकते हो?");
+    expect(r.replies.join(" ")).not.toMatch(/<[A-Z]+_\d+>/);
+    expect(r.replies.join(" ")).toMatch(/आपके पते पर ही/);
+  });
+});
+

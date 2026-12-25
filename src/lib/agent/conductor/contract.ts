@@ -109,7 +109,9 @@ export type GuardCode =
   /** The reply is too long and has no sentence end to cut at. */
   | "reply_too_long"
   /** A check the action needs (pincode serviceability) can't run: TMS down. Hand off, don't guess. */
-  | "tms_unavailable";
+  | "tms_unavailable"
+  /** The reply used a placeholder this conversation never had (it would reach the customer as a tag). */
+  | "reply_bad_placeholder";
 
 export interface GuardContext {
   ctx: AgentContext;
