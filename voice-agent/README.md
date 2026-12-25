@@ -19,9 +19,11 @@ Call flow:
    `ndr-<conversationId>-<rand>` and dispatches this agent with metadata (conversation, language,
    voices, callback URL), so the free-plan cold start (10–20 s) happens while the phone rings.
 2. The agent joins and waits up to 60 s for `customer-<conversationId>`.
-3. On pick-up it calls `/api/voice/start` and speaks the opening (AI and transcript notice), then
-   the question the chat last asked.
-4. Each user turn goes to `/api/voice/turn`. A slow turn gets a filler ("One moment, please."). A
+3. On pick-up it calls `/api/voice/start` and speaks the opening in about 40 words: who is
+   calling, the parcel, why, the AI and transcript notice, and one question.
+4. Each user turn goes to `/api/voice/turn`, which runs the same engine as the chat and answers
+   with one utterance already in spoken form (`toSpeakable`: "tomorrow, Saturday", "399 rupees",
+   no AWB unless asked). A turn slower than 1.8 s gets a short filler ("Okay, one second."). A
    failed call is retried once with the **same turn id**, and the app replays the first result
    rather than running the words twice.
 5. When the conversation is finished the agent says the last line (which ends with goodbye), then
@@ -73,8 +75,9 @@ lk agent update-secrets --secrets-file .env.secrets --overwrite   # replace all 
 ```
 
 Rollback is a paid-plan feature. On the free plan, revert the code and run `lk agent deploy`.
-`livekit.toml` is written by `lk agent create`; this repo doesn't ship one, because it holds your
-project and agent ids. The Dockerfile follows LiveKit's pip template and runs
+`livekit.toml` is written by `lk agent create`. This repo ships the one for Kartik's deployed
+`ndr-voice` agent (project subdomain and agent id: identifiers, not secrets); delete it before
+`lk agent create` if you deploy to your own LiveKit project. The Dockerfile follows LiveKit's pip template and runs
 `python agent.py start`.
 
 ## Vercel environment variables
