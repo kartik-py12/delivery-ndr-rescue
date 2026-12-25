@@ -654,6 +654,13 @@ describe("checkReply", () => {
     }
   });
 
+  it("an English reply in a Hinglish chat is refused; a Hinglish read-back with the address in it passes (dev CONV259)", () => {
+    const v = checkReply(g(), "Got it: House 14, 2nd Cross, Kamaraj Nagar, landmark Reliance Fresh, Mumbai 400021. Shall I update your address with this?", "hinglish", {});
+    expect(v.ok || v.code).toBe("reply_wrong_script");
+    expect(checkReply(g(), "Samajh gaya: House 14, 2nd Cross, Kamaraj Nagar, Reliance Fresh ke paas, Mumbai 400021. Address update kar dein?", "hinglish", {}).ok).toBe(true);
+    expect(checkReply(g(), "Ho gaya! ✅", "hinglish", {}).ok).toBe(true);
+  });
+
   it("empty replies are refused (on a call, emoji alone is empty)", () => {
     for (const e of ["", "   ", "…"]) expect((checkReply(g(), e, "en", {}) as { code?: string }).code).toBe("reply_empty");
     expect((checkReply(g("voice"), "👍🙏", "en", {}) as { code?: string }).code).toBe("reply_empty");

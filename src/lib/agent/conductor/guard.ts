@@ -15,6 +15,7 @@ import { findForbiddenPromises } from "../guard";
 import { isCompleteLine1 } from "../nlu";
 import { isHedge, isOptOut } from "../nlu/intents";
 import { countDevanagari, countTamil, NA, NB, normalizeDigits } from "../nlu/text";
+import { hinglishMarkerCount } from "../nlu/lang";
 import { applyOverride, type OverrideVars, type TemplateKey } from "../overrides";
 import * as T from "../templates";
 import { dayInfo, dayRulesFor, openSlots, SLOT_LEAD_MIN, SLOTS, type DayProblem, type DayRules } from "../time";
@@ -792,6 +793,19 @@ function scriptOk(ctx: AgentContext, text: string, lang: Lang, extra: string[] =
   }
 }
 
+/**
+ * Hinglish and English share an alphabet, so the script check can't tell them apart. A Hinglish turn
+ * whose reply has no Hindi word at all is English (dev CONV259: "Got it: ... Shall I update your
+ * address with this?" in a Hinglish chat). Address words and names don't count either way.
+ */
+function englishForHinglish(text: string, lang: Lang, extra: string[]): boolean {
+  if (lang !== "hinglish") return false;
+  let t = text;
+  for (const k of [...extra].sort((a, b) => b.length - a.length)) if (k) t = t.split(k).join(" ");
+  const { markers, words } = hinglishMarkerCount(t);
+  return words >= 6 && markers === 0;
+}
+
 function hasWord(text: string, words: string[]): boolean {
   const lower = text.toLowerCase();
   return words.some((w) => {
@@ -879,7 +893,7 @@ export function checkReply(
     .flatMap((p) => (p && "line1" in p ? [p.line1 ?? "", ...(p.line1 ?? "").split(/,\s*/), p.landmark ?? "", p.city ?? ""] : []))
     .concat([ctx.currentAddress.line1, ctx.currentAddress.city])
     .filter((x) => x && x.trim().length >= 2);
-  if (!scriptOk(ctx, text, lang, addressWords))
+  if (!scriptOk(ctx, text, lang, addressWords) || englishForHinglish(text, lang, addressWords))
     return refuse("reply_wrong_script", `The reply must be in ${LANG_NAME[lang]}, the customer's language; only brand and item names may stay in Latin letters.`, fallback());
 
   const cap = voice ? REPLY_CAP.voice : REPLY_CAP.chat;
