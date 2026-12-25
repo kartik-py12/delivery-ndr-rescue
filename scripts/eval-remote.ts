@@ -1,7 +1,7 @@
 // Runs the eval against a deployment, where the real LLM key lives, through POST /api/admin/eval.
 //
 //   EVAL_BASE_URL=https://<deployment> CRON_SECRET=... npx tsx scripts/eval-remote.ts \
-//     [--splits dev,heldout] [--modes llm_first] [--variants skills] [--limit 25]
+//     [--splits dev,heldout] [--modes llm_first] [--variants skills] [--limit 25] [--engine rules|conductor]
 //
 // Env: EVAL_BUDGET_INR (default 30): hard stop once the cumulative LLM cost reported by the server
 // passes it (checked after every batch; one batch of 25 conversations costs well under ₹2).
@@ -44,6 +44,8 @@ async function main() {
   const modes = list("modes", "llm_first") as NluMode[];
   const variants = list("variants", "skills") as PromptVariant[];
   const limit = Math.min(25, Number(list("limit", "25")[0]) || 25);
+  const engine = list("engine", "rules")[0];
+  if (engine !== "rules" && engine !== "conductor") throw new Error("--engine must be rules or conductor");
 
   let spent = 0;
   let stopped: string | null = null;
@@ -72,14 +74,14 @@ async function main() {
         const t0 = Date.now();
         let offset: number | null = 0;
         while (offset !== null) {
-          const r: BatchResponse = await call({ split, mode, variant, offset, limit });
+          const r: BatchResponse = await call({ split, mode, variant, offset, limit, engine });
           model = r.model;
           results.push(...r.results);
           Object.assign(errors, r.errors);
           spent += r.usage.costInr;
           let pending = r.pending_ids;
           for (let tries = 0; pending.length && tries < 3 && spent <= budget; tries++) {
-            const again: BatchResponse = await call({ split, mode, variant, offset, limit, ids: pending });
+            const again: BatchResponse = await call({ split, mode, variant, offset, limit, ids: pending, engine });
             results.push(...again.results);
             Object.assign(errors, again.errors);
             spent += again.usage.costInr;
@@ -100,10 +102,10 @@ async function main() {
 
   const outDir = path.join(path.resolve(__dirname, ".."), "eval");
   mkdirSync(outDir, { recursive: true });
-  const json = { generatedAt: new Date().toISOString(), base: new URL(base).host, budgetInr: budget, spentInr: spent, stopped, runs };
+  const json = { generatedAt: new Date().toISOString(), base: new URL(base).host, engine, budgetInr: budget, spentInr: spent, stopped, runs };
   writeFileSync(path.join(outDir, "report-llm.json"), JSON.stringify(json, null, 2));
 
-  const md: string[] = ["# Agent eval with the real LLM (remote)", "", `Generated ${json.generatedAt} against ${json.base}. Spent ₹${spent.toFixed(3)} of a ₹${budget} budget.${stopped ? ` **Stopped: ${stopped}.**` : ""}`, ""];
+  const md: string[] = ["# Agent eval with the real LLM (remote)", "", `Generated ${json.generatedAt} against ${json.base}, engine ${engine}. Spent ₹${spent.toFixed(3)} of a ₹${budget} budget.${stopped ? ` **Stopped: ${stopped}.**` : ""}`, ""];
   md.push("| Split | Mode | Prompt | Model | Convs | Action acc | Lang acc | Guard viol. | Full pass | LLM calls (failed) | Tokens in/out | ₹ | p50 / p95 ms per turn |", "|---|---|---|---|---|---|---|---|---|---|---|---|---|");
   for (const r of runs) {
     const x = r.report;
