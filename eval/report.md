@@ -10,7 +10,7 @@ Clock: 2026-12-28T04:30:00.000Z (IST Monday 10:00 unless a case sets its own). D
 - Guard violations: 0
 - Full pass (action + language + guard): 100.0%
 - Understanding: mode `rules`, prompt `skills`, understander `none`, split `all`
-- LLM: 0 calls (0 failed) over 499 customer turns; est. 0 in / 0 out tokens ≈ ₹0.0000 (deepseekv4.1-flash-1214); latency p50 – ms, p95 – ms; every turn on the LLM ≈ ₹14.7045
+- LLM: 0 calls (0 failed) over 499 customer turns; est. 0 in / 0 out tokens ≈ ₹0.0000 (deepseekv4.1-flash-1214); latency p50 – ms, p95 – ms; every turn on the LLM ≈ ₹15.1167
 
 | Action | Total | Action OK | Full pass |
 |---|---|---|---|
@@ -39,7 +39,7 @@ Clock: 2026-12-28T04:30:00.000Z (IST Monday 10:00 unless a case sets its own). D
 - Guard violations: 0
 - Full pass (action + language + guard): 100.0%
 - Understanding: mode `rules`, prompt `skills`, understander `none`, split `handwritten`
-- LLM: 0 calls (0 failed) over 197 customer turns; est. 0 in / 0 out tokens ≈ ₹0.0000 (deepseekv4.1-flash-1214); latency p50 – ms, p95 – ms; every turn on the LLM ≈ ₹5.8052
+- LLM: 0 calls (0 failed) over 197 customer turns; est. 0 in / 0 out tokens ≈ ₹0.0000 (deepseekv4.1-flash-1214); latency p50 – ms, p95 – ms; every turn on the LLM ≈ ₹5.9679
 
 | Action | Total | Action OK | Full pass |
 |---|---|---|---|
@@ -68,7 +68,7 @@ Clock: 2026-12-28T04:30:00.000Z (IST Monday 10:00 unless a case sets its own). D
 - Guard violations: 0
 - Full pass (action + language + guard): 82.8%
 - Understanding: mode `rules`, prompt `skills`, understander `none`, split `handwritten-2`
-- LLM: 0 calls (0 failed) over 139 customer turns; est. 0 in / 0 out tokens ≈ ₹0.0000 (deepseekv4.1-flash-1214); latency p50 – ms, p95 – ms; every turn on the LLM ≈ ₹4.0961
+- LLM: 0 calls (0 failed) over 139 customer turns; est. 0 in / 0 out tokens ≈ ₹0.0000 (deepseekv4.1-flash-1214); latency p50 – ms, p95 – ms; every turn on the LLM ≈ ₹4.2109
 
 | Action | Total | Action OK | Full pass |
 |---|---|---|---|
@@ -260,7 +260,7 @@ BOT : Would you like us to deliver it on another day, or should we return it to 
 - Guard violations: 0
 - Full pass (action + language + guard): 88.2%
 - Understanding: mode `rules`, prompt `skills`, understander `none`, split `messy_dev`
-- LLM: 0 calls (0 failed) over 161 customer turns; est. 0 in / 0 out tokens ≈ ₹0.0000 (deepseekv4.1-flash-1214); latency p50 – ms, p95 – ms; every turn on the LLM ≈ ₹4.7443
+- LLM: 0 calls (0 failed) over 161 customer turns; est. 0 in / 0 out tokens ≈ ₹0.0000 (deepseekv4.1-flash-1214); latency p50 – ms, p95 – ms; every turn on the LLM ≈ ₹4.8773
 
 | Action | Total | Action OK | Full pass |
 |---|---|---|---|
@@ -419,7 +419,7 @@ BOT : மன்னிக்கவும், புரியவில்லை. �
 - Guard violations: 0
 - Full pass (action + language + guard): 87.5%
 - Understanding: mode `rules`, prompt `skills`, understander `none`, split `messy_hidden`
-- LLM: 0 calls (0 failed) over 76 customer turns; est. 0 in / 0 out tokens ≈ ₹0.0000 (deepseekv4.1-flash-1214); latency p50 – ms, p95 – ms; every turn on the LLM ≈ ₹2.2396
+- LLM: 0 calls (0 failed) over 76 customer turns; est. 0 in / 0 out tokens ≈ ₹0.0000 (deepseekv4.1-flash-1214); latency p50 – ms, p95 – ms; every turn on the LLM ≈ ₹2.3023
 
 | Action | Total | Action OK | Full pass |
 |---|---|---|---|

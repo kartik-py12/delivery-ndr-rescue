@@ -162,6 +162,17 @@ export function isComplaint(text: string): boolean {
   return any(L(text), COMPLAINT);
 }
 
+// ---------- questions about the order itself ----------
+const ORDER_QUESTION: RegExp[] = [
+  /\b(what|which)\s+(did i order|product|item|order|parcel|package|thing|brand)\b|\bwhat (is|was) (it|in it|inside|the (order|parcel|product))\b|\bhow much\b(?!\s+time)|\b(order|awb|tracking)\s*(id|number|no)\b|\bwhat('s| is) the (amount|price|total)\b|\bi forgot (what|which)\b/i,
+  /\b(kaun\s*sa|kaunsa|konsa|kon sa)\s+(order|saman|samaan|product|item|parcel)\b|\bkya\s+(order|mangaya|mangwaya|manga)\s*(tha|thi|hai)?\b|\b(order|parcel)\s+(kya|kaunsa)\s+(tha|hai)\b|\bkitn(e|a|i)\s+(ka|ki|ke|paise|rupaye|rupees|amount)\b|\bamount\s+kitna\b|\bkitna\s+(dena|pay|amount)\b/i,
+  /कौन\s*सा\s*(ऑर्डर|आर्डर|सामान|पार्सल)|क्या\s*(ऑर्डर|आर्डर|मंगाया)|कितने\s*(का|की|के|पैसे|रुपये)|कितना\s*(देना|पैसा)/u,
+  /என்ன\s*(ஆர்டர்|பார்சல்|பொருள்)|எவ்வளவு|எந்த\s*(ஆர்டர்|பார்சல்)|\b(enna|endha|entha)\s+(order|parcel)\b|\bevvalavu\b|\bevlo\b/iu,
+];
+export function isOrderQuestion(text: string): boolean {
+  return any(L(text), ORDER_QUESTION);
+}
+
 // ---------- change ----------
 export function isChangeRequest(text: string): boolean {
   return any(L(text), [/\b(change|instead|rather|modify|update|badal|badlo|badal do)\b/i, /बदल|बदलो|बदलना/u, /மாற்ற|மாற்று/u]);

@@ -950,3 +950,18 @@ export function hedgeWait(lang: Lang, pending: boolean): string {
         : "சரி, நிதானமாக யோசியுங்கள். முடிவு செய்ததும் இங்கே பதில் அனுப்புங்கள்.";
   }
 }
+
+/** "Which order was this? How much?": the facts from the shipment itself, nothing else. */
+export function orderInfo(p: Persona): string {
+  const cash = p.amount > 0;
+  switch (p.lang) {
+    case "en":
+      return `This is your ${p.item} from ${p.brand} (AWB ending ${p.awb4})${cash ? `, ₹${p.amount} to pay on delivery` : ", already paid"}.`;
+    case "hinglish":
+      return `Yeh aapka ${p.brand} ka ${p.item} hai (AWB ...${p.awb4})${cash ? `, delivery par ₹${p.amount} dene hain` : ", payment ho chuka hai"}.`;
+    case "hi":
+      return `यह आपका ${p.brand} का ${p.item} है (AWB ...${p.awb4})${cash ? `, डिलीवरी पर ₹${p.amount} देने हैं` : `, भुगतान हो चुका है`}।`;
+    case "ta":
+      return `இது ${p.brand}-இலிருந்து உங்கள் ${p.item} (AWB ...${p.awb4})${cash ? `, டெலிவரியின்போது ₹${p.amount} செலுத்த வேண்டும்` : `, பணம் ஏற்கனவே செலுத்தப்பட்டது`}.`;
+  }
+}

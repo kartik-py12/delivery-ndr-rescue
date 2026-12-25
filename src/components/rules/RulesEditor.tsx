@@ -6,7 +6,7 @@ import { Check, Lock, Plus, RotateCcw, X } from "lucide-react";
 import type { BrandConfig, Lang } from "@/lib/brands/config";
 import type { StoredBrand } from "@/lib/ops/brands";
 import { LANGUAGE_NAMES, formatDateTime } from "@/lib/ops/format";
-import { LANGS, LOCKED_GUARDRAILS, PLATFORM_LIMITS, SLOTS, changeLabel, diffConfigs, fieldErrors, makeBrandRulesSchema, type FieldErrors, type Placeholder } from "@/lib/ops/rules";
+import { CONVERSATIONAL_EXTRA_INR_PER_CHAT, LANGS, LOCKED_GUARDRAILS, PLATFORM_LIMITS, SLOTS, changeLabel, diffConfigs, fieldErrors, makeBrandRulesSchema, type FieldErrors, type Placeholder } from "@/lib/ops/rules";
 import type { TemplateEntry } from "@/lib/ops/templates-catalog";
 import { Button, Card, CardHeader, InlineError, Pill, Segmented } from "@/components/ui/primitives";
 import { Switch } from "@/components/ui/switch";
@@ -17,6 +17,7 @@ const CONFIG_KEYS = [
   "brand",
   "displayName",
   "tone",
+  "replyStyle",
   "allowedActions",
   "languages",
   "reminderAfterMinutes",
@@ -202,6 +203,24 @@ export function RulesEditor({
                 options={[
                   { value: "friendly", label: "Friendly" },
                   { value: "formal", label: "Formal" },
+                ]}
+              />
+            </Field>
+            <Field
+              label="Reply style"
+              help={
+                draft.replyStyle === "guided"
+                  ? "Fixed, pre-approved replies, like a menu. Cheapest; the same words every time."
+                  : `The model words each reply to fit what the customer said, in their language. About ₹${CONVERSATIONAL_EXTRA_INR_PER_CHAT.toFixed(2)} more per chat. Every reply is checked: same dates, amounts and links, no promises, or the fixed reply goes out.`
+              }
+            >
+              <Segmented
+                label="Reply style"
+                value={draft.replyStyle ?? "conversational"}
+                onChange={(replyStyle) => patch({ replyStyle })}
+                options={[
+                  { value: "conversational", label: "Conversational" },
+                  { value: "guided", label: "Guided" },
                 ]}
               />
             </Field>

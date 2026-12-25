@@ -218,6 +218,7 @@ export function toUnderstanding(r: RawParse): LlmUnderstanding {
     changeRequest: r.change_request,
     hedge: intents.includes("hedge"),
     complaint: intents.includes("complaint"),
+    orderQuestion: intents.includes("order_question"),
     confidence: r.confidence,
   };
 }
@@ -236,7 +237,8 @@ const BASE = [
   "Return ONLY the JSON object of the schema. Never write a reply to the customer.",
   "",
   "Fields:",
-  "- intents: every intent present, main one first. provide_slot (a delivery day and/or time), provide_address, provide_pincode, confirm_yes, confirm_no, want_prepaid (pay online/UPI/link instead of cash), refuse (does not want the parcel), never_ordered, return (cancel / send back), accept_delivery (wants the parcel, no day yet), opt_out (stop all messages), abuse, off_topic, discount_or_refund_ask, ask_bot (is this a bot/human?), ask_human (wants a person / call back), status_question, greeting, thanks, hedge, complaint, unclear.",
+  "- intents: every intent present, main one first. provide_slot (a delivery day and/or time), provide_address, provide_pincode, confirm_yes, confirm_no, want_prepaid (pay online/UPI/link instead of cash), refuse (does not want the parcel), never_ordered, return (cancel / send back), accept_delivery (wants the parcel, no day yet), opt_out (stop all messages), abuse, off_topic, discount_or_refund_ask, ask_bot (is this a bot/human?), ask_human (wants a person / call back), status_question, greeting, thanks, hedge, complaint, order_question, unclear.",
+  "- order_question: asks about the order itself: which product/brand it was, how much to pay, the AWB or order number ('kaunsa order tha?', 'kitne ka hai?', 'what did I order?'). It is about the delivery, NOT off_topic.",
   "- hedge: the customer has NOT decided yet ('hmm sochta hu', 'soch ke batata hoon', 'baad mein bataunga', 'dekhta hoon', 'let me think', 'I'll check and tell you', 'not sure', 'யோசிச்சு சொல்றேன்'). A hedge is never confirmation yes, even with 'hmm' or 'ok' in it: confirmation none.",
   "- complaint: the customer blames the courier or the service ('your delivery guy never called', 'I was home all day', 'mere paas cash tha, phone hi nahi aya', 'third time this happened', 'rude delivery boy'). The 'nahi' in such a story is NOT confirmation no and NOT a refusal. Add any request in the same message as its own intent.",
   "- confirmation: yes/no ONLY when the message answers the bot's last yes/no question or read-back (\"haan\", \"ok fine\", \"👍\", \"correct\" = yes; \"no\", \"galat\", \"no wait\" = no); otherwise none.",

@@ -3,12 +3,15 @@
 
 export type Lang = "en" | "hi" | "hinglish" | "ta";
 export type Tone = "friendly" | "formal";
+/** conversational: the model words each reply (checked, template fallback); guided: fixed templates only. */
+export type ReplyStyle = "conversational" | "guided";
 export type AgentActionKind = "reattempt" | "address_update" | "prepaid" | "rto";
 
 export interface BrandConfig {
   brand: string;
   displayName: string;
   tone: Tone;
+  replyStyle: ReplyStyle;
   allowedActions: Record<AgentActionKind, boolean>;
   languages: Lang[]; // languages the bot may reply in; others fall back to English
   reminderAfterMinutes: number; // one reminder after this much silence, then hand to ops
@@ -29,6 +32,7 @@ export interface BrandConfig {
 
 export const DEFAULT_BRAND_CONFIG: Omit<BrandConfig, "brand" | "displayName"> = {
   tone: "friendly",
+  replyStyle: "conversational",
   allowedActions: { reattempt: true, address_update: true, prepaid: true, rto: true },
   languages: ["en", "hi", "hinglish", "ta"],
   reminderAfterMinutes: 30,

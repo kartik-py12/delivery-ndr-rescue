@@ -87,6 +87,9 @@ export type BrandRules = Omit<BrandConfig, "brand"> & { brand: string };
  * Server and client share this schema. `required` maps template keys to the placeholders an
  * override must keep, computed from the default templates.
  */
+/** Extra model cost of a Conversational chat over a Guided one, measured on the messy eval set (₹). */
+export const CONVERSATIONAL_EXTRA_INR_PER_CHAT = 0.06;
+
 export function makeBrandRulesSchema(required: Record<string, readonly string[]>) {
   const slot = z.enum(SLOTS);
   const lang = z.enum(["en", "hi", "hinglish", "ta"]);
@@ -95,6 +98,7 @@ export function makeBrandRulesSchema(required: Record<string, readonly string[]>
       brand: z.string().trim().min(1).max(80),
       displayName: z.string().trim().min(1, "Give the brand a display name").max(80),
       tone: z.enum(["friendly", "formal"]),
+      replyStyle: z.enum(["conversational", "guided"]).default("conversational"),
       allowedActions: z.object({ reattempt: z.boolean(), address_update: z.boolean(), prepaid: z.boolean(), rto: z.boolean() }),
       languages: z.array(lang).min(1, "Keep at least one language"),
       reminderAfterMinutes: z.coerce
@@ -197,6 +201,7 @@ export function diffConfigs(before: unknown, after: unknown): Change[] {
 const FIELD_LABELS: Record<string, string> = {
   displayName: "Display name",
   tone: "Tone",
+  replyStyle: "Reply style",
   languages: "Languages",
   reminderAfterMinutes: "Reminder after (min)",
   handoffAfterReminderMinutes: "Hand-off after reminder (min)",

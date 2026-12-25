@@ -198,6 +198,7 @@ function intentsOf(u: Understanding): Intent[] {
   if (u.offTopic) out.push("off_topic");
   if (u.hedge) out.push("hedge");
   if (u.complaint) out.push("complaint");
+  if (u.orderQuestion) out.push("order_question");
   return out.length ? out : ["unclear"];
 }
 
@@ -259,6 +260,8 @@ export function arbitrate(u: Understanding, r: LlmUnderstanding, ctx: Arbitratio
   // a complaint from either reader gets an apology first.
   m.hedge = u.hedge || !!r.hedge;
   m.complaint = u.complaint || !!r.complaint;
+  m.orderQuestion = u.orderQuestion || !!r.orderQuestion;
+  if (m.orderQuestion && m.offTopic && !r.offTopic) m.offTopic = false;
   if (r.neverOrdered) m.refusal = { kind: "never_ordered", strong: true };
   else if (r.wantsReturn) m.refusal = { kind: "return", strong: true };
   else if (r.refuses) m.refusal = { kind: "no_longer", strong: false };
@@ -360,6 +363,7 @@ export function mergeHybrid(u: Understanding, r: LlmUnderstanding): Understandin
   if (r.acceptsDelivery) m.accept = true;
   if (r.hedge) m.hedge = true;
   if (r.complaint) m.complaint = true;
+  if (r.orderQuestion) m.orderQuestion = true;
   if (m.hedge) m.yes = false;
   if (r.intents.includes("status_question")) m.statusQuestion = true;
   if (r.intents.includes("greeting")) m.greeting = true;

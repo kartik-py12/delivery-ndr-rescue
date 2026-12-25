@@ -912,7 +912,7 @@ export function startConversation(ctx: AgentContext): StartResult {
 
 export async function handleCustomerMessage(ctx: AgentContext, state: AgentState, text: string, ports: AgentPorts): Promise<TurnResult> {
   const t = await runTurn(ctx, state, text, ports);
-  if (t.composable && t.replies.length && ports.compose && ports.replyMode !== "template") await composeReplies(t, ports);
+  if (t.composable && t.replies.length && ports.compose && ports.replyMode !== "template" && ctx.brandConfig.replyStyle !== "guided") await composeReplies(t, ports);
   return t.result();
 }
 
@@ -1081,6 +1081,11 @@ async function runTurn(ctx: AgentContext, state: AgentState, text: string, ports
   if (u.askBot) {
     t.decide("disclosed_automation", {});
     prefix.push(T.botAnswer(t.lang));
+  }
+  // "Which order was it? How much?": answer from the shipment, then carry on.
+  if (u.orderQuestion) {
+    t.decide("order_info_given", {});
+    prefix.push(T.orderInfo(t.p));
   }
   // A complaint about the courier or the service: acknowledge it first, then carry on.
   if (u.complaint) {

@@ -130,6 +130,7 @@ export type Intent =
   | "thanks"
   | "hedge"
   | "complaint"
+  | "order_question"
   | "unclear";
 
 export const INTENTS: Intent[] = [
@@ -154,6 +155,7 @@ export const INTENTS: Intent[] = [
   "thanks",
   "hedge",
   "complaint",
+  "order_question",
   "unclear",
 ];
 
@@ -219,6 +221,8 @@ export interface LlmUnderstanding {
   hedge?: boolean;
   /** Blames the courier or the service. */
   complaint?: boolean;
+  /** Asks about the order itself (which product, how much, AWB). */
+  orderQuestion?: boolean;
   /** 0..1, the model's own estimate. */
   confidence: number;
 }

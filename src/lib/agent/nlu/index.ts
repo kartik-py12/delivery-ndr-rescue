@@ -17,6 +17,7 @@ import {
   isHedge,
   isOffTopic,
   isOptOut,
+  isOrderQuestion,
   isStatusQuestion,
   isThanks,
   looksLikeQuestion,
@@ -64,6 +65,8 @@ export interface Understanding {
   address: ParsedAddress | null;
   /** "I'll think about it": not a yes, not a no. No write may happen in this turn. */
   hedge: boolean;
+  /** "Which product was it? How much?": answered from the shipment's own data. */
+  orderQuestion: boolean;
   /** Blames the courier or the service ("delivery wale ka phone hi nahi aya"): apologise first. */
   complaint: boolean;
   /** Wants to change the delivery address, whether or not the pieces came with it ("address change karna hai"). */
@@ -141,6 +144,7 @@ export function understand(text: string, ctx: NluContext): Understanding {
     addressChange: wantsAddressChange(t),
     hedge,
     complaint,
+    orderQuestion: isOrderQuestion(t),
     intents: [],
     confidence: 0,
   };
@@ -171,6 +175,12 @@ export function understand(text: string, ctx: NluContext): Understanding {
   if (u.greeting) intents.push("greeting");
   if (u.thanks) intents.push("thanks");
   if (u.offTopic) intents.push("off_topic");
+  if (u.orderQuestion) {
+    intents.push("order_question");
+    u.offTopic = false;
+    const i = intents.indexOf("off_topic");
+    if (i >= 0) intents.splice(i, 1);
+  }
   if (u.hedge) intents.push("hedge");
   if (u.complaint) intents.push("complaint");
   if (intents.length === 0 && looksLikeQuestion(t)) {

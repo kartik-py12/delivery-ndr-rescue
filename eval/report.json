@@ -97,7 +97,7 @@
       "estInputTokens": 0,
       "estOutputTokens": 0,
       "estCostInr": 0,
-      "estCostInrIfEveryTurn": 14.704532,
+      "estCostInrIfEveryTurn": 15.116706,
       "latencyP50Ms": null,
       "latencyP95Ms": null
     },
@@ -202,7 +202,7 @@
       "estInputTokens": 0,
       "estOutputTokens": 0,
       "estCostInr": 0,
-      "estCostInrIfEveryTurn": 5.805196,
+      "estCostInrIfEveryTurn": 5.967918,
       "latencyP50Ms": null,
       "latencyP95Ms": null
     },
@@ -292,7 +292,7 @@
       "estInputTokens": 0,
       "estOutputTokens": 0,
       "estCostInr": 0,
-      "estCostInrIfEveryTurn": 4.096052,
+      "estCostInrIfEveryTurn": 4.210866,
       "latencyP50Ms": null,
       "latencyP95Ms": null
     },
@@ -979,7 +979,7 @@
       "estInputTokens": 0,
       "estOutputTokens": 0,
       "estCostInr": 0,
-      "estCostInrIfEveryTurn": 4.744348,
+      "estCostInrIfEveryTurn": 4.877334,
       "latencyP50Ms": null,
       "latencyP95Ms": null
     },
@@ -1666,7 +1666,7 @@
       "estInputTokens": 0,
       "estOutputTokens": 0,
       "estCostInr": 0,
-      "estCostInrIfEveryTurn": 2.239568,
+      "estCostInrIfEveryTurn": 2.302344,
       "latencyP50Ms": null,
       "latencyP95Ms": null
     },

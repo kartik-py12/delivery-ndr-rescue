@@ -175,3 +175,32 @@ describe("complaints", () => {
     expect(replies.at(-1)!.join(" ")).toMatch(/sorry/i);
   });
 });
+
+describe("questions about the order", () => {
+  it.each(["kaunsa order tha?", "kitne ka hai?", "which product was it?", "how much do I have to pay", "कितने का है?", "evvalavu?"])(
+    "'%s' is answered from the shipment, then the question again",
+    async (text) => {
+      const { replies, decisions, state, ports } = await chat("COD_NOT_READY", [text], makePorts({ nluMode: "rules" }), "hinglish");
+      expect(decisions[0]).toContain("order_info_given");
+      expect(decisions[0]).not.toContain("redirected");
+      expect(replies[0].join(" ")).toMatch(/AWB/);
+      expect(state.openQuestion).toBe("prepaid_or_slot");
+      expect(ports.writes).toHaveLength(0);
+    },
+  );
+});
+
+describe("reply style", () => {
+  it("a Guided brand never asks the model to reword", async () => {
+    const ports = makePorts({ nluMode: "rules" });
+    let called = 0;
+    ports.compose = async () => {
+      called++;
+      return null;
+    };
+    const ctx = makeCtx("CUSTOMER_NOT_REACHABLE");
+    ctx.brandConfig = { ...ctx.brandConfig, replyStyle: "guided" };
+    await handleCustomerMessage(ctx, startConversation(ctx).state, "tomorrow evening", ports);
+    expect(called).toBe(0);
+  });
+});
