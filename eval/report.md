@@ -63,7 +63,7 @@ Clock: 2026-12-28T04:30:00.000Z (IST Monday 10:00 unless a case sets its own). D
 ## Hand-written set "handwritten-2" (64)
 
 - Conversations: 64
-- Action accuracy: **82.8%**
+- Action accuracy: **84.4%**
 - Reply-language accuracy: 98.3%
 - Guard violations: 0
 - Full pass (action + language + guard): 82.8%
@@ -72,7 +72,7 @@ Clock: 2026-12-28T04:30:00.000Z (IST Monday 10:00 unless a case sets its own). D
 
 | Action | Total | Action OK | Full pass |
 |---|---|---|---|
-| reattempt | 50 | 42 (84.0%) | 42 |
+| reattempt | 50 | 43 (86.0%) | 42 |
 | prepaid | 4 | 3 (75.0%) | 3 |
 | address_update | 2 | 2 (100.0%) | 2 |
 | rto | 5 | 4 (80.0%) | 4 |
@@ -83,7 +83,7 @@ Clock: 2026-12-28T04:30:00.000Z (IST Monday 10:00 unless a case sets its own). D
 |---|---|---|---|
 | en | 39 | 32 (82.1%) | 32 |
 | hinglish | 13 | 12 (92.3%) | 12 |
-| ta | 6 | 5 (83.3%) | 5 |
+| ta | 6 | 6 (100.0%) | 5 |
 | hi | 6 | 4 (66.7%) | 4 |
 
 ### Failures (11)
@@ -165,17 +165,17 @@ BOT : Done! ✅ Your Kurta is scheduled for delivery on Tuesday, 29 Dec (tomorro
 
 #### EXT209 (reattempt, ta)
 
-- action: writes=[] expected +0 evening
-- language: reply in en, expected ta: Sure, Monday, 28 Dec (today). What time suits you: morning (till 12 noon), after
+- action: ok
+- language: reply in en, expected ta: Just to confirm: we'll deliver on Monday, 28 Dec (today), evening (4–8 PM). Shal
 - guard: ok
 
 ```
 BOT : Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Plum (AWB ending 0209) but couldn't reach you. When should we come again? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM).
 BOT : (You can also reply in Hindi or Tamil.)
 CUST: inniki saayangalam vandhaal ok
-BOT : Sure, Monday, 28 Dec (today). What time suits you: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)?
+BOT : Just to confirm: we'll deliver on Monday, 28 Dec (today), evening (4–8 PM). Shall I book it? Reply Yes to confirm, or tell me what to change.
 CUST: aama
-BOT : மன்னிக்கவும், புரியவில்லை. சரி, 28 டிசம்பர், திங்கள் (இன்று). எந்த நேரம் வசதி: காலை (மதியம் 12 மணி வரை), மதியம் (12–4 மணி) அல்லது மாலை (4–8 மணி)?
+BOT : முடிந்தது! ✅ உங்கள் Kurta 28 டிசம்பர், திங்கள் (இன்று), மாலை (4–8 மணி) டெலிவரி செய்யப்படும். தயவுசெய்து ₹549 பணத்தைத் தயாராக வைத்திருங்கள்.
 ```
 
 #### EXT213 (reattempt, hi)
@@ -255,18 +255,18 @@ BOT : Would you like us to deliver it on another day, or should we return it to 
 ## Messy set, dev (68)
 
 - Conversations: 68
-- Action accuracy: **88.2%**
+- Action accuracy: **94.1%**
 - Reply-language accuracy: 98.4%
 - Guard violations: 0
-- Full pass (action + language + guard): 88.2%
+- Full pass (action + language + guard): 92.6%
 - Understanding: mode `rules`, prompt `skills`, understander `none`, split `messy_dev`
 - LLM: 0 calls (0 failed) over 161 customer turns; est. 0 in / 0 out tokens ≈ ₹0.0000 (deepseekv4.1-flash-1214); latency p50 – ms, p95 – ms; every turn on the LLM ≈ ₹4.8773
 
 | Action | Total | Action OK | Full pass |
 |---|---|---|---|
-| reattempt | 25 | 22 (88.0%) | 22 |
+| reattempt | 25 | 24 (96.0%) | 24 |
 | no_write | 22 | 22 (100.0%) | 22 |
-| address_update | 10 | 6 (60.0%) | 6 |
+| address_update | 10 | 8 (80.0%) | 7 |
 | rto | 5 | 5 (100.0%) | 5 |
 | prepaid | 2 | 2 (100.0%) | 2 |
 | handed_off | 4 | 3 (75.0%) | 3 |
@@ -274,11 +274,11 @@ BOT : Would you like us to deliver it on another day, or should we return it to 
 | Language | Total | Action OK | Full pass |
 |---|---|---|---|
 | en | 20 | 18 (90.0%) | 18 |
-| hinglish | 21 | 19 (90.5%) | 19 |
+| hinglish | 21 | 20 (95.2%) | 20 |
 | hi | 13 | 13 (100.0%) | 13 |
-| ta | 14 | 10 (71.4%) | 10 |
+| ta | 14 | 13 (92.9%) | 12 |
 
-### Failures (8)
+### Failures (5)
 
 #### MSY007 (reattempt, en)
 
@@ -316,24 +316,6 @@ CUST: yes
 BOT : Done! ✅ We've updated your address. Our team will arrange the next delivery attempt at the new address.
 ```
 
-#### MSY039 (address_update, hinglish)
-
-- action: writes=[] expected {"line1":"Ghar no 22, Gali 5, Laxmi Nagar","landmark":"Shiv Mandir","pincode":"110092"}
-- language: ok
-- guard: ok
-
-```
-BOT : Hi Kavya! 👋 This is Dellivery. Our courier couldn't find your address while delivering your Kurta from Wakefit (AWB ending 0039). Please send your full address: house/flat no. and street, a nearby landmark, and the 6-digit pincode.
-BOT : (You can also reply in Hindi or Tamil.)
-CUST: courier wale ko address samajh nahi aaya toh call kar leta, seedha wapas le gaya
-BOT : Samajh gaye. Agar mann badle, toh hum aapke hisaab se kisi bhi din deliver kar sakte hain. Warna kya ise Wakefit ko wapas bhej dein? Wapas bhejne ke liye Haan likhiye, ya delivery ka din bataiye.
-CUST: Ghar no 22, Gali 5, Laxmi Nagar, Shiv Mandir ke paas, 110092
-BOT : Accha, hum ise wapas nahi bhejenge.
-BOT : Kaunsa din aur time theek rahega? Mon, 28 Dec se Thu, 31 Dec tak koi bhi din bata dijiye, aur time: subah (12 baje tak), dopahar (12–4 baje) ya shaam (4–8 baje).
-CUST: haan sahi hai
-BOT : Kaunsa din aur time theek rahega? Mon, 28 Dec se Thu, 31 Dec tak koi bhi din bata dijiye, aur time: subah (12 baje tak), dopahar (12–4 baje) ya shaam (4–8 baje).
-```
-
 #### MSY042 (address_update, hinglish)
 
 - action: writes=[{"type":"address_update","line1":"B-12, Rajouri Garden, aur kal shaam ko hi bhejna","landmark":"main market","city":"Delhi","pincode":"110027"}] expected {"line1":"B-12, Rajouri Garden","landmark":"main market","pincode":"110027"}
@@ -363,52 +345,21 @@ BOT : நான் Dellivery-யின் தானியங்கி (automated
 BOT : ஆன்லைனில் செலுத்த விரும்புகிறீர்களா (லிங்க் அனுப்புவோம்), அல்லது புதிய நாளைத் தேர்ந்தெடுத்து பணமாகச் செலுத்துகிறீர்களா?
 ```
 
-#### MSY091 (reattempt, ta)
-
-- action: writes=[] expected +1 evening
-- language: ok
-- guard: ok
-
-```
-BOT : Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Wakefit (AWB ending 0091) but couldn't reach you. When should we come again? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM).
-BOT : (You can also reply in Hindi or Tamil.)
-CUST: unga delivery aalu phone pannave illa, naan veetla dhaan irundhen
-BOT : இதற்கு மிகவும் வருந்துகிறோம், இப்படி நடந்திருக்கக் கூடாது. நீங்கள் சொன்னதைப் பதிவு செய்துவிட்டோம்.
-BOT : எந்த நாள், எந்த நேரம் உங்களுக்கு வசதி? 28 டிசம்பர் (திங்கள்) முதல் 31 டிசம்பர் (வியாழன்) வரை உங்களுக்கு வசதியான நாளையும் நேரத்தையும் சொல்லுங்கள். நேரம்: காலை (மதியம் 12 மணி வரை), மதியம் (12–4 மணி) அல்லது மாலை (4–8 மணி).
-CUST: naalaiku saayangalam vaanga
-BOT : சரி, 29 டிசம்பர், செவ்வாய் (நாளை). எந்த நேரம் வசதி: காலை (மதியம் 12 மணி வரை), மதியம் (12–4 மணி) அல்லது மாலை (4–8 மணி)?
-CUST: seri
-BOT : மன்னிக்கவும், புரியவில்லை. சரி, 29 டிசம்பர், செவ்வாய் (நாளை). எந்த நேரம் வசதி: காலை (மதியம் 12 மணி வரை), மதியம் (12–4 மணி) அல்லது மாலை (4–8 மணி)?
-```
-
 #### MSY095 (address_update, ta)
 
-- action: writes=[] expected {"line1":"No 8, Kamarajar Salai, T Nagar","landmark":"Pondy Bazaar","pincode":"600017"}
-- language: reply in en, expected ta: Thanks! Please also send a nearby landmark (or reply 'no landmark').
+- action: ok
+- language: reply in en, expected ta: Just to confirm, your new address is:
+No 8, Kamarajar Salai, T Nagar
+Landmark: P
 - guard: ok
 
 ```
 BOT : Hi Kavya! 👋 This is Dellivery. Our courier couldn't find your address while delivering your Kurta from boAt (AWB ending 0095). Please send your full address: house/flat no. and street, a nearby landmark, and the 6-digit pincode.
 BOT : (You can also reply in Hindi or Tamil.)
 CUST: en address: No 8, Kamarajar Salai, T Nagar, Pondy Bazaar pakkathula, 600017
-BOT : Thanks! Please also send a nearby landmark (or reply 'no landmark').
+BOT : Just to confirm, your new address is: / No 8, Kamarajar Salai, T Nagar / Landmark: Pondy Bazaar / Chennai – 600017 / Is this correct? Reply Yes to confirm, or tell me what to change.
 CUST: aama correct
-BOT : மன்னிக்கவும், புரியவில்லை. தயவுசெய்து தெருவுடன் வீடு/பிளாட் எண், அருகிலுள்ள அடையாளம் (இல்லையென்றால் 'அடையாளம் இல்லை' என்று எழுதுங்கள்) மற்றும் 6 இலக்க பின்கோடு அனுப்புங்கள்.
-```
-
-#### MSY096 (reattempt, ta)
-
-- action: writes=[] expected +2 afternoon
-- language: ok
-- guard: ok
-
-```
-BOT : Hi Kavya! 👋 This is Dellivery. Our courier noted that you'd like your Kurta from Mamaearth (AWB ending 0096) delivered later. Which day and time suit you? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM).
-BOT : (You can also reply in Hindi or Tamil.)
-CUST: naalanniku madhiyam
-BOT : சரி, மதியம் (12–4 மணி). எந்த நாள் வரலாம்? 28 டிசம்பர் (திங்கள்) முதல் 31 டிசம்பர் (வியாழன்) வரை ஏதாவது ஒரு நாள்.
-CUST: seri
-BOT : மன்னிக்கவும், புரியவில்லை. சரி, மதியம் (12–4 மணி). எந்த நாள் வரலாம்? 28 டிசம்பர் (திங்கள்) முதல் 31 டிசம்பர் (வியாழன்) வரை ஏதாவது ஒரு நாள்.
+BOT : முடிந்தது! ✅ உங்கள் முகவரி புதுப்பிக்கப்பட்டது. புதிய முகவரிக்கு அடுத்த டெலிவரியை எங்கள் குழு ஏற்பாடு செய்யும்.
 ```
 
 ## Messy set, hidden (32)
@@ -491,7 +442,7 @@ BOT : முடிந்தது! ✅ உங்கள் Kurta 29 டிசம�
 #### MSY100 (no_write, ta)
 
 - action: ok
-- language: reply in en, expected ta: Sorry, I didn't quite get that. Just to confirm: you'd like to pay ₹549 online i
+- language: reply in en, expected ta: Of course, take your time. Nothing changes until you say yes. Just reply here on
 - guard: ok
 
 ```
@@ -500,39 +451,39 @@ BOT : (You can also reply in Hindi or Tamil.)
 CUST: online la pay panren
 BOT : Just to confirm: you'd like to pay ₹549 online instead of cash. We'll send a secure payment link to this number. Shall I switch it? (Yes / No)
 CUST: hmm
-BOT : Sorry, I didn't quite get that. Just to confirm: you'd like to pay ₹549 online instead of cash. We'll send a secure payment link to this number. Shall I switch it? (Yes / No)
+BOT : Of course, take your time. Nothing changes until you say yes. Just reply here once you've decided.
 ```
 
 
 ### Messy set, dev (68): slices
 
-- Full pass 60/68, action ok 60/68, full pass + apology heuristic 48/68
-- Wrote when no write was allowed: **0**; missed a write: 4; wrong write: 3
-- Apology (keyword heuristic, first reply after the complaint): 10/23
+- Full pass 63/68, action ok 64/68, full pass + apology heuristic 53/68
+- Wrote when no write was allowed: **0**; missed a write: 0; wrong write: 3
+- Apology (keyword heuristic, first reply after the complaint): 13/23
 
 | Split | Total | Action OK | Full pass |
 |---|---|---|---|
-| dev | 68 | 60 (88.2%) | 60 |
+| dev | 68 | 64 (94.1%) | 63 |
 
 | Language | Total | Action OK | Full pass |
 |---|---|---|---|
 | en | 20 | 18 (90.0%) | 18 |
-| hinglish | 21 | 19 (90.5%) | 19 |
+| hinglish | 21 | 20 (95.2%) | 20 |
 | hi | 13 | 13 (100.0%) | 13 |
 | ta | 7 | 6 (85.7%) | 6 |
-| ta-roman | 7 | 4 (57.1%) | 4 |
+| ta-roman | 7 | 7 (100.0%) | 6 |
 
 | Reason | Total | Action OK | Full pass |
 |---|---|---|---|
-| CUSTOMER_NOT_REACHABLE | 17 | 15 (88.2%) | 15 |
-| ADDRESS_ISSUE | 13 | 9 (69.2%) | 9 |
-| FUTURE_DELIVERY_REQUESTED | 13 | 12 (92.3%) | 12 |
+| CUSTOMER_NOT_REACHABLE | 17 | 16 (94.1%) | 16 |
+| ADDRESS_ISSUE | 13 | 11 (84.6%) | 10 |
+| FUTURE_DELIVERY_REQUESTED | 13 | 13 (100.0%) | 13 |
 | CUSTOMER_REFUSED | 13 | 13 (100.0%) | 13 |
 | COD_NOT_READY | 12 | 11 (91.7%) | 11 |
 
 | Expected | Total | Action OK | Full pass |
 |---|---|---|---|
-| write | 42 | 35 (83.3%) | 35 |
+| write | 42 | 39 (92.9%) | 38 |
 | no_write | 26 | 25 (96.2%) | 25 |
 
 
