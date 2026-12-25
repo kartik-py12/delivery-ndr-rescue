@@ -142,6 +142,8 @@ By action on the 300 pack conversations: reattempt 97, address update 55, prepai
 **Rate limits.** Running batches back to back made the provider return bursts of 429. Each one is now waited out inside a 6-second budget; if the budget runs out, the rules' reading stands, so no conversation failed because of it.
 <!-- /EVAL-RESULTS -->
 
+**Speed (25 Dec 2026, measured by `/api/health?deep=1` on production).** Functions first ran in Washington while the database is in Singapore, so every query took 213 ms. Moving functions to Singapore (`vercel.json`, next to the database and close to India) cut a query to 2 ms: the queue read went from 430 ms to 7 ms, the "Needs a human" view from 427 ms to 4 ms, 30-day metrics from 1,960 ms to 53 ms, and the activity feed from 218 ms to 3 ms. A chat reply is now almost all model time (about 1 s). After that change, a rerun scored 150/150 on the held-out split and 64/64 on the hard set.
+
 What is already measured offline (deterministic, no network, `npm run eval`): the 300 sample conversations score 100% on action, reply language and the promise guard with rules alone, and so do 96 harder hand-written variants. A second hand-written set of 64 phrasings the rules miss scores 79.7% on action with rules alone; with a stub model that reads each turn correctly, the LLM path reaches 100%, which proves the masking, arbitration and date code lose nothing but says nothing about the real model's accuracy. Estimated model cost with the default prompt: about ₹0.029 per customer turn (`deepseekv4.1-flash-1214` at ₹14 in and ₹55 out per million tokens). The console's `/ops/metrics` computes the live ₹ cost per rescued shipment from recorded token usage.
 
 ## AI usage log
