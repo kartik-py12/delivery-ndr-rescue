@@ -9,7 +9,7 @@ same state machine, guards and idempotent TMS write-back as the chat.
 ```
 browser ──WebRTC──▶ LiveKit Cloud ◀── this worker (agent "ndr-voice")
    │                                     │  Deepgram STT (Nova-3) · Silero VAD · turn detector
-   │ POST /api/voice/session             │  Deepgram Aura-2 TTS (English) · Sarvam Bulbul TTS (Hindi/Hinglish/Tamil)
+   │ POST /api/voice/session             │  Sarvam Bulbul TTS (one speaker for English/Hindi/Hinglish, a Tamil voice)
    ▼                                     ▼
 Vercel app ◀──── /api/voice/start · /api/voice/turn · /api/voice/end (Bearer VOICE_AGENT_SECRET)
 ```
@@ -24,9 +24,18 @@ Call flow:
 4. Each user turn goes to `/api/voice/turn`. A slow turn gets a filler ("One moment, please."). A
    failed call is retried once with the **same turn id**, and the app replays the first result
    rather than running the words twice.
-5. When the conversation is finished the agent says goodbye, deletes the room (the caller's screen
-   shows "call ended") and posts `/api/voice/end`. Silence: one "Are you still there?", then
-   goodbye. Hard cap: 8 minutes.
+5. When the conversation is finished the agent says the last line (which ends with goodbye), then
+   keeps the line open about 5 s (longer while the caller is still talking). Every line can be
+   interrupted, the last one too, and whatever the caller says over it or in that window goes to
+   `/api/voice/turn` like any turn: "please speak in Hindi", "repeat that" or "what time?" get the
+   booking again in the right language, "thanks" gets a goodbye, and nothing is written to the TMS
+   twice. At most three such turns; then the agent deletes the room (the caller's screen shows
+   "call ended") and posts `/api/voice/end`. A call that ends any other way (opt-out, closed,
+   handed off, API down) hangs up right after its last line. Silence: one "Are you still there?",
+   then goodbye. Hard cap: 8 minutes.
+6. Barge-in: an interruption needs 0.8 s of speech and two words, and a transcript that starts over
+   the agent's own voice and is a blip or mostly the agent's words is dropped as echo. End of turn:
+   LiveKit's turn detector with a 0.45 s floor and a 3 s ceiling.
 
 ## Deploy (owner, from your own terminal)
 
@@ -89,7 +98,7 @@ worker can't get past the protection page.
 
 | Language | Speech-to-text | Text-to-speech |
 |---|---|---|
-| English | Deepgram `nova-3`, `multi` (hint en, hi) | Deepgram `aura-2-apollo-en` |
+| English | Deepgram `nova-3`, `multi` (hint en, hi) | Sarvam `bulbul:v3`, speaker `shubh`, `en-IN` (the Hindi voice) |
 | Hindi | Deepgram `nova-3`, `multi` (hint hi, en) | Sarvam `bulbul:v3`, speaker `shubh`, `hi-IN` |
 | Hinglish | Deepgram `nova-3`, `multi` (hint hi, en) | Sarvam `bulbul:v3`, speaker `shubh`, `hi-IN` |
 | Tamil | Deepgram `nova-3`, `multi` (hint ta, en) | Sarvam `bulbul:v4-flash`, speaker `gokul_ta_narration`, `ta-IN` |
@@ -100,13 +109,18 @@ worker can't get past the protection page.
 - I found no "Ajay" voice in Deepgram's, Sarvam's (v3 or v4-flash) or Cartesia's Hindi catalogues. `shubh` is Sarvam's
   default male voice. "Gokul" exists: livekit-plugins-sarvam 1.9.7 accepts `gokul_ta_narration` on
   `bulbul:v4-flash` and rejects plain `gokul` on `bulbul:v3`, although Sarvam's page lists it there.
-- Change any voice from Vercel without redeploying the worker: `DEEPGRAM_TTS_VOICE_EN`,
-  `SARVAM_TTS_SPEAKER_HI`, `SARVAM_TTS_MODEL_HI`, `SARVAM_TTS_SPEAKER_TA`, `SARVAM_TTS_MODEL_TA`.
+- English uses the same Sarvam speaker as Hindi, in Indian English, so a call that switches
+  language keeps one voice (Kartik's ask, 25 Dec). **Every call's speech now draws on Sarvam
+  credit.** `TTS_PROVIDER_EN=deepgram` in Vercel brings back Aura-2 (`DEEPGRAM_TTS_VOICE_EN`,
+  default `aura-2-apollo-en`). Without `SARVAM_API_KEY` on the worker, English falls back to Aura-2.
+- Change any voice from Vercel without redeploying the worker: `SARVAM_TTS_SPEAKER_EN`,
+  `SARVAM_TTS_MODEL_EN`, `SARVAM_TTS_SPEAKER_HI`, `SARVAM_TTS_MODEL_HI`, `SARVAM_TTS_SPEAKER_TA`, `SARVAM_TTS_MODEL_TA`.
   Setting `DEEPGRAM_TTS_VOICE_HI` / `_TA` switches that language to a Deepgram voice, for the day
   Deepgram ships one. `DEEPGRAM_STT_MODEL` and `DEEPGRAM_STT_LANGUAGE_<EN|HI|HINGLISH|TA>`
   override speech-to-text.
-- Speaking rate, also from Vercel: `DEEPGRAM_TTS_SPEED_EN` (Aura-2 `speed`, 0.7-1.5) and
-  `SARVAM_TTS_PACE_HI` / `SARVAM_TTS_PACE_TA` (Sarvam `pace`, 0.5-2.0). Default 1.1 each, a little
+- Speaking rate, also from Vercel: `SARVAM_TTS_PACE_EN` / `SARVAM_TTS_PACE_HI` /
+  `SARVAM_TTS_PACE_TA` (Sarvam `pace`, 0.5-2.0) and `DEEPGRAM_TTS_SPEED_EN` (Aura-2 `speed`,
+  0.7-1.5, only with `TTS_PROVIDER_EN=deepgram`). Default 1.1 each, a little
   quicker than the providers' normal rate; out-of-range values are clamped. A worker built before
   this setting existed ignores it: redeploy the worker once (`lk agent deploy` from `voice-agent/`).
 - If the worker has no `SARVAM_API_KEY`, Hindi and Tamil calls apologise in English and end.

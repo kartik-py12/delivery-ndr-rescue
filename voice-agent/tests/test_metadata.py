@@ -62,11 +62,15 @@ def test_speed_and_pace_are_clamped_to_what_the_providers_accept_and_absent_mean
     assert m.profile("hi").tts.pace is None
     assert m.profile("ta").tts.pace == 0.5
     assert parse_metadata(meta(voices={})).profile("en").tts.speed is None
+    assert parse_metadata(meta(voices={})).profile("en").tts.pace is None
 
 
 def test_missing_profiles_fall_back_to_safe_defaults():
     m = parse_metadata(meta(voices={}))
-    assert m.profile("en").tts.provider == "deepgram"
+    # English uses the Hindi speaker in Indian English, as the app now sends.
+    assert m.profile("en").tts.provider == "sarvam"
+    assert m.profile("en").tts.language_code == "en-IN"
+    assert m.profile("en").tts.speaker == "shubh"
     assert m.profile("ta").tts.speaker == "gokul_ta_narration"
     assert m.profile("ta").tts.language_code == "ta-IN"
     assert m.profile("klingon").lang == "en"

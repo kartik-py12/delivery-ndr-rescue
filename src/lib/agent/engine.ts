@@ -13,6 +13,7 @@ import { findForbiddenPromises } from "./guard";
 import { applyOverride, type OverrideVars, type TemplateKey } from "./overrides";
 import { applyCorrection, hasHouseNumber, isAddressish, isCompleteLine1, understand, type DayRef, type Understanding } from "./nlu";
 import { isStrongHedge, type Refusal } from "./nlu/intents";
+import { asksBookingAgain, isSignOff, languageAck, requestedLanguage, requestGranted, shouldSwitchLanguage } from "./nlu/language-switch";
 import * as T from "./templates";
 import { allowedOffsets, dayInfo, dayRulesFor, offsetForDate, offsetForWeekday, openSlots, resolveRequest, type DayRules } from "./time";
 import { latinTokens } from "./nlu/text";
@@ -874,6 +875,26 @@ function isBareWord(u: Understanding): boolean {
   return u.intents.length <= 3 && !u.refusal?.strong && u.no;
 }
 
+/** The line that announced the booking, said again (in the current language) after it. */
+function doneText(t: Turn): string | null {
+  const { ctx, s, lang } = t;
+  const p = s.pending;
+  if (!p || !s.writeDone) return null;
+  switch (p.type) {
+    case "reattempt": {
+      const day = T.dayLabel(ctx.now, p.dayOffset, lang);
+      const slot = T.slotLabel(p.slot, lang);
+      return t.tpl("done_reattempt", T.doneReattempt(t.p, day, slot, ctx.codAmount > 0), { day, slot });
+    }
+    case "address_update":
+      return t.tpl("done_address", T.doneAddress(lang));
+    case "prepaid":
+      return t.tpl("done_prepaid", T.donePrepaid(lang, null));
+    case "rto":
+      return t.tpl("done_rto", T.doneRto(t.p));
+  }
+}
+
 /** Re-ask the open question after an off-topic, unclear or social message. */
 function restate(t: Turn, u: Understanding, prefix: string[]): void {
   const { s, lang } = t;
@@ -958,6 +979,11 @@ async function handleCollecting(t: Turn, u: Understanding, ports: AgentPorts, pr
 
 // ---------------------------------------------------------------- understanding (rules + LLM)
 
+/** The model's language may replace the conversation's only on the same clear signal as the rules'. */
+function keepsOrSwitches(current: Lang, detected: Lang, msg: string): boolean {
+  return !requestedLanguage(msg, current) && shouldSwitchLanguage(current, detected, msg);
+}
+
 const NLU_MODES: NluMode[] = ["rules", "hybrid", "llm_first"];
 
 /** ports.nluMode, else env NLU_MODE, else llm_first when an LLM is configured and rules otherwise. */
@@ -1032,12 +1058,12 @@ async function llmUnderstand(t: Turn, u: Understanding, msg: string, mode: NluMo
   if (mode === "hybrid") {
     const m = mergeHybrid(u, r);
     t.decide("llm_understood", { mode, intents: r.intents, dayOffset: r.dayOffset, weekday: r.weekday, slot: r.slot });
-    if (m.lang !== u.lang && m.lang) s.lang = allowedLang(ctx, m.lang);
+    if (m.lang !== u.lang && m.lang && keepsOrSwitches(s.lang, m.lang, msg)) s.lang = allowedLang(ctx, m.lang);
     return m;
   }
   const a = arbitrate(u, r, { text: msg, map, phase: s.phase, openQuestion: s.openQuestion, pending: input.pending ?? null });
   t.decide("llm_understood", { mode, intents: r.intents, confidence: r.confidence, arbitration: a.notes });
-  if (a.u.lang && a.u.lang !== u.lang) {
+  if (a.u.lang && a.u.lang !== u.lang && keepsOrSwitches(s.lang, a.u.lang, msg)) {
     const l = allowedLang(ctx, a.u.lang);
     if (l !== s.lang) t.decide("language_changed", { from: s.lang, to: l, source: "llm" });
     s.lang = l;
@@ -1176,11 +1202,16 @@ async function runTurn(ctx: AgentContext, state: AgentState, text: string, ports
   }
 
   let u = understand(msg, { openQuestion: s.openQuestion, goal: s.goal, brand: ctx.brandConfig.displayName || ctx.brand });
-  if (u.lang) {
-    const l = allowedLang(ctx, u.lang);
-    if (l !== s.lang) t.decide("language_changed", { from: s.lang, to: l });
+  // A language switch needs a clear signal: an explicit request ("please speak in Hindi"), or a
+  // substantial message in another language. "Yes. Go ahead." keeps the call's language.
+  const asked = requestedLanguage(msg, s.lang);
+  const next = asked ?? (u.lang && shouldSwitchLanguage(s.lang, u.lang, msg) ? u.lang : null);
+  if (next) {
+    const l = allowedLang(ctx, next);
+    if (l !== s.lang) t.decide("language_changed", { from: s.lang, to: l, ...(asked ? { source: "request" } : {}) });
     s.lang = l;
   }
+  const langAck = asked && requestGranted(asked, s.lang) ? languageAck(s.lang) : null;
 
   if (s.phase === "closed") {
     if (u.optOut) await doOptOut(t, ports);
@@ -1203,8 +1234,14 @@ async function runTurn(ctx: AgentContext, state: AgentState, text: string, ports
     t.decide("resumed_after_no_reply", {});
   }
   if (s.phase === "done") {
+    const done = doneText(t);
     if (u.optOut) await doOptOut(t, ports);
     else if (u.abuse) closeAbuse(t);
+    else if (done && !actionable(u) && !u.askHuman && (asked || (asksBookingAgain(msg) && !u.change))) {
+      // "Please speak in Hindi", "repeat that", "what time?": the booking again, never a second write.
+      t.decide(asked ? "language_requested" : "booking_repeated", { phase: "done" });
+      t.say(langAck ? `${langAck} ${done}` : done);
+    }
     else if ((u.discountAsk || u.askBot) && !actionable(u) && !u.askHuman) {
       // Questions after the booking are answered in place; only a real change goes to a person.
       if (u.discountAsk) {
@@ -1220,7 +1257,7 @@ async function runTurn(ctx: AgentContext, state: AgentState, text: string, ports
     } else if (u.complaint && !actionable(u) && !u.askHuman) {
       t.decide("complaint_acknowledged", { phase: "done" });
       t.say(T.apology(t.lang));
-    } else if ((u.thanks || u.yes || u.greeting || u.hedge) && !actionable(u) && !u.askHuman) t.say(t.tpl("welcome", T.welcome(t.lang)));
+    } else if ((u.thanks || u.yes || u.greeting || u.hedge || isSignOff(msg)) && !actionable(u) && !u.askHuman) t.say(t.tpl("welcome", T.welcome(t.lang)));
     else handOff(t, "change_after_write", T.handoffGeneric(t.lang, t.p.ops));
     return t;
   }
@@ -1236,6 +1273,14 @@ async function runTurn(ctx: AgentContext, state: AgentState, text: string, ports
   if (blocked !== null) {
     t.decide("blocked_phrase", { index: blocked });
     handOff(t, "blocked_phrase", t.tpl("human_handoff", T.humanHandoff(t.lang, t.p.ops)));
+    return t;
+  }
+
+  // "Please speak in Hindi" and nothing else: the open question again, in that language.
+  if (asked && !actionable(u) && !u.askHuman && !u.abuse && !u.refusal && !u.prepaid) {
+    t.decide("language_requested", { lang: s.lang });
+    const q = questionText(t);
+    t.ask(s.openQuestion, langAck ? `${langAck} ${q}` : q, q);
     return t;
   }
 
