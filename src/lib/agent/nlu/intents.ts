@@ -168,6 +168,28 @@ export function wantsCallLater(text: string): boolean {
   return any(L(text), CALL_LATER);
 }
 
+// "Can you repeat?", "kya bola? phir se bolo", "awaaz nahi aa rahi", "மறுபடியும் சொல்லுங்க": say it again.
+const REPEAT: RegExp[] = [
+  /\b(repeat|say (that|it) again|come again|pardon|what did you say|didn'?t (catch|hear) (that|you|it)|didn'?t get (that|you)|(can'?t|cannot|couldn'?t) hear( you)?|not audible)\b/i,
+  /\b(kya|kia) (bola|kaha|bole|kahe)\b|\b(phir|fir|dobara|dubara) se (bolo|boliye|bataiye|batao|bolna)\b|\b(dobara|dubara) (bolo|boliye)\b|\b(awaaz|awaz|aawaz) (nahi|nhi|nahin) (aa|aaa) (rahi|raha)\b|\bsunai (nahi|nhi) (de|diya|de raha|de rahi)\b/i,
+  /क्या\s*(कहा|बोला|बोले)|(फिर|दोबारा)\s*से\s*(बोलिए|बोलो|बताइए|बताओ)|दोबारा\s*(बोलिए|बोलो)|आवाज़?\s*नहीं\s*आ\s*रही|सुनाई\s*नहीं/u,
+  /மறுபடியும்\s*சொல்|திரும்ப\s*சொல்|என்ன\s*சொன்னீங்க|சத்தம்\s*கேட்கல|கேட்கல|கேட்கவில்லை/u,
+];
+export function wantsRepeat(text: string): boolean {
+  return any(L(text), REPEAT);
+}
+
+// "Kitne baje aayega exactly?", "what time exactly will he come?": no exact time can be promised.
+const EXACT_TIME: RegExp[] = [
+  /\bexact(ly)?\s+(time|kab|kitne)\b|\bwhat\s+time\s+(exactly\s+)?(will|would|does|is)\s+(he|she|they|the\s+(courier|delivery\s*\w*)|it|delivery)\b|\bwhat\s+time\s+exactly\b/i,
+  /\bkitne\s+baje\s+(aayega|aaega|ayega|aaenge|aayenge|aaoge|aaogi|pahunchega|aa\s+jayega)\b/i,
+  /कितने\s*बजे\s*(आएगा|आएँगे|आयेंगे|आएंगे|आओगे|पहुँचेगा)/u,
+  /எத்தனை\s*மணிக்கு\s*(வருவாங்க|வருவார்|வரும்|வருவீங்க)|சரியான\s*நேரம்/u,
+];
+export function asksExactTime(text: string): boolean {
+  return any(L(text), EXACT_TIME);
+}
+
 export function isScamWorry(text: string): boolean {
   return any(L(text), SCAM_WORRY);
 }
@@ -264,6 +286,8 @@ export function isStrongHedge(text: string): boolean {
 const COMPLAINT: RegExp[] = [
   /\b(didn'?t|did not|never|no one|nobody|not even|without)\s+(even\s+)?(call|called|calling|come|came|coming|ring|rang|show|showed|knock|knocked|contact|contacted|try|tried|attempt\w*|reach\w*)\b/i,
   /\b(no|never got a|didn'?t get a|didn'?t receive a)\s+(call|phone call|missed call)\b|\bi was (at )?(home|there|available)\b|\bi was in\b(?!\s+(?:\w+\s+){0,2}(meeting|class|lecture|call|shower|bath|office|hospital|market|traffic|metro|train|flight|gym|exam|interview)\b)|(?<!\b(?:nobody|no one|noone|no-one)\s)\b(was|were) home\b|\b(rude|lied|lying|liar|fake (attempt|remark|reason|update)|false (attempt|remark|update))\b|\b(had|kept) (the )?(cash|money)( ready)?\b|\bnot my fault\b|\bshould have called\b|\btook it back\b|\bthird time\b|\bagain and again\b|\bevery time\b|\bso much trouble\b|\bvery (bad|poor) (service|experience)\b|\bterrible\b|\bfrustrat\w*|\bdisappoint\w*|\bupset\b|\bwhat (is this|nonsense)\b/i,
+  // "Delivery boy ne 50 rupaye zyada maange", "your guy asked for extra money": a complaint about the courier.
+  /\b(asked|demanded|wanted|charged|took)\s+(me\s+)?(for\s+)?(rs\.?\s*)?(\d+\s+)?(rupees\s+|rs\s+)?(extra|more)(\s+money)?\b|\bextra\s+(money|paise|charges?)\b|\b(zyada|jyada|extra)\s+(paise\s+|paisa\s+|rupaye\s+|rupees\s+)?(maange|maanga|mange|manga|liye|liya|maang\s+raha)\b|ज़्यादा\s*पैसे|ज्यादा\s*पैसे|அதிக\s*பணம்\s*கேட்/iu,
   /\b(phone|call|fone|cal)\s+(hi\s+|tak\s+|bhi\s+)?(nahi|nhi|nahin|na)\s+(aya|aaya|kiya|kia|kara|lagaya|uthaya)\b|\b(koi|banda|delivery\s*(wala|vala|boy|guy))\s+(aaya|aya)\s+(hi\s+)?(nahi|nhi)\b|\b(aaya|aya)\s+(hi\s+)?(nahi|nhi)\b|\bghar\s+(par|pe|mein|me)\s+(hi\s+)?(tha|thi|the)\b|\b(cash|paise|paisa)\s+(to\s+)?(tha|the|thi|ready tha)\b|\bbina\s+(call|phone|bataye)\b|\bjh(o)?o?th\w*|\bjhuth\w*|\bbad?tameez\w*|\b(ye|yeh)\s+kya\s+(baat|tarika|hai)\b|\bkya\s+baat\s+hui\b|\bpareshan\w*\b|\b(wapas|vapas)\s+le\s+(gaya|gya|gaye)\b|\bcall\s+kar\s+(leta|lete|leti|sakta tha)\b|\bsamajh\s+(nahi|nhi)\s+aaya\b|\bitni\s+(baar|dikkat)\b|\bbaar\s+baar\b|\bhad\s+hai\b|\b(teesri|tisri|doosri|dusri|chauthi)\s+baar\b/i,
   /(फ़ोन|फोन|कॉल)\s*(ही\s*|तक\s*|भी\s*)?नहीं\s*(आया|किया|उठाया)|(कोई|डिलीवरी\s*वाला)\s*(आया\s*)?(ही\s*)?नहीं\s*आया|आया\s*(ही\s*)?नहीं|घर\s*(पर|पे|में)\s*(ही\s*)?(था|थी|थे)|(कैश|पैसे|नकद)\s*(तो\s*)?(था|थे|थी)|झूठ|बदतमीज़?|क्या\s*बात\s*हुई|परेशान|बार\s*बार|हद\s*है|(तीसरी|दूसरी|चौथी)\s*बार/u,
   /\b(call|phone)\s+(pannala|pannale|varala|varale|panna\s*illa)\b|\b(yarum|yaarum)\s+(varala|varale)\b|\bveet(l|il)a\s*(than|dhaan|thaan)\b|கால்\s*(வரல|பண்ணல|வரவில்லை)|போன்\s*(வரல|பண்ணல|வரவில்லை)|யாரும்\s*(வரல|வரவில்லை)|வீட்டில்(தான்)?\s*இருந்தேன்|பொய்/iu,

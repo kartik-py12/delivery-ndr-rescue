@@ -411,3 +411,50 @@ describe("a night-time hour ('raat 10 baje', '10 pm') is past the last slot, nev
     ["10 baje", "morning"],
   ])("'%s' is %s", (t, slot) => expect(nlu(t).slot).toBe(slot));
 });
+
+describe("'can you repeat?', 'kya bola? phir se bolo', 'awaaz nahi aa rahi' get the question again, not 'sorry, I didn't get that'", () => {
+  it.each([
+    ["en", "Sorry, I did not catch that, can you repeat?"],
+    ["hinglish", "Kya bola? Phir se bolo"],
+    ["hinglish", "Hello hello? Awaaz nahi aa rahi"],
+    ["hi", "क्या कहा? फिर से बोलिए"],
+    ["ta", "என்ன சொன்னீங்க? மறுபடியும் சொல்லுங்க"],
+  ] as const)("%s: %s", async (lang, t) => {
+    const r = await run(makeCtx("CUSTOMER_NOT_REACHABLE", { now: MON_10, preferredLanguage: lang }), [t]);
+    expect(types(r.last)).not.toContain("unclear");
+    expect(types(r.last)).not.toContain("redirected");
+    expect(types(r.last)).toContain("repeat_requested");
+    expect(r.state.openQuestion).toBe("slot");
+    expect(r.state.pending).toBeUndefined();
+  });
+  it("at the read-back, 'repeat please' says the same read-back again (no 'sorry'), nothing written", async () => {
+    const r = await run(makeCtx("CUSTOMER_NOT_REACHABLE", { now: MON_10 }), ["Tomorrow evening", "repeat please"]);
+    expect(types(r.last)).not.toContain("unclear");
+    expect(r.last.replies.join(" ")).not.toMatch(/didn't (quite )?get/);
+    expect(r.last.replies.join(" ")).toMatch(/Tuesday/);
+    expect(r.ports.writes).toHaveLength(0);
+  });
+});
+
+describe("'kitne baje aayega exactly?' gets an honest answer, not 'I can only help with your delivery'", () => {
+  it.each([["hinglish", "Kitne baje aayega exactly?"], ["en", "What time exactly will he come?"]] as const)("%s", async (lang, t) => {
+    const r = await run(makeCtx("CUSTOMER_NOT_REACHABLE", { now: MON_10, preferredLanguage: lang }), [t]);
+    expect(types(r.last)).not.toContain("redirected");
+    expect(types(r.last)).toContain("exact_time_answered");
+    expect(r.last.replies.join(" ")).not.toMatch(/\bwill (definitely )?come at\b/i);
+  });
+});
+
+describe("'I moved to Pune last week' starts an address change", () => {
+  it.each(["I moved to Pune last week", "ghar shift ho gaya hai", "हमने घर बदल लिया है"])("%s", (t) => {
+    expect(understand(t, { openQuestion: "slot", goal: "reattempt" }).addressChange).toBe(true);
+  });
+});
+
+describe("'the delivery boy asked for 50 rupees extra' is a complaint (apology, no refund promise)", () => {
+  it.each(["Delivery boy ne 50 rupaye zyada maange the", "your guy asked me for extra money", "डिलीवरी वाले ने ज़्यादा पैसे माँगे"])("%s", async (t) => {
+    const r = await run(makeCtx("CUSTOMER_NOT_REACHABLE", { now: MON_10 }), [t]);
+    expect(types(r.last)).toContain("complaint_acknowledged");
+    expect(r.last.replies.join(" ")).not.toMatch(/refund (it|you)|we'?ll refund|wapas kar denge/i);
+  });
+});

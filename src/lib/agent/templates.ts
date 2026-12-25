@@ -1171,6 +1171,25 @@ export function whyContactAgain(p: Persona, reason: string): string {
  * "Is this a scam? I won't give an OTP": who we are and which parcel, and that THIS assistant asks for
  * no OTP, card or bank details. It says nothing about the courier's doorstep process (not our fact).
  */
+/** "Can you repeat?": a short lead before the question said again. */
+export function repeatLead(lang: Lang): string {
+  return { en: "Sure.", hinglish: "Ji,", hi: "जी,", ta: "சரி," }[lang];
+}
+
+/** "Kitne baje aayega exactly?": honest, no promise. */
+export function noExactTime(lang: Lang): string {
+  switch (lang) {
+    case "en":
+      return "I can't promise an exact time; the courier comes within the slot you choose.";
+    case "hinglish":
+      return "Exact time ka vaada nahi kar sakte; courier aapke chune hue slot ke andar aayega.";
+    case "hi":
+      return "सही समय का वादा नहीं कर सकते; कूरियर आपके चुने हुए स्लॉट के अंदर आएगा।";
+    case "ta":
+      return "சரியான நேரத்தை உறுதியளிக்க முடியாது; நீங்கள் தேர்ந்தெடுக்கும் நேரத்துக்குள் கூரியர் வருவார்.";
+  }
+}
+
 /** "Raat 10 baje aana", "after 9 pm?": deliveries end with the evening slot (4-8 PM). */
 export function lateHoursAnswer(lang: Lang): string {
   switch (lang) {

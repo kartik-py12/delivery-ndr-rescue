@@ -1356,6 +1356,17 @@ async function runTurn(ctx: AgentContext, state: AgentState, text: string, ports
     t.abuseTolerated = true;
     abuseApology = s.abuseTurns === 1;
   }
+  // "Can you repeat?", "kya bola? phir se bolo": the same question (or read-back) again, in the same
+  // words, with no "sorry, I didn't get that" (they didn't hear us; we understood them fine).
+  if (u.repeat && !actionable(u) && !u.askHuman && !u.complaint && !u.whyContact && !u.scamWorry) {
+    t.decide("repeat_requested", { openQuestion: s.openQuestion });
+    t.prevAsk = undefined;
+    const q = questionText(t);
+    const lead = T.repeatLead(t.lang);
+    t.ask(s.openQuestion, `${lead} ${lead.endsWith(",") ? q.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase()) : q}`, q);
+    t.composable = true;
+    return t;
+  }
   // "I'm driving, call me later" with nothing to act on: don't push, the desk calls back.
   if (u.callLater && !actionable(u) && !u.askHuman && !(s.phase === "awaiting_confirmation" && u.yes && !u.no)) {
     handOff(t, "callback_requested", T.callbackLater(t.lang));
@@ -1419,6 +1430,11 @@ async function runTurn(ctx: AgentContext, state: AgentState, text: string, ports
     t.decide("scam_worry_answered", {});
     if (u.whyContact) prefix.pop();
     prefix.push(T.scamAnswer(t.p, onCall(ctx)));
+  }
+  // "Kitne baje aayega exactly?": no exact time can be promised (the read-back's own window question is answered later).
+  if (u.exactTime && !(s.phase === "awaiting_confirmation" && s.pending?.type === "reattempt" && SLOT_WINDOW_Q.test(msg))) {
+    t.decide("exact_time_answered", {});
+    prefix.push(T.noExactTime(t.lang));
   }
   // "Raat 10 baje aana", "after 9 pm?": past the last slot. Say so plainly (never "sure"), then carry on.
   if (u.lateHours && !u.slot) {

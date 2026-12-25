@@ -27,6 +27,8 @@ import {
   isCourierCallQuestion,
   isScamWorry,
   wantsCallLater,
+  wantsRepeat,
+  asksExactTime,
   justDeliver,
   isStatusQuestion,
   isThanks,
@@ -86,6 +88,10 @@ export interface Understanding {
   courierCall?: boolean;
   /** "Is this a scam? I won't give an OTP": answered with who we are, the parcel, and that we ask for no OTP. */
   scamWorry?: boolean;
+  /** "Can you repeat?", "kya bola? phir se bolo": the open question (or read-back) again, no "sorry". */
+  repeat?: boolean;
+  /** "Kitne baje aayega exactly?": no exact time can be promised; the courier comes within the slot. */
+  exactTime?: boolean;
   /** "Raat 10 baje", "after 9 pm": a time after the last slot; answered with the latest slot. */
   lateHours?: boolean;
   /** "I'm driving, call me later": a callback request (to the desk unless a day came with it). */
@@ -115,8 +121,11 @@ const ADDRESS_CHANGE_CUE =
 const SAME_ADDRESS = /\b(same|wahi|vahi|usi)\b|वही|அதே/iu;
 
 /** "Address change karna hai", "wrong address", "pata badalna hai": the address path, details to follow. */
+// "I moved to Pune", "ghar shift ho gaya", "हमने घर बदल लिया": a new address, with or without the word "address".
+const MOVED = /\b(moved|shifted|relocated)\s+(to|from|house|home|out|last|recently)\b|\b(ghar|flat|room|makaan)\s+(shift|change|badal)\w*|\bshift\s+ho\s+gay\w*|घर\s*(बदल|शिफ्ट)|வீடு\s*(மாற்றி|மாறிட்|மாத்திட்)/iu;
+
 export function wantsAddressChange(text: string): boolean {
-  return ADDRESS_NOUN.test(text) && ADDRESS_CHANGE_CUE.test(text) && !SAME_ADDRESS.test(text);
+  return (ADDRESS_NOUN.test(text) && ADDRESS_CHANGE_CUE.test(text) && !SAME_ADDRESS.test(text)) || MOVED.test(text);
 }
 
 // "Yeah, tell me", "haan bolo", "बोलिए", "சொல்லுங்க" at the end of a short pickup ("Haan wo... ek sec... haan
@@ -204,6 +213,8 @@ export function understand(text: string, ctx: NluContext): Understanding {
     scamWorry: isScamWorry(t),
     callLater: wantsCallLater(t),
     lateHours: slots.lateHours,
+    repeat: wantsRepeat(t),
+    exactTime: asksExactTime(t),
     intents: [],
     confidence: 0,
   };
@@ -248,14 +259,14 @@ export function understand(text: string, ctx: NluContext): Understanding {
     const i = intents.indexOf("off_topic");
     if (i >= 0) intents.splice(i, 1);
   }
-  if (u.hubPickup || u.whyContact || u.courierCall || u.scamWorry || u.callLater || u.lateHours || excuse || asap) {
+  if (u.hubPickup || u.whyContact || u.courierCall || u.scamWorry || u.callLater || u.lateHours || u.repeat || u.exactTime || excuse || asap) {
     u.offTopic = false;
     const i = intents.indexOf("off_topic");
     if (i >= 0) intents.splice(i, 1);
   }
   if (u.hedge) intents.push("hedge");
   if (u.complaint) intents.push("complaint");
-  const answered = u.hubPickup || u.whyContact || u.courierCall || u.scamWorry || u.callLater || u.lateHours || excuse || asap;
+  const answered = u.hubPickup || u.whyContact || u.courierCall || u.scamWorry || u.callLater || u.lateHours || u.repeat || u.exactTime || excuse || asap;
   if (intents.length === 0 && !answered && looksLikeQuestion(t)) {
     u.offTopic = true;
     intents.push("off_topic");
