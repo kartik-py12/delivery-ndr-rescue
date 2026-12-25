@@ -1145,8 +1145,13 @@ async function runTurn(ctx: AgentContext, state: AgentState, text: string, ports
     t.decide("disclosed_automation", {});
     prefix.push(T.botAnswer(t.lang));
   }
+  // "Why are you calling? What's this about?": who we are and why we got in touch, then carry on.
+  if (u.whyContact) {
+    t.decide("why_contact_answered", {});
+    prefix.push(T.whyContact(t.p, ctx.reason));
+  }
   // "Which order was it? How much?": answer from the shipment, then carry on.
-  if (u.orderQuestion) {
+  if (u.orderQuestion && !u.whyContact) {
     t.decide("order_info_given", {});
     prefix.push(T.orderInfo(t.p));
   }

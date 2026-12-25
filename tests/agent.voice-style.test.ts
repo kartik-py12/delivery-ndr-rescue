@@ -53,3 +53,21 @@ describe("a voice turn", () => {
     expect(composed).toBe(0);
   });
 });
+
+describe("why are you calling", () => {
+  it.each([
+    ["en", "why are you calling me? what's the scene?"],
+    ["en", "Why do you need to come? Where do you need to come?"],
+    ["hinglish", "aap kyun call kar rahe ho, kya baat hai?"],
+    ["hi", "आप किस बारे में कॉल कर रहे हैं?"],
+    ["ta", "நீங்கள் ஏன் அழைத்தீர்கள்?"],
+  ] as const)("%s: %s gets who we are, the parcel and the reason, then the question", async (lang, text) => {
+    const ctx = voice("CUSTOMER_NOT_REACHABLE", lang);
+    const r = await run(ctx, [text]);
+    const out = r.turns[0].replies.join(" ");
+    expect(out).toContain("Dellivery");
+    expect(out).toContain("Kurta");
+    expect(r.state.phase).not.toBe("handed_off");
+    expect(r.turns[0].decisions.map((d) => d.type)).toContain("why_contact_answered");
+  });
+});

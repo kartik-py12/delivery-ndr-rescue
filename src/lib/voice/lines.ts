@@ -3,6 +3,7 @@
 // neutral "we", no gendered verbs. Hindi and Tamil wording needs a native speaker's pass before launch.
 
 import type { Lang } from "@/lib/brands/config";
+import { offerHelp, reasonSentence } from "@/lib/agent/templates";
 
 export interface VoiceLines {
   filler: string;
@@ -28,43 +29,11 @@ export function openingLine(lang: Lang, p: { name: string; item: string; brand: 
   }
 }
 
-// Why we are calling, said right after the opening: a caller who hears only "calling about your
-// Kurta" asks "why do you need to come?" (Kartik's test call, 25 Dec).
-const REASON_LINE: Record<string, Record<Lang, string>> = {
-  CUSTOMER_NOT_REACHABLE: {
-    en: "Our courier came to deliver it but couldn't reach you.",
-    hinglish: "Hamare courier deliver karne aaye the, par aapse baat nahi ho payi.",
-    hi: "हमारे कूरियर डिलीवरी के लिए आए थे, पर आपसे बात नहीं हो पाई।",
-    ta: "எங்கள் கூரியர் டெலிவரி செய்ய வந்தார், ஆனால் உங்களைத் தொடர்புகொள்ள முடியவில்லை.",
-  },
-  ADDRESS_ISSUE: {
-    en: "Our courier couldn't find your address.",
-    hinglish: "Hamare courier ko aapka address nahi mila.",
-    hi: "हमारे कूरियर को आपका पता नहीं मिला।",
-    ta: "எங்கள் கூரியரால் உங்கள் முகவரியைக் கண்டுபிடிக்க முடியவில்லை.",
-  },
-  FUTURE_DELIVERY_REQUESTED: {
-    en: "You asked us to deliver it later.",
-    hinglish: "Aapne delivery baad mein karne ko kaha tha.",
-    hi: "आपने डिलीवरी बाद में करने को कहा था।",
-    ta: "டெலிவரியை பிறகு செய்யச் சொன்னீர்கள்.",
-  },
-  CUSTOMER_REFUSED: {
-    en: "Our courier noted that the delivery was refused.",
-    hinglish: "Courier ne note kiya ki delivery lene se mana kiya gaya.",
-    hi: "कूरियर ने बताया कि डिलीवरी लेने से मना किया गया।",
-    ta: "டெலிவரி மறுக்கப்பட்டதாக கூரியர் குறிப்பிட்டுள்ளார்.",
-  },
-  COD_NOT_READY: {
-    en: "Our courier came, but the cash payment couldn't be made.",
-    hinglish: "Courier aaye the, par cash payment nahi ho paya.",
-    hi: "कूरियर आए थे, पर नकद भुगतान नहीं हो पाया।",
-    ta: "கூரியர் வந்தார், ஆனால் பணம் செலுத்த முடியவில்லை.",
-  },
-};
-
+/** Why we are calling and what we are here to do, said right after the opening (a caller who heard
+ *  only "calling about your Kurta" asked "why do you need to come?", Kartik's test call 25 Dec). */
 export function reasonLine(lang: Lang, reasonCode: string | null): string {
-  return (reasonCode && REASON_LINE[reasonCode]?.[lang]) || "";
+  const why = reasonCode ? reasonSentence(lang, reasonCode) : "";
+  return why ? `${why} ${offerHelp(lang)}` : "";
 }
 
 const LINES: Record<Lang, VoiceLines> = {

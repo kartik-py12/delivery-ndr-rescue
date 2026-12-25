@@ -177,6 +177,20 @@ const ORDER_QUESTION: RegExp[] = [
   /कौन\s*सा\s*(ऑर्डर|आर्डर|सामान|पार्सल)|क्या\s*(ऑर्डर|आर्डर|मंगाया)|कितने\s*(का|की|के|पैसे|रुपये)|कितना\s*(देना|पैसा)/u,
   /என்ன\s*(ஆர்டர்|பார்சல்|பொருள்)|எவ்வளவு|எந்த\s*(ஆர்டர்|பார்சல்)|\b(enna|endha|entha)\s+(order|parcel)\b|\bevvalavu\b|\bevlo\b/iu,
 ];
+// ---------- why are you contacting me ----------
+// "Why are you calling?", "why do you need to come?", "what's this about?", "who is this?":
+// answered with who we are, why we got in touch and what we can do, from the shipment.
+const WHY_CONTACT: RegExp[] = [
+  /\bwhy\s+(are|r|did|do|would)\s+(you|u)\s+(calling|call|messag\w*|text\w*|contact\w*|need\s+to\s+come|want\s+to\s+come|com(e|ing))\b|\bwhy\s+(do|would)\s+(you|u|they)\s+need\s+to\s+come\b|\bwhat('?s| is| was)\s+(this|it|the\s+call)\s+(about|regarding|for)\b|\bwhat('?s| is)\s+the\s+(scene|matter|issue|problem)\b|\bwho\s+(is\s+this|are\s+you|is\s+calling)\b|\bwhere\s+do\s+(you|u)\s+need\s+to\s+come\b/i,
+  /\b(kyu|kyun|kyon|kiu)\s+(call|phone|message|msg)\s+(kiya|kiye|kar\s+rahe)\b|\b(call|phone)\s+(kyu|kyun|kyon)\s+(kiya|kiye)\b|\bkis\s+(liye|baare\s+mein|baat\s+ke\s+liye)\s+(call|phone|message)\b|\bkaun\s+(bol|baat\s+kar)\s+(raha|rahe|rahi)\b|\b(aana|aane)\s+(kyu|kyun)\b|\bkya\s+(scene|mamla|baat)\s+hai\b/i,
+  /क्यों\s*(कॉल|फ़ोन|फोन|मैसेज)|(कॉल|फ़ोन|फोन)\s*क्यों|किस\s*(बारे\s*में|लिए)\s*(कॉल|फ़ोन|फोन)|कौन\s*बोल\s*रहे|क्या\s*(मामला|बात)\s*है/u,
+  /ஏன்\s*(அழைத்த|கால்|போன்)|யார்\s*பேசு|எதற்காக\s*(அழை|கால்)|\b(en|yen)\s+call\s+pann|\byaaru\s+pesu|\bedhukku\s+call\b/iu,
+];
+
+export function isWhyContact(text: string): boolean {
+  return any(L(text), WHY_CONTACT);
+}
+
 // ---------- hub pickup ----------
 // "Can I pick it up from your hub?", "main khud aake le lunga", "godown se le lenge": not offered.
 const HUB_PICKUP: RegExp[] = [

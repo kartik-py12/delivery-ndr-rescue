@@ -74,7 +74,7 @@ describe("voice channel end to end", () => {
     expect(start.greeting[0]).toMatch(/automated assistant/);
     expect(start.greeting[0]).toMatch(/transcribed/);
     expect(start.greeting).toHaveLength(3); // opening, why we're calling, the open question
-    expect(start.greeting[1]).toBe("Our courier came to deliver it but couldn't reach you.");
+    expect(start.greeting[1]).toBe("Our courier came to deliver it but couldn't reach you. We'd like to sort out the delivery with you now.");
     expect(start.greeting[2]).not.toMatch(/^Hi\b/); // chat greeting not repeated
 
     const t1 = await voiceTurn({ conversationId, text: `I was out. Deliver ${day.en} evening please`, turnId: "turn-1" });

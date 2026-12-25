@@ -19,6 +19,7 @@ import {
   isOptOut,
   isOrderQuestion,
   isHubPickup,
+  isWhyContact,
   isStatusQuestion,
   isThanks,
   looksLikeQuestion,
@@ -70,6 +71,8 @@ export interface Understanding {
   orderQuestion: boolean;
   /** "Can I pick it up from your hub?": answered honestly (not offered), then the open question again. */
   hubPickup?: boolean;
+  /** "Why are you calling? What's this about?": answered with who we are and why we got in touch. */
+  whyContact?: boolean;
   /** Blames the courier or the service ("delivery wale ka phone hi nahi aya"): apologise first. */
   complaint: boolean;
   /** In the address flow, a fix to one piece already given ("Flat 17 not 7"); the engine applies it to the draft. */
@@ -154,6 +157,7 @@ export function understand(text: string, ctx: NluContext): Understanding {
     complaint,
     orderQuestion: isOrderQuestion(t),
     hubPickup: isHubPickup(t),
+    whyContact: isWhyContact(t),
     intents: [],
     confidence: 0,
   };
@@ -190,18 +194,18 @@ export function understand(text: string, ctx: NluContext): Understanding {
     const i = intents.indexOf("off_topic");
     if (i >= 0) intents.splice(i, 1);
   }
-  if (u.hubPickup) {
+  if (u.hubPickup || u.whyContact) {
     u.offTopic = false;
     const i = intents.indexOf("off_topic");
     if (i >= 0) intents.splice(i, 1);
   }
   if (u.hedge) intents.push("hedge");
   if (u.complaint) intents.push("complaint");
-  if (intents.length === 0 && !u.hubPickup && looksLikeQuestion(t)) {
+  if (intents.length === 0 && !u.hubPickup && !u.whyContact && looksLikeQuestion(t)) {
     u.offTopic = true;
     intents.push("off_topic");
     u.confidence = 0.6;
-  } else if (intents.length === 0 && !u.hubPickup) {
+  } else if (intents.length === 0 && !u.hubPickup && !u.whyContact) {
     intents.push("unclear");
     u.confidence = 0.2;
   } else {

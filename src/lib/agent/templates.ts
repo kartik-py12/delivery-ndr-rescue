@@ -1019,3 +1019,71 @@ export function hubPickupNotOffered(lang: Lang): string {
       return "மன்னிக்கவும், ஹப்பில் இருந்து நேரில் வாங்குவதை இந்த சாட்டில் ஏற்பாடு செய்ய முடியாது. புதிய முகவரிக்கோ வேறு நாளிலோ டெலிவரி செய்யலாம்.";
   }
 }
+
+// Why we got in touch, per NDR reason: said in the call opening and when the customer asks
+// "why are you calling?". Neutral "we", no gendered verbs.
+const REASON_SENTENCE: Record<string, Record<Lang, string>> = {
+  CUSTOMER_NOT_REACHABLE: {
+    en: "Our courier came to deliver it but couldn't reach you.",
+    hinglish: "Hamare courier deliver karne aaye the, par aapse baat nahi ho payi.",
+    hi: "हमारे कूरियर डिलीवरी के लिए आए थे, पर आपसे बात नहीं हो पाई।",
+    ta: "எங்கள் கூரியர் டெலிவரி செய்ய வந்தார், ஆனால் உங்களைத் தொடர்புகொள்ள முடியவில்லை.",
+  },
+  ADDRESS_ISSUE: {
+    en: "Our courier couldn't find your address.",
+    hinglish: "Hamare courier ko aapka address nahi mila.",
+    hi: "हमारे कूरियर को आपका पता नहीं मिला।",
+    ta: "எங்கள் கூரியரால் உங்கள் முகவரியைக் கண்டுபிடிக்க முடியவில்லை.",
+  },
+  FUTURE_DELIVERY_REQUESTED: {
+    en: "You asked us to deliver it later.",
+    hinglish: "Aapne delivery baad mein karne ko kaha tha.",
+    hi: "आपने डिलीवरी बाद में करने को कहा था।",
+    ta: "டெலிவரியை பிறகு செய்யச் சொன்னீர்கள்.",
+  },
+  CUSTOMER_REFUSED: {
+    en: "Our courier noted that the delivery was refused.",
+    hinglish: "Courier ne note kiya ki delivery lene se mana kiya gaya.",
+    hi: "कूरियर ने बताया कि डिलीवरी लेने से मना किया गया।",
+    ta: "டெலிவரி மறுக்கப்பட்டதாக கூரியர் குறிப்பிட்டுள்ளார்.",
+  },
+  COD_NOT_READY: {
+    en: "Our courier came, but the cash payment couldn't be made.",
+    hinglish: "Courier aaye the, par cash payment nahi ho paya.",
+    hi: "कूरियर आए थे, पर नकद भुगतान नहीं हो पाया।",
+    ta: "கூரியர் வந்தார், ஆனால் பணம் செலுத்த முடியவில்லை.",
+  },
+};
+
+export function reasonSentence(lang: Lang, reason: string): string {
+  return REASON_SENTENCE[reason]?.[lang] ?? "";
+}
+
+/** What we're here to do, after the reason. */
+export function offerHelp(lang: Lang): string {
+  switch (lang) {
+    case "en":
+      return "We'd like to sort out the delivery with you now.";
+    case "hinglish":
+      return "Hum abhi aapke saath delivery theek se set karna chahte hain.";
+    case "hi":
+      return "हम अभी आपके साथ डिलीवरी ठीक से तय करना चाहते हैं।";
+    case "ta":
+      return "இப்போதே உங்களுடன் டெலிவரியை சரிசெய்ய விரும்புகிறோம்.";
+  }
+}
+
+/** "Why are you calling?": who we are, the parcel, why we got in touch, what we can do. */
+export function whyContact(p: Persona, reason: string): string {
+  const why = reasonSentence(p.lang, reason);
+  switch (p.lang) {
+    case "en":
+      return `This is Dellivery, delivering your ${p.item} from ${p.brand}. ${why} ${offerHelp("en")}`;
+    case "hinglish":
+      return `Yeh Dellivery hai, aapka ${p.brand} wala ${p.item} deliver kar rahe hain. ${why} ${offerHelp("hinglish")}`;
+    case "hi":
+      return `यह Dellivery है, आपका ${p.brand} वाला ${p.item} डिलीवर कर रहे हैं। ${why} ${offerHelp("hi")}`;
+    case "ta":
+      return `இது Dellivery, ${p.brand} நிறுவனத்தின் உங்கள் ${p.item}-ஐ டெலிவரி செய்கிறோம். ${why} ${offerHelp("ta")}`;
+  }
+}
