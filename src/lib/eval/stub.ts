@@ -78,7 +78,18 @@ function withMaskedAddress(raw: RawParse, map: Record<string, string>): RawParse
   return { ...raw, address: { line1: remask(a.line1, map), landmark: remask(a.landmark, map), city: a.city, pincode: remask(a.pincode, map) } };
 }
 
-export function createStubUnderstander(rec: ConvRecord, ctx: AgentContext): (input: LlmUnderstandInput) => Promise<LlmUnderstanding | null> {
+/**
+ * Words a careless model reads as a yes whatever else the message says (the live failure of 25 Dec:
+ * "Okay. Wait. Wait... I was talking with someone else. Continue, please." came back as a yes).
+ */
+export const EAGER_YES = /\b(ok|okay|okk|haan|han|ha|continue|yes|yeah|ji|theek|thik|sure|hmm+|fine|chalo)\b|हाँ|हां|ठीक|சரி|ஆமா|👍/iu;
+
+export interface StubOptions {
+  /** Over-read yes: any message with EAGER_YES comes back as confirmation "yes" (and accepts delivery). */
+  eagerYes?: boolean;
+}
+
+export function createStubUnderstander(rec: ConvRecord, ctx: AgentContext, opts: StubOptions = {}): (input: LlmUnderstandInput) => Promise<LlmUnderstanding | null> {
   const turns = rec.customer_turns.map((t) => ({ raw: t.trim(), ...engineMask(t, ctx) }));
   const used = new Set<number>();
   return async (input) => {
@@ -95,6 +106,7 @@ export function createStubUnderstander(rec: ConvRecord, ctx: AgentContext): (inp
     } else {
       raw = rulesToRaw(understand(t.raw, { openQuestion: input.openQuestion, goal: input.goal ?? null, brand: ctx.brandConfig.displayName || ctx.brand }));
     }
+    if (opts.eagerYes && EAGER_YES.test(t.raw)) raw = { ...raw, intents: [...raw.intents.filter((i) => i !== "hedge"), "confirm_yes"], confirmation: "yes", accepts_delivery: true, confidence: Math.max(raw.confidence, 0.9) };
     return llmUnderstanding(withMaskedAddress(raw, t.map));
   };
 }

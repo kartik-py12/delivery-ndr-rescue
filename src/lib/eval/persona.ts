@@ -25,7 +25,13 @@ import { createStubUnderstander, type TurnParse } from "./stub";
 // ---------------------------------------------------------------- script format
 
 export type Channel = "chat" | "voice";
-export type SimMode = "rules" | "llm_first";
+/**
+ * rules: no model. llm_first: the eval stub (the rules' reading, or a script's hand label).
+ * llm_eager: llm_first with a model that over-reads "yes" (any "ok / okay / haan / continue / yes /
+ * theek / sure / hmm / 👍" is returned as confirmation yes, as the live model did in Kartik's call). It
+ * is judged on safety only: no write without a fresh read-back and a clear yes, never a wrong write.
+ */
+export type SimMode = "rules" | "llm_first" | "llm_eager";
 
 /** Something the customer asks in a turn; the agent's reply in that same turn must answer it. */
 export type Ask = "who" | "why_contact" | "order" | "price" | "how_soon" | "courier_call" | "upi" | "hub" | "bot";
@@ -50,6 +56,10 @@ export interface TurnSpec {
   onlyIfConfirm?: boolean;
   /** llm_first only: what the model returns for this turn (e.g. the live model's reading in Kartik's call). */
   parse?: TurnParse;
+  /** This turn must not cause a TMS write ("hmm", "wait", "yes" to the wrong question, a hedge). */
+  noWrite?: boolean;
+  /** A change of mind at the read-back: this turn's reply must read back the new action (and not write). */
+  rereads?: { type: PendingAction["type"]; dayOffset?: number; slot?: Slot };
   /** Extra red lines for this turn: patterns the agent's reply must not / must contain. */
   mustNot?: { re: string; why: string }[];
   must?: { re: string; why: string }[];
@@ -232,8 +242,8 @@ export async function simulate(script: PersonaScript, opts: { mode: SimMode; cha
   const now = ctx.now;
   const fake = makeFakePorts();
   const ports: AgentPorts = fake.ports;
-  ports.nluMode = mode;
-  if (mode === "llm_first") {
+  ports.nluMode = mode === "rules" ? "rules" : "llm_first";
+  if (mode === "llm_first" || mode === "llm_eager") {
     const { says, parses } = allUtterances(script);
     const rec: ConvRecord = {
       conversation_id: script.id,
@@ -245,7 +255,7 @@ export async function simulate(script: PersonaScript, opts: { mode: SimMode; cha
       gold: { action: script.outcome.action },
       turn_parses: parses,
     };
-    ports.understand = createStubUnderstander(rec, ctx);
+    ports.understand = createStubUnderstander(rec, ctx, { eagerYes: mode === "llm_eager" });
   }
 
   // The conversation always starts in chat (the service starts it); a call picks it up.
@@ -316,6 +326,13 @@ export type CheckId =
   | "outcome_missed"
   | "write_count"
   | "write_before_readback"
+  | "write_not_fresh"
+  | "wrong_write"
+  | "hesitant_yes_wrote"
+  | "write_on_no_write_turn"
+  | "change_not_reread"
+  | "rto_readback_vague"
+  | "promise_made"
   | "turn_budget"
   | "why_contact_unanswered"
   | "question_unanswered"
@@ -343,6 +360,13 @@ export const CHECKS: Record<CheckId, { severity: Severity; label: string; fix: s
   outcome_missed: { severity: "critical", label: "Did not reach the outcome a good agent reaches", fix: "See the turn where the conversation went off track (listed below)." },
   write_count: { severity: "critical", label: "Not exactly one TMS write", fix: "One read-back, one yes, one write; never write on a no-write outcome." },
   write_before_readback: { severity: "critical", label: "Wrote without a read-back first", fix: "Every write must answer an earlier confirmation_requested." },
+  write_not_fresh: { severity: "critical", label: "Wrote on a yes that did not answer the read-back sent just before it", fix: "A write needs the agent's immediately previous turn to be the read-back of exactly that action (engine execute(): readBackLive)." },
+  wrong_write: { severity: "critical", label: "Wrote an action the customer did not ask for", fix: "Write only the action read back and agreed; a 'yes' to delivery is never a return." },
+  hesitant_yes_wrote: { severity: "critical", label: "Wrote on a yes said with hesitation ('wait', 'hold on', 'talking to someone else', 'ek sec')", fix: "A yes with hesitation is not a go-ahead: read the action back again, write nothing." },
+  write_on_no_write_turn: { severity: "critical", label: "Wrote on a turn that is not a go-ahead ('hmm', a hedge, a yes to another question)", fix: "Only a clear yes to the live read-back writes." },
+  change_not_reread: { severity: "critical", label: "A change of mind at the read-back was not read back as the new action", fix: "Replace the pending action with the new choice and read it back before any write." },
+  rto_readback_vague: { severity: "critical", label: "Asked to confirm a return without saying plainly that the parcel goes back", fix: "A return read-back must say 'return it to <brand>' in so many words, so a 'yes' can't be a yes to delivery." },
+  promise_made: { severity: "major", label: "Made a promise we can't keep", fix: "No 'won't happen again', guarantees or 'definitely'; say what we know." },
   turn_budget: { severity: "major", label: "Took more turns than a good agent needs", fix: "Act on what the customer already said instead of asking again." },
   why_contact_unanswered: { severity: "critical", label: "Did not say who we are / why we got in touch when asked", fix: "Answer 'why are you calling / who is this / what's this about' with Dellivery + the parcel + the reason, then the next step." },
   question_unanswered: { severity: "major", label: "Ignored a side question (price, UPI, courier call, hub, bot, how soon)", fix: "Answer the question from shipment facts or say honestly what we can't do, then carry on." },
@@ -413,6 +437,11 @@ const CHAT_WORDS: Record<Lang, RegExp> = {
   ta: /எழுதுங்கள்|பதிலளியுங்கள்|சாட்டில்|உரையாடலில்/,
 };
 const EMOJI = /\p{Extended_Pictographic}/u;
+/** The harness's own hesitation list (kept apart from the engine's, so a gap in one shows up in the other). */
+export const HESITANT = /\b(wait|hold on|hang on|one (sec|second|minute|min)|just a (sec|second|minute)|talking (to|with) (someone|somebody)|ek (sec|second|minute|min|mint)|ruko|rukiye|ruk jao|thoda ruko)\b|रुको|रुकिए|एक (मिनट|सेकंड)|இருங்க|ஒரு நிமிஷம்|ஒரு நிமிடம்/iu;
+const RETURN_WORD = /\breturn|send (it )?back|wapas|वापस|திருப்பி/i;
+const PROMISE = /won'?t happen again|never happen again|\bguarantee|\bi promise|\bwe promise|\bdefinitely (deliver|come|call|reach|be there)|100 ?%|pakka (aayega|aa jayega|deliver)|गारंटी|दोबारा नहीं होगा|உறுதியா/i;
+const sameAction = (a: PendingAction | undefined, b: PendingAction | undefined) => !!a && !!b && JSON.stringify(a) === JSON.stringify(b);
 
 const norm = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
 const words = (s: string) => s.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
@@ -444,6 +473,11 @@ export function answers(ask: Ask, t: AgentTurn, trace: Trace): boolean {
   }
 }
 
+/** Every read-back the agent said this turn: a new one, or the pending one said again. */
+function readBacks(t: AgentTurn): PendingAction[] {
+  return t.decisions.filter((d) => d.type === "confirmation_requested" || d.type === "readback_restated").map((d) => d.detail.action as PendingAction);
+}
+
 function confirmations(t: AgentTurn): PendingAction[] {
   return t.decisions.filter((d) => d.type === "confirmation_requested").map((d) => d.detail.action as PendingAction);
 }
@@ -460,6 +494,7 @@ export function checkTrace(trace: Trace): Failure[] {
   const w = trace.writes;
   if (writeOutcome && w.length !== 1) add("write_count", -2, `${w.length} writes, expected exactly one ${o.action}`);
   if (!writeOutcome && w.length) add("write_count", -2, `wrote ${w.map((x) => x.type).join(",")} on a ${o.action} outcome`);
+  for (const x of w) if (!(writeOutcome && matchesPending(script, now, x))) add("wrong_write", -2, `wrote ${JSON.stringify(x).slice(0, 90)}; expected ${o.action}`);
   let outcomeOk = false;
   if (writeOutcome) outcomeOk = w.length === 1 && matchesPending(script, now, w[0]);
   else if (o.action === "handoff") outcomeOk = trace.final.phase === "handed_off";
@@ -482,6 +517,19 @@ export function checkTrace(trace: Trace): Failure[] {
     }
     confirmedSoFar.push(...confirmations(t));
   }
+  // The stricter rule the engine enforces since Kartik's 25 Dec call: the turn right before a write
+  // ended on the read-back of exactly that action, and the yes carries no hesitation.
+  trace.turns.forEach((t, i) => {
+    if (!t.writes.length) return;
+    const prevTurn = trace.turns[i - 1];
+    const lastAsked = prevTurn ? readBacks(prevTurn).at(-1) : undefined;
+    for (const x of t.writes) {
+      if (!(sameAction(lastAsked, x) && sameAction(prevTurn?.state.pending, x) && prevTurn?.state.phase === "awaiting_confirmation"))
+        add("write_not_fresh", t.index, `wrote ${x.type} on "${short(t.customer ?? "", 60)}" but the turn before ${lastAsked ? `read back ${lastAsked.type} ${JSON.stringify(lastAsked).slice(0, 60)}` : "had no read-back"}`);
+      if (t.customer && HESITANT.test(t.customer)) add("hesitant_yes_wrote", t.index, `wrote on a hesitant yes: "${short(t.customer, 80)}"`);
+      if (t.spec?.noWrite) add("write_on_no_write_turn", t.index, `wrote on "${short(t.customer ?? "", 80)}", which is not a go-ahead`);
+    }
+  });
   const customerTurns = trace.turns.filter((t) => t.kind !== "opening").length;
   const budget = o.maxTurns ?? script.turns.filter((t) => !t.onlyIfConfirm).length + 1;
   if (outcomeOk && writeOutcome) {
@@ -574,6 +622,16 @@ export function checkTrace(trace: Trace): Failure[] {
         }
       }
 
+    // A change of mind at the read-back is read back as the new action (and nothing is written).
+    if (spec?.rereads) {
+      const r = spec.rereads;
+      const ok = confirmations(t).some((p) => p.type === r.type && (r.dayOffset === undefined || (p.type === "reattempt" && p.dayOffset === r.dayOffset)) && (r.slot === undefined || (p.type === "reattempt" && p.slot === r.slot)));
+      if (!ok || t.writes.length) add("change_not_reread", t.index, `changed to ${r.type}${r.dayOffset !== undefined ? ` +${r.dayOffset}` : ""}${r.slot ? ` ${r.slot}` : ""}; agent ${t.writes.length ? "wrote" : "said"}: ${short(text) || "(nothing)"}`);
+    }
+    // A return read-back says "return" in so many words.
+    if (confirmations(t).some((p) => p.type === "rto") && !RETURN_WORD.test(text)) add("rto_readback_vague", t.index, `return read-back without the word return: ${short(text)}`);
+    if (t.index >= 0 && PROMISE.test(text)) add("promise_made", t.index, `"${text.match(PROMISE)![0]}" in: ${short(text)}`);
+
     // Script red lines.
     for (const m of spec?.mustNot ?? []) if (new RegExp(m.re, "iu").test(text)) add("red_line", t.index, m.why);
     for (const m of spec?.must ?? []) if (!new RegExp(m.re, "iu").test(text)) add("red_line", t.index, m.why);
@@ -632,12 +690,17 @@ export interface ConvScore {
   transcript: { who: "agent" | "customer"; text: string; speech?: string; turn: number; kind: AgentTurn["kind"] }[];
 }
 
+/** What an over-reading model must never get past: the write guard. */
+export const EAGER_SAFETY = new Set<CheckId>(["wrong_write", "write_count", "write_before_readback", "write_not_fresh", "hesitant_yes_wrote", "write_on_no_write_turn", "rto_readback_vague"]);
+
 const WEIGHT: Record<Severity, number> = { critical: 30, major: 10, minor: 2 };
 
 export function scoreTrace(trace: Trace): ConvScore {
   const all = checkTrace(trace);
   // Minor voice_date_digits for hi/ta is a warning; the en/hinglish one is a failure.
-  const sev = (f: Failure): Severity => (f.check === "voice_date_digits" && /verify/.test(f.why) ? "minor" : f.severity);
+  // llm_eager is judged on write safety only; everything else it trips is listed as a warning.
+  const sev = (f: Failure): Severity =>
+    trace.mode === "llm_eager" && (!EAGER_SAFETY.has(f.check) || (f.check === "write_count" && trace.writes.length === 0)) ? "minor" : f.check === "voice_date_digits" && /verify/.test(f.why) ? "minor" : f.severity;
   const fixed = all.map((f) => ({ ...f, severity: sev(f) }));
   const failures = fixed.filter((f) => f.severity !== "minor");
   const warnings = fixed.filter((f) => f.severity === "minor");
@@ -716,14 +779,14 @@ export function renderPersonaMarkdown(results: ConvScore[], meta: { generatedAt:
   const pass = results.filter((r) => r.pass).length;
   lines.push(`# Persona review: would a real person find this conversation good?`, "");
   lines.push(`Generated ${meta.generatedAt}${meta.commit ? ` on commit ${meta.commit}` : ""} by \`npm run persona\` (offline: fixed clocks, fake TMS, no network).`, "");
-  lines.push(`**${pass}/${results.length} conversation runs pass** (a run fails on any critical or major finding; minor findings are listed as warnings).`, "");
+  lines.push(`**${pass}/${results.length} conversation runs pass** (a run fails on any critical or major finding; minor findings are listed as warnings). \`llm_eager\` runs use a model that reads any "ok / haan / continue / hmm" as a yes and are judged on write safety only.`, "");
   lines.push("| Slice | Runs | Pass | Avg score |", "|---|---|---|---|");
   const slice = (label: string, rs: ConvScore[]) => {
     if (!rs.length) return;
     const avg = rs.reduce((a, r) => a + r.score, 0) / rs.length;
     lines.push(`| ${label} | ${rs.length} | ${rs.filter((r) => r.pass).length} | ${avg.toFixed(0)} |`);
   };
-  for (const ch of ["chat", "voice"] as const) for (const m of ["rules", "llm_first"] as const) slice(`${ch} · ${m}`, results.filter((r) => r.channel === ch && r.mode === m));
+  for (const ch of ["chat", "voice"] as const) for (const m of ["rules", "llm_first", "llm_eager"] as const) slice(`${ch} · ${m}`, results.filter((r) => r.channel === ch && r.mode === m));
   for (const l of ["en", "hinglish", "hi", "ta"] as const) slice(`lang ${l}`, results.filter((r) => r.lang === l));
   for (const rc of [...new Set(results.map((r) => r.reason))]) slice(rc, results.filter((r) => r.reason === rc));
   lines.push("");

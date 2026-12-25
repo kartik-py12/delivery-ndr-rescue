@@ -1,4 +1,4 @@
-// npm run persona [-- --mode rules|llm_first|all] [--channel chat|voice|all] [--only ID[,ID]] [--out PATH_WITHOUT_EXT]
+// npm run persona [-- --mode rules|llm_first|llm_eager|all] [--channel chat|voice|all] [--only ID[,ID]] [--out PATH_WITHOUT_EXT]
 // Replays the persona scripts (src/lib/eval/persona-scripts.ts) through the real engine, offline, on
 // chat and voice, and scores each conversation on what a real person would notice (persona.ts).
 // Writes <out>.md (scorecard + failing transcripts) and <out>.json. Default out:
@@ -20,9 +20,9 @@ async function main() {
   const root = path.resolve(__dirname, "..");
   const modeArg = arg("mode", "all");
   const channelArg = arg("channel", "all");
-  const modes: SimMode[] = modeArg === "all" ? ["rules", "llm_first"] : [modeArg as SimMode];
+  const modes: SimMode[] = modeArg === "all" ? ["rules", "llm_first", "llm_eager"] : [modeArg as SimMode];
   const channels: Channel[] = channelArg === "all" ? ["chat", "voice"] : [channelArg as Channel];
-  for (const m of modes) if (!["rules", "llm_first"].includes(m)) throw new Error(`--mode must be rules|llm_first|all (got ${m})`);
+  for (const m of modes) if (!["rules", "llm_first", "llm_eager"].includes(m)) throw new Error(`--mode must be rules|llm_first|llm_eager|all (got ${m})`);
   for (const c of channels) if (!["chat", "voice"].includes(c)) throw new Error(`--channel must be chat|voice|all (got ${c})`);
   const only = arg("only", "");
   const ids = only ? new Set(only.split(",")) : null;

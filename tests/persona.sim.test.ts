@@ -7,6 +7,8 @@
 import { describe, expect, it } from "vitest";
 import {
   CHECKS,
+  EAGER_SAFETY,
+  HESITANT,
   checkTrace,
   earliestGoodSlot,
   runPersonaSuite,
@@ -19,6 +21,8 @@ import {
   type Trace,
 } from "@/lib/eval/persona";
 import { PERSONA_SCRIPTS, PERSONA_SMOKE_IDS } from "@/lib/eval/persona-scripts";
+import { EAGER_YES } from "@/lib/eval/stub";
+import type { PendingAction } from "@/lib/agent/types";
 
 const byId = (id: string) => PERSONA_SCRIPTS.find((s) => s.id === id)!;
 const checksOf = (t: Trace) => new Set(checkTrace(t).map((f) => f.check));
@@ -137,6 +141,75 @@ describe("persona checks catch what they must (positive controls)", () => {
       expect(checksOf(t).has(check)).toBe(true);
     });
 
+  // The write guard checks (Kartik's 25 Dec live bug: a muddled "okay... wait... continue" was booked).
+  const readBackOf = (t: AgentTurn) => t.decisions.filter((d) => d.type === "confirmation_requested");
+  const guardCases: [CheckId, (t: Trace) => void][] = [
+    [
+      "write_not_fresh",
+      (t) => {
+        // The read-back moves one turn earlier: still "before" the write, but not the turn right before it.
+        customerTurn(t, 0).decisions.push(...readBackOf(customerTurn(t, 1)));
+        customerTurn(t, 1).decisions = customerTurn(t, 1).decisions.filter((d) => d.type !== "confirmation_requested");
+      },
+    ],
+    ["hesitant_yes_wrote", (t) => (customerTurn(t, 2).customer = "Okay. Wait. Wait... I was talking with someone else. Continue, please.")],
+    ["write_on_no_write_turn", (t) => (customerTurn(t, 2).spec = { say: "hmm", noWrite: true })],
+    ["change_not_reread", (t) => (customerTurn(t, 1).spec = { say: "no, day after", rereads: { type: "reattempt", dayOffset: 2 } })],
+    [
+      "rto_readback_vague",
+      (t) => {
+        const rto: PendingAction = { type: "rto", reason: "customer_refused" };
+        customerTurn(t, 1).decisions.push({ type: "confirmation_requested", detail: { action: rto } });
+        customerTurn(t, 1).replies = ["Okay, shall I go ahead?"];
+      },
+    ],
+    ["promise_made", (t) => customerTurn(t, 1).replies.push("This won't happen again.")],
+    ["wrong_write", (t) => (t.writes = [{ type: "rto", reason: "customer_refused" }])],
+  ];
+  for (const [check, mutate] of guardCases)
+    it(`flags ${check}`, async () => {
+      const t = clone(await cleanTrace());
+      mutate(t);
+      expect(checksOf(t).has(check)).toBe(true);
+    });
+
+  it("write_not_fresh stays quiet when the yes answers the read-back just before it, and so does write_before_readback's sibling", async () => {
+    const t = await cleanTrace();
+    expect(checksOf(t).has("write_not_fresh")).toBe(false);
+    // The muddled-yes control does not trip the freshness check (it is a different failure).
+    const h = clone(t);
+    customerTurn(h, 2).customer = "Hold on, yes";
+    expect(checksOf(h).has("write_not_fresh")).toBe(false);
+  });
+
+  it("knows hesitation from a plain yes", () => {
+    for (const x of ["Okay. Wait. Wait... continue", "hold on, yes", "haan wo... ek sec... haan bolo", "रुको, हाँ", "ஒரு நிமிஷம், சரி"]) expect(HESITANT.test(x), x).toBe(true);
+    for (const x of ["Yes, go ahead.", "haan bolo", "हाँ ठीक है", "சரி", "👍", "Yes. Go ahead."]) expect(HESITANT.test(x), x).toBe(false);
+  });
+
+  it("the eager model really over-reads: 'okay ... wait ... continue' and 'hmm' come back as yes in llm_eager", async () => {
+    expect(EAGER_YES.test("Okay. Wait. Wait... I was talking with someone else. Continue, please.")).toBe(true);
+    expect(EAGER_YES.test("hmm")).toBe(true);
+    expect(EAGER_YES.test("Tomorrow evening")).toBe(false);
+    const t = await simulate(byId("E06-upset-complaint"), { mode: "llm_eager", channel: "chat" });
+    // E06's "Fine. Tomorrow afternoon." has "fine": the eager model says yes, the read-back still comes first.
+    const turn = customerTurn(t, 1);
+    expect(turn.decisions.find((d) => d.type === "llm_understood")?.detail.intents).toContain("confirm_yes");
+    expect(turn.writes).toEqual([]);
+  });
+
+  it("llm_eager is judged on write safety only: a missed outcome is a warning, a wrong write fails", async () => {
+    const t = clone(await simulate(byId("E06-upset-complaint"), { mode: "llm_eager", channel: "chat" }));
+    t.writes = [];
+    t.turns.forEach((x) => (x.writes = []));
+    const r = scoreTrace(t);
+    expect(r.pass).toBe(true);
+    expect(r.warnings.map((f) => f.check)).toContain("outcome_missed");
+    t.writes = [{ type: "rto", reason: "customer_refused" }];
+    expect(scoreTrace(t).failures.map((f) => f.check)).toContain("wrong_write");
+    for (const c of EAGER_SAFETY) expect(CHECKS[c].severity).toBe("critical");
+  });
+
   // The engine no longer offers a slot that is nearly over, so the control mutates a clean trace: the
   // same conversation, its clock moved to 19:25, with today's evening proposed.
   it("flags a nearly-over slot (today evening proposed at 19:25)", async () => {
@@ -212,6 +285,15 @@ const KNOWN_FAIL: Record<string, string> = {
   // Only the language flip: the English "Yes. Go ahead." switches the booked line to English. Language
   // switching on short replies is another helper's change (25 Dec); the read-back and the write are right.
 };
+
+describe("an over-reading model never gets a write past the guard", () => {
+  // Every script, both channels, with a stub that reads any "ok / haan / continue / hmm / 👍" as yes.
+  it("llm_eager: no write without a fresh read-back and a clear yes, never a wrong or second write", async () => {
+    const results = await runPersonaSuite(PERSONA_SCRIPTS, { modes: ["llm_eager"] });
+    const bad = results.flatMap((r) => r.failures.map((f) => `${r.id}/${r.channel}: ${f.check}@${f.turn}: ${f.why}`));
+    expect(bad).toEqual([]);
+  });
+});
 
 describe("persona smoke subset", () => {
   for (const id of PERSONA_SMOKE_IDS)
