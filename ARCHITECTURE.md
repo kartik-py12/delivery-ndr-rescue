@@ -2,7 +2,7 @@
 
 One Next.js 16 app (App Router, TypeScript) on Vercel, one Postgres database (Neon), and an optional LiveKit voice worker. Every way in (grader hooks, customer chat, voice turns, ops console, cron tick) goes through one conversation service, so what the graders test is what a customer gets.
 
-Code map: `src/lib/tms` (TMS client, ledger, limiter, poller), `src/lib/agent` (engine, rules NLU, LLM interpreter, arbitration, templates, guard, calendar), `src/lib/conversation/service.ts` (glue: locks, persistence, timeline), `src/lib/pii` (masking), `src/lib/ops` (console queries and metrics), `src/app` (routes and pages), `voice-agent/` (Python LiveKit worker), `db/migrations` (schema).
+Code map: `src/lib/tms` (TMS client, ledger, limiter, poller), `src/lib/agent` (engine, rules NLU, LLM interpreter, arbitration, templates, composer, guard, calendar), `src/lib/conversation/service.ts` (glue: locks, persistence, timeline), `src/lib/voice` (call sessions, the turn API, spoken wording), `src/lib/pii` (masking), `src/lib/ops` (console queries and metrics), `src/lib/eval` (eval runner, grader, persona simulator), `src/app` (routes and pages), `voice-agent/` (Python LiveKit worker, no LLM), `db/migrations` (schema).
 
 ## System
 
@@ -13,7 +13,7 @@ flowchart LR
     VB["Browser call<br/>/call/{token}"]
   end
   G["Grader hooks<br/>/api/eval/conversations"]
-  VW["Voice worker (LiveKit)<br/>Deepgram STT, Deepgram / Sarvam TTS<br/>no LLM"]
+  VW["Voice worker (LiveKit)<br/>Deepgram Nova-3 STT, Sarvam Bulbul TTS<br/>VAD, turn detector, echo guard; no LLM"]
   subgraph Vercel["Next.js on Vercel"]
     R["Route handlers<br/>/api/chat, /api/eval, /api/voice/*,<br/>/api/webhooks/tms, /api/cron/tick, /api/ops/*"]
     S["Conversation service<br/>advisory lock per conversation,<br/>timeline, persistence"]
@@ -109,14 +109,74 @@ Rules that hold on every turn:
 - **Questions we can't act on get an honest answer.** "Can I pick it up from the hub?" is answered as not offered, with what we can do instead; it is not a request for a person and does not hand the chat off.
 - **Address corrections apply to what was given.** "Flat 17 not 7" or "41 hai, 14 nahi" replaces that piece of the address already given and reads it back again.
 - **Side questions are answered from the shipment.** "Which order was it? How much?" gets the product, brand, AWB tail and amount from the NDR, then the open question again.
-- **Confirm before write.** A write happens only when a read-back is pending and the customer says yes. An LLM "yes" with nothing pending is ignored and recorded, and so is a one- or two-word reply that only the model reads as yes. A message that names another choice ("haan, online kar deta hu" while a slot waits) starts a new read-back instead of confirming the old one.
+- **Confirm before write, and the yes must be fresh.** A write happens only when a read-back is pending and the customer says yes to it. `execute()` checks this itself, whatever path got there: the agent's previous message must be the read-back of exactly this action (`readBackLive`), and the yes must carry no hesitation ("wait", "hold on", "I was talking to someone", "ruko", "ek minute"). Otherwise it reads the change back again and writes nothing (`write_blocked_needs_readback`). An LLM "yes" with nothing pending is ignored and recorded, and so is a one- or two-word reply that only the model reads as yes. A message that names another choice ("haan, online kar deta hu" while a slot waits) starts a new read-back instead of confirming the old one.
+- **"As soon as possible" is a choice.** ASAP, "earliest", "nearest day", "kitni jaldi", "jitna jaldi", "how soon can you come?" pick the earliest open slot (on the named day if it has one) and read it back.
+- **An excuse is not a complaint.** "I was in a meeting, couldn't pick up" gets "no problem, that happens" and the next question, not an apology. The "deliver another day, or return it?" question goes only to a bare "no" at the day question, never to an excuse, a complaint or someone who never refused.
+- **Abuse has levels.** Severe abuse (slurs, threats, sexual content, strong profanity), or an insult that says "leave me alone", closes politely with no write. A mild insult at the bot ("are you dumb?", "pagal hai kya?") is acknowledged once, without an apology, and the turn's real request is handled; the third abusive turn closes.
+- **Language switches only on a clear signal.** An explicit request ("please speak in Hindi", "Hindi mein bolo", "English please", "தமிழ்ல பேசுங்க") switches and repeats the open question; so does a real sentence in another language. "Yes. Go ahead." or "ok" never switches.
+- **No question twice in the same words.** A repeated day question becomes the earliest-slot offer; a repeated read-back and a second "why are you calling?" get other words.
 - **One write per conversation.** After a write, a change request goes to the desk instead of a second write.
 - **Arbitration** (`src/lib/agent/arbitrate.ts`): a rules STOP ends the turn before any model call; "stop wasting my time" stays abuse, never opt-out; the model's opt-out counts only at confidence 0.7 or more; rules win on a single explicit day without a correction, the model wins on corrections ("not tomorrow, day after") and on time-of-day meaning ("after 6" is evening); address fields the model returns are dropped if they hold a word the customer never wrote; script decides the language (Devanagari, Tamil). Any model failure leaves the rules' reading in place (`llm_fallback_rules` on the timeline).
-- **IST calendar** (`src/lib/agent/time.ts`): today to today+3 (a brand can shorten it), no Sundays, no slot that has already ended today (morning ends 12:00, afternoon 16:00, evening 20:00 IST). A bad request gets the nearest valid day or slot, read back for a yes.
+- **IST calendar** (`src/lib/agent/time.ts`): today to today+3 (a brand can shorten it), no Sundays, and today's slot stops being offered 90 minutes before it ends (`SLOT_LEAD_MIN`; morning ends 12:00, afternoon 16:00, evening 20:00 IST, so this evening is off the menu from 18:30). With one slot left on the chosen day it is read back directly instead of asked. A bad request gets the nearest valid day or slot, read back for a yes.
+
+## Chat and voice share one engine
+
+There is one brain. The grader hooks, the web chat, the judge view and the voice worker all call `handleInbound` in `src/lib/conversation/service.ts`, which runs `handleCustomerMessage` in `src/lib/agent/engine.ts` under the conversation's lock. Only the channel tag differs (`eval`, `chat` or `voice`): it changes wording and budgets, never rules or writes.
+
+| Layer | File | What it does | What it may not do |
+|---|---|---|---|
+| Rules reading | `src/lib/agent/nlu/*` | Regex and keyword reading of the raw text: STOP, abuse level (severe, dismissive, mild), days and slots in four languages and Roman Tamil, ordinal dates as speech-to-text writes them ("twenty sixth"), ASAP ("as soon as possible", "kitni jaldi", "सबसे जल्दी"), hedges, excuses, address pieces, language and explicit language requests | — |
+| Model reading | `src/lib/agent/llm.ts` | The same message, masked (`src/lib/pii/mask.ts`), to the LLM; strict JSON back (intents, day, slot, address placeholders, flags, confidence); 6 s budget | See names, phones, addresses or pincodes; decide anything |
+| Arbitration | `src/lib/agent/arbitrate.ts` | Merges the two readings: a rules STOP wins before any model call, the rules win on a single explicit day, the model on corrections and time-of-day meaning; address words the customer never wrote are dropped; a language switch passes the same gate as the rules | Let the model alone opt someone out below 0.7 confidence, or confirm a write |
+| State machine | `engine.ts` (`AgentState`: phase, goal, open question, draft, pending action, `readBackLive`, `writeDone`) | Picks the flow per NDR reason (re-attempt, address, prepaid, return), asks for what is missing one piece at a time, applies the IST calendar, proposes a pending action and reads it back | Write without a pending action |
+| Replies | `src/lib/agent/templates.ts`, `compose.ts`, `guard.ts` | Vetted templates in en, hinglish, hi and ta. In Conversational mode the model may reword them (masked); `checkComposed` rejects a rewording that changes a number, weekday, month, link or placeholder, drops the question or the read-back's yes word, changes script, runs long or fails the promise guard, and then the template goes out | Send model text that failed a check |
+| The write | `execute()` in `engine.ts` | The only write path. It refuses on a hedge, refuses unless the agent's **previous message was the read-back of exactly this action** and the yes carries no hesitation word ("wait", "hold on", "talking to someone", "ruko", "ek minute", "रुको", "இருங்க"), and refuses a second write after one succeeded (the change goes to the desk) | Write twice, or on a stale or muddled yes |
+| TMS client | `src/lib/tms/*` | Idempotency key, ledger claim, rate limit, retries, read-back verification (below) | Double-book a re-attempt |
+
+What the voice channel changes, and only on calls: shorter templates and one question at a time, a call opening of about 40 words, the model rewording only off-script turns (complaint, side question, hedge) within 2.5 s, a 15 s TMS write budget instead of 45 s, and every reply passed through `toSpeakable` before it is spoken (next section).
+
+## Voice pipeline
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant B as Browser /call/{token}
+  participant LK as LiveKit Cloud
+  participant W as Voice worker (voice-agent/)
+  participant API as /api/voice/turn
+  participant SVC as handleInbound (same engine)
+  participant TTS as Sarvam Bulbul TTS
+
+  B->>API: POST /api/voice/session (room + agent dispatch with per-language voice profiles)
+  B-->>LK: WebRTC, mic with echo cancellation, noise suppression, gain control
+  LK-->>W: caller audio
+  W->>W: Silero VAD, LiveKit turn detector (end of turn after 0.45 to 3 s)
+  W->>W: Deepgram Nova-3 "multi" (en/hi/ta code-switching) -> final transcript
+  W->>W: echo guard: a transcript that started over the agent's voice and is a blip or mostly the agent's words is dropped
+  W->>API: {conversation_id, text, turn_id}, Bearer VOICE_AGENT_SECRET
+  Note over W: no answer in 1.8 s: a short filler ("Okay, one second.")
+  API->>SVC: handleInbound(id, text, channel "voice", write budget 15 s)
+  SVC-->>API: replies, after any TMS write
+  API->>API: toSpeakable per reply (spoken phrasebook, "tomorrow, Saturday", "399 rupees", no AWB unless asked), then one utterance
+  API-->>W: {replies: [one utterance], language, ended}
+  W->>TTS: one say(), interruptible (barge-in needs 0.8 s and two words)
+  TTS-->>B: speech
+  Note over W: call finished: keep listening 5 s after the last line (longer while the caller talks, up to 3 more turns), then hang up
+```
+
+- **No LLM in the worker.** It is audio plumbing: speech-to-text, turn-taking, barge-in, echo guard, text-to-speech. Every decision is the engine's, so a spoken "yes" and a typed "yes" are the same event on the timeline.
+- **Speech-to-text.** Deepgram Nova-3 in `multi` mode with a language hint per call (en+hi, hi+en, ta+en), endpointing 100 ms, keyterms "Dellivery", the brand and the item. Overrides from Vercel: `DEEPGRAM_STT_MODEL`, `DEEPGRAM_STT_LANGUAGE_*`.
+- **Text-to-speech.** Sarvam `bulbul:v3` speaker `shubh` for English (`en-IN`), Hindi and Hinglish (`hi-IN`), so a caller who switches language keeps the same voice; Sarvam `bulbul:v4-flash` `gokul_ta_narration` for Tamil. Pace 1.1 by default. `TTS_PROVIDER_EN=deepgram` brings back Deepgram Aura-2 for English, and the worker falls back to Aura-2 for English if it cannot build the Sarvam voice. Deepgram has no Hindi or Tamil voice, so those calls end politely in English if Sarvam is unavailable. Profiles come from `src/lib/voice/config.ts` in the dispatch metadata, so a voice change is a Vercel env change, not a worker deploy.
+- **Spoken wording.** `src/lib/voice/phrasebook.ts` maps the chat templates a call hears most to how a phone agent says them (no "Reply Yes to confirm"); `speakable.ts` turns dates into "tomorrow, Saturday" or a weekday (never "25 December", which a voice reads as "two five"), "₹399" into "399 rupees", pincodes and phone numbers into digits said one by one, drops emoji, brackets and the AWB, and keeps Devanagari and Tamil as they are. A reply no entry matches is still spoken in its chat wording, so the phrasebook can only improve a line, never drop one; `tests/voice.spoken.test.ts` renders the real templates through it.
+- **One utterance per turn.** `joinSpoken` sends a turn's replies as one string; two `say()` calls left an audible gap.
+- **Barge-in and echo.** Every line, the last one too, can be interrupted; an interruption needs 0.8 s of speech and two words, and if the caller goes quiet the agent resumes (false-interruption timeout 1.5 s). On laptop speakers the mic hears the agent, so `is_echo` in `voice-agent/ndr_voice/controller.py` drops a transcript that began over the agent's audio and is either one or two words or at least 60% words the agent said in the last 12 s.
+- **Listening window.** When the conversation is finished, the call stays open about 5 s after the goodbye line (3.5 s more after the caller stops, at most 10 s extra) and answers up to three more turns: "please speak in Hindi", "repeat that" or "what time?" get the booking again, "thanks" gets a goodbye, nothing is written twice. An opt-out, close or hand-off hangs up right after its last line.
+- **Retries.** A failed `/api/voice/turn` is retried once with the same `turn_id`; the app finds the `voice_turn` event for it and replays the first run's replies instead of running the words twice.
+- **Limits.** Ring timeout 60 s, one "Are you still there?" after 12 s of silence, then goodbye; 8-minute hard cap per call.
 
 ## Data model
 
-All tables are in `db/migrations/001_init.sql`, `002_tms.sql` and `003_rules.sql`.
+All tables are in `db/migrations/001_init.sql`, `002_tms.sql` and `003_rules.sql`; `004_perf_indexes.sql` adds indexes for the console's reads. Voice calls have no table of their own: each call's start, turns (ids and timings, never text) and end are rows in `events` (`voice_call_started`, `voice_turn`, ...), and spoken messages are rows in `messages` with `meta.channel = 'voice'`.
 
 | Table | One line | Key columns |
 |---|---|---|
@@ -151,7 +211,9 @@ All tables are in `db/migrations/001_init.sql`, `002_tms.sql` and `003_rules.sql
 | Decision | Why |
 |---|---|
 | WhatsApp-style web chat, not the WhatsApp Business API | The API needs Meta business verification and template approval per brand, which takes longer than the pilot. The channel is behind one service call, so a WhatsApp adapter plugs in later. |
-| Replies from vetted templates, never model text | Brands bill Dellivery for promises. Templates in four languages plus a promise guard make "never promises a refund" a property of the code, not of a prompt. Cost: less natural variety. |
+| Replies from vetted templates; the model may only reword them, under checks | Brands bill Dellivery for promises. Templates in four languages plus a promise guard make "never promises a refund" a property of the code, not of a prompt. The model's rewording (Conversational mode) must keep every number, date, link and question and pass the guard, or the template goes out. Cost: about ₹0.03 more per chat, and a little less variety than free text. |
+| Voice reuses the chat engine instead of a voice LLM | One set of rules, guards and tests for both channels; a spoken yes and a typed yes are the same event. Cost: the brain was built for typed chat, and the founder's first calls exposed gaps in spoken input (why are you calling, ASAP, excuses, mild insults), now fixed in the shared engine, and a voice layer (phrasebook, spoken dates) had to be added. |
+| One Indian voice (Sarvam `shubh`) for English, Hindi and Hinglish | A caller who switches language keeps the same person on the line, and the founder preferred it to the US-accented English voice. Cost: every call's speech uses Sarvam credit. |
 | LLM-first reading, rules as guardrails | The rules are 100% on the sample set but confidently wrong on unfamiliar phrasing ("mornings are bad, after 1"), which only a model fixes. Every turn waits for one model call (0.5 to 3 s, about ₹0.03); if the model is down, the rules carry on. |
 | One write per conversation; later changes go to the desk | A second write is where double bookings come from. Customers rarely change twice; the desk handles it. |
 | An address fix does not also book a re-attempt | Matches the gold outcomes in the sample data. Whether the TMS reschedules after an address update is a week-1 question for Dellivery (discovery note, section 7). |
@@ -181,7 +243,27 @@ All tables are in `db/migrations/001_init.sql`, `002_tms.sql` and `003_rules.sql
 | Reminder timer | `reminder_due_at` is set whenever the bot waits on the customer (brand default 30 min). The tick sends exactly one reminder, then after a second wait (default 60 min) hands to the desk with outcome `no_reply`. A customer who replies after that is picked up again. Requires the tick to be scheduled. |
 | Human takeover | While `takeover_by` is set, inbound messages are stored and the bot stays silent; the tick skips the conversation. Hand-back returns control. Only the agent who took over can send. |
 | Neon pooler and advisory locks | Neon's pooled URL runs PgBouncer in transaction mode, where a session advisory lock can be taken on one server connection and "released" on another, leaving it held forever. Before the fix this left chat turns waiting on a lock nobody held. Fix: all locks are transaction-scoped (`pg_advisory_xact_lock`, released at COMMIT or ROLLBACK) on a dedicated client, over `DATABASE_URL_UNPOOLED` when set, with a `lock_timeout` so a stuck lock fails the request instead of hanging it. Migrations use the same pattern with a new lock key, a 15 s lock timeout and a 20 s cap at boot. |
+| Voice worker cold start (free plan) | The agent can take 10 to 20 s to join; the ringing screen covers it and says so. The worker waits up to 60 s for the caller. |
+| `/api/voice/turn` fails or is slow | A filler after 1.8 s; one retry with the same `turn_id` (the app replays the first run instead of running it twice); if the API stays down, the call says the team will follow up on chat and ends. The chat conversation is unchanged. |
+| Echo on laptop speakers | Transcripts that began over the agent's voice and are a blip or mostly its own words are dropped; barge-in needs 0.8 s and two words. |
+| Caller speaks over or after the last line | Heard: every line is interruptible and the call listens about 5 s after its goodbye (up to three more turns), without a second write. |
+| Sarvam voice unavailable | English falls back to Deepgram Aura-2 when the worker cannot build the Sarvam voice; Hindi, Hinglish and Tamil calls apologise in English and end (an English voice must not read Devanagari). A Sarvam account that runs out of credit mid-pilot is not detected ahead of time. |
 | Instance dies mid-write | The ledger row stays `pending`. The next attempt for that change, or the tick after a minute, reads the shipment first and does not resend a write that landed. |
+
+## Safety rules (locked)
+
+These hold for every brand and both channels. A brand's DIY rules can tighten them, never switch them off (`src/lib/ops/rules.ts` rejects such a config).
+
+1. **Disclose automation.** Every call greeting says it is Dellivery's automated assistant and that the call is transcribed (`openingLine` in `src/lib/voice/lines.ts`); on chat and on calls, "are you a bot?" is always answered honestly and a person is offered (`T.botAnswer`; arbitration ORs the question from either reader). The chat opening itself says "This is Dellivery" and does not say it is automated until asked.
+2. **No promises.** No refund, discount, cashback, free delivery, compensation, guarantee or "won't happen again", in any language (`src/lib/agent/guard.ts` on every reply, model rewordings included; brand overrides validated).
+3. **No blame.** Neither the courier nor the customer is blamed; a complaint gets one apology and the fix.
+4. **Read back, then a fresh yes, then one write.** No TMS write without a read-back in the previous agent message and a clear yes with no hedge or hesitation; exactly one write per conversation; a later change goes to the desk.
+5. **Never double-book.** Deterministic idempotency key per (tenant, AWB, action, payload), a ledger claim before the POST, one live re-attempt per shipment, read-back before any resend.
+6. **STOP wins.** Read by rules before any model call; permanent hashed-phone opt-out, TMS opt-out, no message ever again, the same phone's other open conversations closed too.
+7. **No PII to the LLM.** Names, phones, emails, UPI ids, addresses and pincodes become placeholders before any model call; code checks every address word the model returns against the customer's own text. (Voice vendors are the exception; see "Known open issues".)
+8. **No invented facts.** Prices, dates, links and order details come from the NDR and the TMS; a question we can't answer (hub pickup, refunds) gets an honest "not offered" and what we can do.
+9. **The calendar is code.** Today to +3 days, no Sundays, no slot about to end.
+10. **Humans can always take over.** A takeover silences the bot at once; abuse, repeated confusion, a change after a write and an unreachable TMS hand the conversation to the desk.
 
 ## Known open issues
 
@@ -189,4 +271,7 @@ Found while writing these docs. Fixed since: the missing scheduler (now a five-m
 
 - **Webhook not registered.** The signed receiver exists, but nothing calls `POST /v1/webhooks`, so intake is polling only.
 - **Timeline payloads are not fully masked.** Inbound message previews are masked, but structured decisions (the proposed address, the pincode) and bot reply previews (an address read-back) carry address details. They stay in our Postgres, are shown only to signed-in desk users (and, for judge-mode demo chats only, to the visitor holding that chat's link), and never go to the LLM.
+- **Voice calls send unmasked words to speech vendors.** Deepgram hears the caller's audio and Sarvam speaks our replies, including an address read-back and the customer's first name. Masking can't apply to audio; no vendor retention opt-out is configured in the worker. The legal line in the brief ("no customer phone numbers or addresses in third-party AI logs") is met for chat and every LLM call, not for calls.
+- **Roman-script Tamil can end in English.** In the messy set, a few Roman-Tamil chats take the right action but their last reply comes in English.
+- **"Kal" just after midnight.** Between 00:00 and 05:00 IST "kal" / "tomorrow" is taken as the next calendar day; the read-back names the weekday and date, which is the only guard.
 - **Hub pickup is not offered.** The bot says so honestly; a brand that offers it would need a new TMS action.
