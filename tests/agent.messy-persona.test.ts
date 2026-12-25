@@ -190,3 +190,16 @@ describe("STT writes 'for' for 'four': 'after for pm' is the evening", () => {
 it("'I don't have cash right now' is not ASAP (handwritten EXT067)", () => {
   expect(understand("I don't have cash right now", { openQuestion: "prepaid_or_slot", goal: null }).asap).toBeFalsy();
 });
+
+describe("a bare 'haan' to 'pay online, or a new day with cash?' is not a choice", () => {
+  it.each(["Haan.", "yes", "ok"])("'%s' asks which one, nothing proposed", async (t) => {
+    const r = await run(makeCtx("COD_NOT_READY", { now: MON_10, preferredLanguage: "hinglish" }), [t]);
+    expect(r.state.pending).toBeUndefined();
+    expect(r.state.openQuestion).toBe("prepaid_or_slot");
+    expect(r.last.replies.join(" ")).toMatch(/online/i);
+  });
+  it("'online kar dunga' still switches to prepaid (read back first)", async () => {
+    const r = await run(makeCtx("COD_NOT_READY", { now: MON_10, preferredLanguage: "hinglish" }), ["haan online kar dunga"]);
+    expect(r.state.pending).toEqual({ type: "prepaid" });
+  });
+});

@@ -987,7 +987,13 @@ async function handleCollecting(t: Turn, u: Understanding, ports: AgentPorts, pr
     return propose(t, { type: "prepaid" }, T.askPrepaidOffer(t.p));
   }
   if (u.yes && !u.no) {
-    if (q === "prepaid_or_slot") return prepaidFlow(t, prefix);
+    // "Haan" to "pay online, or a new day with cash?" picks neither: ask which (a read-back of prepaid
+    // on a bare yes put words in the customer's mouth).
+    if (q === "prepaid_or_slot") {
+      t.decide("choice_unclear", { openQuestion: q });
+      for (const x of prefix) t.say(x);
+      return t.ask("prepaid_or_slot", T.askPrepaidOrSlot(lang));
+    }
     if (q === "still_want" || q === "reattempt_or_return" || q === "slot") return reattemptFlow(t, { ...u, day: null, slot: null }, prefix);
   }
   if (u.accept) return reattemptFlow(t, { ...u, day: null, slot: null }, prefix);
