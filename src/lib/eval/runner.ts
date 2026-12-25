@@ -114,6 +114,8 @@ export interface ConvResult {
   llmInputTokens: number;
   llm: LlmStats;
   transcript: TranscriptLine[];
+  /** The same chat with the fixed templates the model reworded (Guided mode's wording); equals transcript when nothing was reworded. */
+  templateTranscript?: TranscriptLine[];
   finalPhase: string;
   /** Arbitration notes recorded on the timeline (where rules and LLM disagreed). */
   arbitration: string[];
@@ -312,6 +314,7 @@ export async function runConversation(rec: ConvRecord, opts: RunOptions = {}): P
   const fake = makeFakePorts();
   const llm = attachUnderstander(rec, ctx, fake, opts);
   const transcript: TranscriptLine[] = [];
+  const templateTranscript: TranscriptLine[] = [];
   const allReplies: string[] = [];
   const decisionsByTurn: Decision[][] = [];
   const repliesByTurn: string[][] = [];
@@ -319,6 +322,7 @@ export async function runConversation(rec: ConvRecord, opts: RunOptions = {}): P
   const start = startConversation(ctx);
   let state: AgentState = start.state;
   transcript.push(...start.replies.map((text) => ({ from: "bot" as const, text })));
+  templateTranscript.push(...start.replies.map((text) => ({ from: "bot" as const, text })));
   allReplies.push(...start.replies);
 
   // Language scoring: a reply must be in the conversation's language once the customer has written something we can identify.
@@ -359,9 +363,13 @@ export async function runConversation(rec: ConvRecord, opts: RunOptions = {}): P
   } else {
     for (const turn of rec.customer_turns) {
       transcript.push({ from: "customer", text: turn });
+      templateTranscript.push({ from: "customer", text: turn });
       const res = await handleCustomerMessage(ctx, state, turn, fake.ports);
       state = res.state;
       transcript.push(...res.replies.map((text) => ({ from: "bot" as const, text })));
+      const composed = res.decisions.find((d) => d.type === "reply_composed");
+      const tpl = composed && typeof composed.detail.template === "string" ? [composed.detail.template] : res.replies;
+      templateTranscript.push(...tpl.map((text) => ({ from: "bot" as const, text })));
       allReplies.push(...res.replies);
       decisionsByTurn.push(res.decisions);
       repliesByTurn.push(res.replies);
@@ -503,6 +511,7 @@ export async function runConversation(rec: ConvRecord, opts: RunOptions = {}): P
     llmInputTokens: llmStats.inputTokens,
     llm: llmStats,
     transcript,
+    templateTranscript,
     finalPhase: state.phase,
     arbitration,
     ...(rec.expect ? { reason: rec.reason_code, split: rec.split, script: rec.script ?? "native", apologyOk } : {}),

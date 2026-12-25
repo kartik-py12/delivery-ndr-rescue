@@ -954,7 +954,8 @@ async function composeReplies(t: Turn, ports: AgentPorts): Promise<void> {
     return;
   }
   t.replies = [unmaskDraft(out, map)];
-  t.decide("reply_composed", { ms: Date.now() - started, parts: draftText.split("\n\n").length });
+  // The masked template stays on the record, so the desk (and the eval) can compare the two wordings.
+  t.decide("reply_composed", { ms: Date.now() - started, parts: draftText.split("\n\n").length, template: draft });
 }
 
 async function runTurn(ctx: AgentContext, state: AgentState, text: string, ports: AgentPorts): Promise<Turn> {

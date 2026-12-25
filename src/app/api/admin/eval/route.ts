@@ -116,6 +116,8 @@ async function run(body: z.infer<typeof Body>, summary: boolean): Promise<Respon
   const batch = body.ids?.length ? all.filter((r) => body.ids!.includes(r.conversation_id)) : all.slice(body.offset, body.offset + body.limit);
   const model = process.env.LLM_MODEL || DEFAULT_LLM_MODEL;
 
+  let composeCostInr = 0;
+  let composeCalls = 0;
   const factory: UnderstanderFactory = () => {
     let inputTokens = 0;
     let outputTokens = 0;
@@ -135,6 +137,8 @@ async function run(body: z.infer<typeof Body>, summary: boolean): Promise<Respon
       },
     });
     const onUsage = (u: { inputTokens: number; outputTokens: number; costInr: number }) => {
+      composeCostInr += u.costInr;
+      composeCalls++;
       inputTokens += u.inputTokens;
       outputTokens += u.outputTokens;
       costInr += u.costInr;
@@ -145,6 +149,7 @@ async function run(body: z.infer<typeof Body>, summary: boolean): Promise<Respon
 
   const results = new Map<string, ConvResult>();
   const grades = new Map<string, GradeResult>();
+  const gradesGuided = new Map<string, GradeResult>();
   const errors: Record<string, string> = {};
   let next = 0;
   async function worker() {
@@ -160,6 +165,16 @@ async function run(body: z.infer<typeof Body>, summary: boolean): Promise<Respon
               { apiKey, fetchImpl: fetch, model },
             ),
           );
+          // The same chat as a Guided brand would have sent it (the templates the model reworded).
+          if (body.reply === "llm" && res.templateTranscript) {
+            gradesGuided.set(
+              rec.conversation_id,
+              await gradeConversation(
+                { id: rec.conversation_id, transcript: res.templateTranscript, language: rec.language, script: rec.script, expect: rec.expect },
+                { apiKey, fetchImpl: fetch, model },
+              ),
+            );
+          }
         }
         results.set(rec.conversation_id, res);
       } catch (e) {
@@ -199,6 +214,16 @@ async function run(body: z.infer<typeof Body>, summary: boolean): Promise<Respon
             done.map((r) => grades.get(r.conversation_id)).filter((g): g is GradeResult => !!g),
             done.filter((r) => grades.has(r.conversation_id)).map((r) => r.expect),
           ),
+          grades_guided: aggregateGrades(
+            done.map((r) => gradesGuided.get(r.conversation_id)).filter((g): g is GradeResult => !!g),
+            done.filter((r) => gradesGuided.has(r.conversation_id)).map((r) => r.expect),
+          ),
+          grader_cost_inr: [...grades.values(), ...gradesGuided.values()].reduce((n, g) => n + g.costInr, 0),
+          compose: {
+            calls: composeCalls,
+            cost_inr: composeCostInr,
+            composed: ordered.reduce((n, r) => n + r.transcript.filter((l, i) => l.from === "bot" && r.templateTranscript && r.templateTranscript[i]?.text !== l.text).length, 0),
+          },
         }
       : {}),
     results: summary
@@ -216,6 +241,7 @@ async function run(body: z.infer<typeof Body>, summary: boolean): Promise<Respon
           ...(r.apologyOk !== undefined ? { reason: r.reason, split: r.split, script: r.script, apologyOk: r.apologyOk } : {}),
           ...(body.tx ? { transcript: r.transcript.map((l) => `${l.from === "bot" ? "B" : "C"}: ${l.text}`) } : {}),
           ...(grades.has(r.id) ? { grade: grades.get(r.id)!.verdict, gradeError: grades.get(r.id)!.error } : {}),
+          ...(gradesGuided.has(r.id) ? { gradeGuided: gradesGuided.get(r.id)!.verdict } : {}),
         }))
       : ordered,
   });

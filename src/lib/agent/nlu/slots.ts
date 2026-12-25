@@ -45,11 +45,11 @@ const CANON: Record<string, string> = {
   day: "DAY", after: "AFTER", days: "DAYS", din: "DAYS", baad: "LATER", later: "LATER", in: "IN",
   // Tamil in Roman script.
   naalai: "TOMORROW", naalaiku: "TOMORROW", naalaikku: "TOMORROW", nalaiku: "TOMORROW", nalai: "TOMORROW", naale: "TOMORROW",
-  marunaal: "DAYAFTER", marunal: "DAYAFTER", marudhinam: "DAYAFTER", naalanaiku: "DAYAFTER",
+  marunaal: "DAYAFTER", marunal: "DAYAFTER", marudhinam: "DAYAFTER", naalanaiku: "DAYAFTER", naalanniku: "DAYAFTER", naalanniki: "DAYAFTER", nalanniku: "DAYAFTER", naalaniku: "DAYAFTER",
   inniki: "TODAY", innaiku: "TODAY", indru: "TODAY", inaiku: "TODAY", innikku: "TODAY",
   kaalai: "MORNING", kaalaila: "MORNING", kalaila: "MORNING", kaalaile: "MORNING", kaalaiyila: "MORNING", kalai: "MORNING",
   madhiyam: "AFTERNOON", mathiyam: "AFTERNOON", madhiyathula: "AFTERNOON", mathiyathula: "AFTERNOON",
-  maalai: "EVENING", maalaila: "EVENING", malaila: "EVENING", saayangaalam: "EVENING", sayangalam: "EVENING",
+  maalai: "EVENING", maalaila: "EVENING", malaila: "EVENING", saayangaalam: "EVENING", sayangalam: "EVENING", saayangalam: "EVENING", sayangaalam: "EVENING", saayankalam: "EVENING",
   iravu: "EVENING", raathiri: "EVENING", rathiri: "EVENING",
   week: "WEEK", hafte: "WEEK", hafta: "WEEK", anytime: "ANY", any: "ANYW", kabhi: "KABHI", bhi: "BHI", time: "TIME",
 };
