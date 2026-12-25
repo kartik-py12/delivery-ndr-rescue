@@ -15,6 +15,8 @@ const body = z.object({
     .min(1, "Enter a first name")
     .max(40, "Keep the name under 40 characters")
     .regex(/^[\p{L}\p{M}][\p{L}\p{M} .'-]*$/u, "Use letters only"),
+  // Optional: which brain runs this chat (default: env AGENT_ENGINE, else the rules engine).
+  engine: z.enum(["conductor", "rules"]).optional(),
 });
 
 // Each demo creates an NDR in the TMS sandbox, so cap how fast one visitor can create them.
