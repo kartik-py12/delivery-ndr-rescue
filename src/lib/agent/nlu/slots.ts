@@ -86,6 +86,26 @@ const MONTHS: Record<string, number> = {
 };
 const ADDRESS_AFTER_ORDINAL = /^(cross|main|floor|stage|block|phase|street|st|lane|road|rd|sector|avenue|ave|b|c|e|n|s|w)$/;
 
+// A date in English ordinal words, as speech-to-text writes it: "twenty sixth", "the fifth".
+const ORDINAL_UNITS: Record<string, number> = {
+  first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9,
+};
+const ORDINAL_SINGLE: Record<string, number> = {
+  ...ORDINAL_UNITS, tenth: 10, eleventh: 11, twelfth: 12, thirteenth: 13, fourteenth: 14, fifteenth: 15, sixteenth: 16,
+  seventeenth: 17, eighteenth: 18, nineteenth: 19, twentieth: 20, thirtieth: 30,
+};
+const ORDINAL_TENS: Record<string, number> = { twenty: 20, thirty: 30 };
+
+/** "twenty sixth" / "twenty-sixth" at token i: [day, tokens used], or null. */
+function ordinalWords(tokens: string[], i: number): [number, number] | null {
+  const t = tokens[i];
+  const hyph = /^(twenty|thirty)-?(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)$/.exec(t);
+  if (hyph) return [ORDINAL_TENS[hyph[1]] + ORDINAL_UNITS[hyph[2]], 1];
+  if (ORDINAL_TENS[t] && ORDINAL_UNITS[tokens[i + 1] ?? ""]) return [ORDINAL_TENS[t] + ORDINAL_UNITS[tokens[i + 1]], 2];
+  if (ORDINAL_SINGLE[t]) return [ORDINAL_SINGLE[t], 1];
+  return null;
+}
+
 interface Hit<T> {
   pos: number;
   value: T;
@@ -136,6 +156,20 @@ function latinDayHits(toks: Tok[], raw: string): Hit<DayRef>[] {
     const pos = toks[i].pos;
     const next = tokens[i + 1] ?? "";
     const monthNext = MONTHS[next] ?? null;
+    const words = ordinalWords(tokens, i);
+    if (words) {
+      const [d, used] = words;
+      const after = tokens[i + used] ?? "";
+      const month = MONTHS[after] ?? (after === "of" ? (MONTHS[tokens[i + used + 1] ?? ""] ?? null) : null);
+      const compound = used === 2 || /-/.test(t);
+      // A lone "fifth" is a date only as "the fifth", "on the fifth", "fifth of Jan" or "fifth ko"; "first floor" is not.
+      const rawAfter = raw.slice(pos + tokens.slice(i, i + used).join(" ").length);
+      const marked = tokens[i - 1] === "the" || month !== null || /^(tarikh|tareekh|tarik|date|ko)$/.test(after) || /^\s*(?:को|ko)(?![\p{L}\p{M}])/u.test(rawAfter);
+      const plain = d > 2 && /^(on|from|by|till|until)$/.test(tokens[i - 1] ?? "");
+      if (d >= 1 && d <= 31 && !ADDRESS_AFTER_ORDINAL.test(after) && (compound || marked || plain)) hits.push({ pos, value: { kind: "date", day: d, month } });
+      i += used - 1;
+      continue;
+    }
     const ord = /^(\d{1,2})(st|nd|rd|th)$/.exec(t);
     if (ord) {
       if (ADDRESS_AFTER_ORDINAL.test(next)) continue;
@@ -267,11 +301,24 @@ function slotHits(text: string, toks: Tok[]): { hits: Hit<Slot>[]; any: boolean 
   return { hits, any };
 }
 
+// A slot the customer says they are OUT for: "Afternoon mein jaana hai", "shaam ko nahi", "I'm busy in
+// the evening", "not in the morning". It is not the slot they are asking for (Kartik's call 3, 25 Dec:
+// "morning, early morning. Afternoon में जाना है" was read back as the afternoon).
+const OUT_AFTER = /^(?:(?:में|mein|me|main|ko|को|toh|to|तो|ke\s+time|के\s+समय)\s+)?(?:(?:mujhe|मुझे|main|mai|मैं)\s+)?(?:जाना|jaana|jana|nikalna|निकलना|bahar|बाहर|nahi|nhi|nahin|नहीं|busy|बिज़ी|बिजी|not\s+(?:possible|available|free|home|ok|okay)|i'?m\s+(?:out|busy|not)|won'?t\s+be|doesn'?t\s+work|is\s+not)(?![\p{L}\p{M}])/iu;
+const OUT_BEFORE = /(?:\bnot|\bno|\bexcept|\bbusy|\bout|\bnahi|\bwork)\s+(?:in\s+|on\s+|at\s+)?(?:the\s+)?$/iu;
+
+function notOutFor(text: string, h: Hit<Slot>): boolean {
+  const after = text.slice(h.pos).replace(/^\S+/u, "").trimStart();
+  const before = text.slice(Math.max(0, h.pos - 30), h.pos);
+  return !OUT_AFTER.test(after) && !OUT_BEFORE.test(before);
+}
+
 export function extractSlot(text: string): SlotExtraction {
   const t = normalizeDigits(text);
   const toks = latinTokensPos(t);
   const day = lastHit([...latinDayHits(toks, t), ...nativeDayHits(t)]);
-  const { hits, any } = slotHits(t, toks);
+  const { hits: all, any } = slotHits(t, toks);
+  const hits = all.filter((h) => notOutFor(t, h));
   const slot = lastHit(hits);
   return { day, slot, anySlot: any && !slot };
 }

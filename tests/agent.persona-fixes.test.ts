@@ -1,7 +1,7 @@
 // Understanding gaps the persona review (src/lib/eval/persona.ts, 25 Dec) found in natural spoken
 // input: each case is a customer line from a persona script that the agent got wrong. No network.
 import { describe, expect, it } from "vitest";
-import { understand } from "@/lib/agent/nlu";
+import { extractSlot, understand } from "@/lib/agent/nlu";
 import type { Lang } from "@/lib/brands/config";
 import { makeCtx, run } from "./agent.helpers";
 
@@ -75,5 +75,32 @@ describe("will the courier call me first?", () => {
     expect(say(r, 0)).toMatch(/can't promise/i);
     expect(say(r, 0)).toMatch(/number/);
     expect(r.ports.writes).toEqual([{ type: "reattempt", date: "2026-12-29", slot: "morning", dayOffset: 1 }]);
+  });
+});
+
+describe("Kartik's call 3 (19:31): 'twenty sixth ko ... morning, early morning. Afternoon mein jaana hai.'", () => {
+  const K3 = "हां हां sorry भाई वह एक काम करो आप उसका twenty sixth को अगर आप deliver कर सकते हो तो twenty sixth को deliver दूं morning early morning. Afternoon में जाना है.";
+
+  it("reads a date said in English ordinal words", () => {
+    expect(extractSlot("twenty sixth ko bhej do").day).toEqual({ kind: "date", day: 26, month: null });
+    expect(extractSlot("deliver it on the twenty-first of January").day).toEqual({ kind: "date", day: 21, month: 1 });
+    expect(extractSlot("on the fifth please").day).toEqual({ kind: "date", day: 5, month: null });
+    expect(extractSlot("first floor, second time I'm asking").day).toBeNull();
+  });
+
+  it("a slot they will be out for is not the slot they asked for", () => {
+    expect(extractSlot(K3).slot).toBe("morning");
+    expect(extractSlot("Afternoon mein bahar jaana hai").slot).toBeNull();
+    expect(extractSlot("shaam ko nahi, subah aao").slot).toBe("morning");
+    expect(extractSlot("I'm busy in the evening, morning works").slot).toBe("morning");
+    expect(extractSlot("evening is no problem").slot).toBe("evening");
+  });
+
+  it("reads back Saturday morning in Hindi, books it on yes, one write", async () => {
+    const ctx = makeCtx("CUSTOMER_NOT_REACHABLE", { preferredLanguage: "hinglish", now: new Date("2026-12-25T14:01:00.000Z") });
+    const r = await run(ctx, [K3, "हाँ"]);
+    expect(r.turns[0].state.pending).toMatchObject({ type: "reattempt", dayOffset: 1, slot: "morning" });
+    expect(say(r, 0)).toMatch(/शनिवार/);
+    expect(r.ports.writes).toEqual([{ type: "reattempt", date: "2026-12-26", slot: "morning", dayOffset: 1 }]);
   });
 });
