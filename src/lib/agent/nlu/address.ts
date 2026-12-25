@@ -70,7 +70,9 @@ export function extractPincode(text: string, opts: { short?: boolean } = {}): Pi
 
 const NEAR_PREFIX = /^(?:near\s+by|nearby|near|nr\.?|close\s+to|landmark\s*(?:is|:|-)?|land\s+mark\s*(?:is|:|-)?|lm\s*[:\-]?|लैंडमार्क\s*(?:है|:)?|लैंडमार्क|அடையாளம்\s*:?|லேண்ட்மார்க்\s*:?)\s*[:\-]?\s*(.+)$/iu;
 const DIRECTION_PREFIX = /^(?:opp\.?|opposite|behind|beside|next\s+to|in\s+front\s+of|adjacent\s+to|across\s+from)\s+.+$/iu;
-const NEAR_SUFFIX = /^(.+?)\s+(?:ke\s+paas|ke\s+pass|ke\s+pas|kay\s+paas|ke\s+nazdeek|ke\s+najdeek|के\s+पास|के\s+नज़दीक|के\s+नजदीक|அருகில்|அருகே|பக்கத்தில்|கிட்ட|pakkathula|pakkathil|pakkathile|pakkam|kitta|arugil|aruge)$/iu;
+const NEAR_SUFFIX = /^(.+?)\s+(?:ke\s+paas|ke\s+pass|ke\s+pas|kay\s+paas|ke\s+nazdeek|ke\s+najdeek|के\s+पास|के\s+नज़दीक|के\s+नजदीक|அருகில்|அருகே|பக்கத்தில்|பக்கத்துல|கிட்ட|pakkathula|pakkathil|pakkathile|pakkam|kitta|arugil|aruge)(?:\s+(?:hai|h|है|இருக்கு|இருக்கிறது|உள்ளது))?$/iu;
+// Spoken order: "paas mein Apollo pharmacy hai", "पास में मंदिर है", "பக்கத்துல முருகன் கோவில் இருக்கு".
+const NEAR_LEAD = /^(?:paas\s+(?:mein|me|main)|pass\s+(?:mein|me)|bagal\s+(?:mein|me)|पास\s*में|बगल\s*में|பக்கத்துல|பக்கத்தில்|அருகில்|pakkathula)\s+(.+?)(?:\s+(?:hai|h|है|இருக்கு|இருக்கிறது|உள்ளது))?$/iu;
 const DIRECTION_SUFFIX = /^(.+?)\s+(?:ke\s+saamne|ke\s+samne|ke\s+peeche|ke\s+piche|के\s+सामने|के\s+पीछे|எதிரில்|எதிரே|பின்னால்)$/iu;
 const INLINE_NEAR = /\s+(?:near|nr\.?|landmark|landmark\s*:)\s+/iu;
 
@@ -191,6 +193,28 @@ const PREAMBLE_WORDS = new Set(
     .split(/\s+/),
 );
 
+// A comma-part that is not address at all: a delivery time said in the same breath ("Kal shaam ko
+// aana", "come tomorrow evening if you can") or a complaint about the address ("aur address galat likha hai").
+const TIME_WORD = /\b(?:kal|aaj|parso|tomorrow|today|tonight|subah|shaam|sham|dopahar|morning|evening|afternoon)\b|(?<![\p{L}\p{M}])(?:कल|आज|परसों|सुबह|शाम|दोपहर|நாளை|இன்று|காலை|மாலை|சாயங்காலம்)(?![\p{L}\p{M}])/iu;
+const PREAMBLE_EXTRA = new Set("aur likha likhi likhaa hua hui gaya gayi diya tha thi galti se aapne aapke wrongly written mentioned there".split(" "));
+
+function notAddressPart(part: string): boolean {
+  if (/\d/.test(part) || STREET_WORDS.test(part) || /\b(near|landmark|opp(osite)?)\b|paas|के\s*पास|அருகில்/iu.test(part)) return false;
+  if (TIME_WORD.test(part)) return true;
+  const words = part.toLowerCase().split(/[^\p{L}\p{M}']+/u).filter(Boolean);
+  return words.length > 0 && words.every((w) => PREAMBLE_WORDS.has(w) || PREAMBLE_EXTRA.has(w));
+}
+
+// An inline fix inside a full address: "flat 4B, not 3B", "flat 4 hai 3 nahi". The new value stays.
+const LEADING_NOT = /^(?:not|instead\s+of|na\s+ki|nahi\s+ki)\s+[\p{L}\p{N}/-]+\s*/iu;
+const HAI_NAHI = /^(.*?\S)\s+(?:hai|h|है)\s+[\p{L}\p{N}/-]+\s+(?:nahi|nahin|nhi|नहीं)$/iu;
+
+/** Splits an address into parts at commas and sentence stops, keeping "No. 12" and "Dr. Ambedkar Road" whole. */
+function addressParts(t: string): string[] {
+  const protectedT = t.replace(/\b(no|h\.no|nr|opp|st|rd|apt|bldg|blk|flat|dr|mr|mrs|ms|sri|shri|smt|sec|ph|ave|plot)\./giu, "$1\u0000");
+  return protectedT.split(/[,،]|[.।!?](?=\s|$)/u).map((x) => x.replace(/\u0000/g, "."));
+}
+
 function cleanPart(p: string): string {
   return p.replace(/^[\s,.;:\-–]+|[\s,.;:\-–।]+$/gu, "").trim();
 }
@@ -221,9 +245,14 @@ export function parseAddress(text: string): ParsedAddress {
   const landmarks: string[] = [];
   let city: string | null = null;
 
-  for (const raw of t.split(/[,،]/)) {
+  for (const raw of addressParts(t)) {
     let part = cleanPart(raw);
     if (!part) continue;
+    part = cleanPart(part.replace(LEADING_NOT, ""));
+    if (!part) continue;
+    const fix = HAI_NAHI.exec(part);
+    if (fix) part = cleanPart(fix[1]);
+    if (notAddressPart(part)) continue;
     // "Shanti Apartments near SBI ATM" in one comma-part.
     const inline = INLINE_NEAR.exec(part);
     if (inline && inline.index > 0) {
@@ -234,6 +263,10 @@ export function parseAddress(text: string): ParsedAddress {
       continue;
     }
     let m: RegExpExecArray | null;
+    if ((m = NEAR_LEAD.exec(part))) {
+      landmarks.push(cleanPart(m[1]));
+      continue;
+    }
     if ((m = NEAR_PREFIX.exec(part))) {
       landmarks.push(cleanPart(m[1]));
       continue;
