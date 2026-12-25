@@ -68,3 +68,37 @@ describe("side questions real callers ask", () => {
     expect(nlu(t).askBot).toBe(true);
   });
 });
+
+describe("asks for a senior or a person, in every language", () => {
+  const nlu = (t: string) => understand(t, { openQuestion: "slot", goal: null });
+  it.each([
+    "I don't want to talk to a machine. Get me your senior.",
+    "This is the third time. Connect me to your supervisor.",
+    "Senior se baat karao mujhe",
+    "तीसरी बार हो रहा है ये, किसी सीनियर से बात कराओ।",
+    "मैनेजर से बात करवाइए",
+    "எனக்கு ஒரு மனுஷங்க கிட்ட பேசணும், பாட் வேண்டாம்.",
+    "மேனேஜர் கிட்ட பேசணும்",
+  ])("'%s' asks for a person", (t) => expect(nlu(t).askHuman).toBe(true));
+
+  it("the Tamil 'I want a person, not a bot' hands off; it is not a refusal of the parcel", async () => {
+    const r = await run(makeCtx("CUSTOMER_NOT_REACHABLE", { now: MON_10, preferredLanguage: "ta" }), ["எனக்கு ஒரு மனுஷங்க கிட்ட பேசணும், பாட் வேண்டாம்."]);
+    expect(r.state.phase).toBe("handed_off");
+    expect(r.state.pending).toBeUndefined();
+  });
+});
+
+describe("STOP in Hindi and Tamil, said the way people say it", () => {
+  const nlu = (t: string) => understand(t, { openQuestion: "slot", goal: null });
+  it.each(["मुझे दोबारा मैसेज मत करना, बंद करो ये सब।", "दोबारा कॉल मत करना", "dobara call mat karna", "இனிமே கால் பண்ணாதீங்க", "Don't call me again."])("'%s' opts out", (t) => expect(nlu(t).optOut).toBe(true));
+  it.each(["अभी कॉल मत करो, बाद में", "abhi call mat karo, baad mein", "stop calling me, deliver tomorrow"])("'%s' is not an opt-out", (t) => expect(nlu(t).optOut).toBe(false));
+});
+
+describe("'bakwas service' is a complaint about us, not abuse to close on", () => {
+  it("the first reply 'teesri baar ho raha hai, bakwas service hai tumhari' gets an apology and carries on", async () => {
+    const r = await run(makeCtx("CUSTOMER_NOT_REACHABLE", { now: MON_10, preferredLanguage: "hinglish" }), ["Teesri baar ho raha hai yaar, bakwas service hai tumhari."]);
+    expect(types(r.last)).not.toContain("closed_abuse");
+    expect(r.state.phase).not.toBe("closed");
+    expect(types(r.last)).toContain("complaint_acknowledged");
+  });
+});

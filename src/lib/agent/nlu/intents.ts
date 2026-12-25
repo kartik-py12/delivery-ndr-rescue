@@ -27,6 +27,12 @@ const OPT_OUT: RegExp[] = [
   /अनसब्सक्राइब/u,
   /(மெசேஜ\S*|செய்தி\S*)\s*(இனி\s*)?(அனுப்ப\s*)?(வேண்டாம்|அனுப்பாதீர்கள்|அனுப்பாதே|அனுப்பாதீங்க)/u,
   /மெசேஜ்\s*அனுப்புவதை\s*நிறுத்து/u,
+  // "मैसेज मत करना", and a call opt-out only with "again / ever" ("abhi call mat karo" is "not now").
+  /(मैसेज|मेसेज|संदेश)\s*(मत|ना|न)\s*करना/u,
+  /(दोबारा|फिर\s*से|कभी|आगे\s*से)\s*(कॉल|फ़ोन|फोन|मैसेज|मेसेज)\s*(मत|ना|न)\s*(करना|करो|कीजिए|करें)/u,
+  /\b(dobara|dubara|phir\s+se|fir\s+se|kabhi|aage\s+se)\s+(call|phone|message|msg)\s+(mat|na|nahi)\s+(karna|karo|kijiye|karein)\b/i,
+  /\b(don'?t|do not|dont|never)\s+(call|phone|ring)\s+(me\s+)?(again|anymore|ever)\b|\bnever\s+call\s+me\b/i,
+  /(இனிமே|இனிமேல்|இனி)\s*(கால்|போன்|மெசேஜ்)\S*\s*(பண்ணாதீங்க|பண்ணாதே|செய்யாதீர்கள்|பண்ண\s*வேண்டாம்)/u,
 ];
 export function isOptOut(text: string): boolean {
   return OPT_OUT_WHOLE.test(bare(text)) || any(L(text), OPT_OUT);
@@ -41,8 +47,16 @@ const ABUSE: RegExp[] = [
   /बेकार|पागल|बकवास|बेवकूफ़?|मूर्ख|गधे|नालायक|कमीने|घटिया|फालतू|निकम्मे|परेशान\s*मत\s*करो|दिमाग\s*मत\s*खाओ|तंग\s*मत\s*करो|भाड़\s*में\s*जाओ/u,
   /பயனற்ற|முட்டாள்|மோசமான|லூசு|கேவலம்|தொல்லை\s*செய்யாதீர்கள்|தொல்லை\s*பண்ணாதீங்க|நாசமா|அறிவில்லை|மடையன்/u,
 ];
+// "Bakwas service", "useless service", "ghatiya delivery": an insult to the service is a complaint about
+// us, not abuse at a person. It is taken out before the abuse check and counted as a complaint.
+const SERVICE_INSULT = /\b(bakwas|bakwaas|bekaar|bekar|ghatiya|faltu|useless|worst|pathetic|rubbish|hopeless|nonsense|terrible|bad)\s+(service|delivery|courier|company|system)\b|\b(service|delivery|courier)\s+(is\s+|hai\s+|bhi\s+)?(so\s+|itni\s+|bahut\s+)?(bakwas|bakwaas|bekaar|bekar|ghatiya|faltu|useless|worst|pathetic|rubbish|hopeless)\b|(बकवास|बेकार|घटिया|फालतू)\s*(सर्विस|सेवा|डिलीवरी|कूरियर)|(सर्विस|सेवा|डिलीवरी)\s*(है\s*)?(बहुत\s*)?(बकवास|बेकार|घटिया)/giu;
+const withoutServiceInsult = (t: string) => t.replace(SERVICE_INSULT, " ");
+export function insultsService(text: string): boolean {
+  return new RegExp(SERVICE_INSULT.source, "iu").test(L(text));
+}
+
 export function isAbuse(text: string, brand?: string): boolean {
-  let t = L(text);
+  let t = withoutServiceInsult(L(text));
   // "Bewakoof" is also a brand name: don't read the brand as an insult.
   if (brand) t = t.split(brand.toLowerCase()).join(" ");
   return any(t, ABUSE) || any(t, SEVERE_ABUSE) || (/\bbewakoof\b/i.test(t) && !(brand ?? "").toLowerCase().includes("bewakoof"));
@@ -72,7 +86,7 @@ export type AbuseLevel = "severe" | "dismissive" | "mild";
 
 /** null when the message holds no abuse the rules know. */
 export function abuseLevel(text: string, brand?: string): AbuseLevel | null {
-  let t = L(text);
+  let t = withoutServiceInsult(L(text));
   if (brand) t = t.split(brand.toLowerCase()).join(" ");
   if (any(t, SEVERE_ABUSE)) return "severe";
   if (!isAbuse(text, brand)) return null;
@@ -116,6 +130,11 @@ const ASK_HUMAN: RegExp[] = [
   /\b(insaan|insan|agent|executive|kisi|banda|aadmi)\s+se\s+baat\b/i,
   /(इंसान|एजेंट|किसी|आदमी|व्यक्ति)\s*से\s*बात|कॉल\s*(करो|कीजिए|करें)|फ़ोन\s*(करो|कीजिए)/u,
   /மனிதரிடம்|ஏஜென்ட்|யாரிடமாவது\s*பேச|கால்\s*(பண்ணுங்க|செய்யுங்கள்)|அழையுங்கள்/u,
+  // 6: a senior, supervisor or manager ("get me your senior", "किसी सीनियर से बात कराओ").
+  /\b(get|give|put|connect|transfer)\s+(me\s+)?(to\s+|with\s+)?(your|a|the|some)?\s*(senior|supervisor|manager|boss|superior|higher\s+authority|someone\s+senior)\b|\b(talk|speak)\s+(to|with)\s+(your|a|the)?\s*(supervisor|senior|boss|superior)\b|\b(senior|supervisor|manager|boss)\s+se\s+baat\b/i,
+  /(सीनियर|मैनेजर|सुपरवाइज़र|सुपरवाइजर|बड़े\s*अधिकारी|अधिकारी)\s*से\s*बात/u,
+  // 8: Tamil, spoken: "மனுஷங்க கிட்ட பேசணும்", "மேனேஜர் கிட்ட".
+  /(மனுஷங்க|மனுஷன்|மனிதர்|ஆள்|மேனேஜர்|சீனியர்|அதிகாரி)\S*\s*(கிட்ட|கிட்டே|இடம்)\s*பேச|\b(manushanga|manushan|manager|senior)\s+kitta\s+pesa/iu,
 ];
 // "Will the courier call me before coming?", "courier aane se pehle call karega na?": a question about
 // the next attempt, answered honestly; not an ask to talk to a person.
@@ -137,7 +156,7 @@ export function isAskHuman(text: string): boolean {
   // "Will the courier call me?": only an explicit ask for a person counts.
   if (isCourierCallQuestion(t)) return any(t, [ASK_HUMAN[0], ASK_HUMAN[1], ASK_HUMAN[3]]);
   // "you didn't even call me": in a complaint, only an explicit ask for a person counts.
-  if (isComplaint(t)) return any(t, [ASK_HUMAN[0], ASK_HUMAN[1], ASK_HUMAN[3], ASK_HUMAN[4], ASK_HUMAN[5]]) && !/\b(didn'?t|did not|never|not even|nobody|no one)\s+(even\s+)?(call|phone)/i.test(t);
+  if (isComplaint(t)) return any(t, [ASK_HUMAN[0], ASK_HUMAN[1], ASK_HUMAN[3], ASK_HUMAN[4], ASK_HUMAN[5], ...ASK_HUMAN.slice(6)]) && !/\b(didn'?t|did not|never|not even|nobody|no one)\s+(even\s+)?(call|phone)/i.test(t);
   return true;
 }
 
@@ -220,7 +239,7 @@ const COMPLAINT: RegExp[] = [
 ];
 export function isComplaint(text: string): boolean {
   // "I never refused it": the courier's note was wrong, which is a complaint about the attempt.
-  return any(L(text), COMPLAINT) || neverRefused(text);
+  return any(L(text), COMPLAINT) || neverRefused(text) || insultsService(text);
 }
 
 // ---------- questions about the order itself ----------
