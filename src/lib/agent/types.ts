@@ -93,6 +93,14 @@ export interface AgentState {
   writeDone: boolean;
   /** An apology for a complaint was already given in this conversation (not repeated word for word). */
   apologized?: boolean;
+  /** Abusive turns so far: a mild insult is apologised for once; the third abusive turn closes. */
+  abuseTurns?: number;
+  /** "Why are you calling?" was already answered once (a second ask gets other words). */
+  whyAnswered?: boolean;
+  /** The customer said no to the earliest slot: a repeated day question doesn't offer it again. */
+  earliestDeclined?: boolean;
+  /** Short hash of the last question asked, so the next turn never asks it again word for word (no text, no PII). */
+  lastAsk?: string;
   /** A write the TMS could not take right now; the service retries it in the background. */
   pendingWrite?: PendingAction;
   outcome?: Outcome;

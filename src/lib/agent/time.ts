@@ -62,10 +62,16 @@ export function dayInfo(now: Date, offset: number): IstDay {
   };
 }
 
+/**
+ * Today's slot stops being offered this many minutes before it ends: a courier can't be routed to
+ * a slot that is almost over (19:25 is too late for "evening, 4-8 PM"). One number, so ops can tune it.
+ */
+export const SLOT_LEAD_MIN = 90;
+
 export function slotOpen(now: Date, offset: number, slot: Slot): boolean {
   if (offset > 0) return true;
   if (offset < 0) return false;
-  return istMinutes(now) < SLOT_END_MIN[slot];
+  return istMinutes(now) < SLOT_END_MIN[slot] - SLOT_LEAD_MIN;
 }
 
 export function openSlots(now: Date, offset: number, r: DayRules = DEFAULT_DAY_RULES): Slot[] {

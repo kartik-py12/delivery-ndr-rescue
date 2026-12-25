@@ -206,7 +206,7 @@ function intentsOf(u: Understanding): Intent[] {
   if (u.hedge) out.push("hedge");
   if (u.complaint) out.push("complaint");
   if (u.orderQuestion) out.push("order_question");
-  return out.length || u.hubPickup || u.whyContact ? out : ["unclear"];
+  return out.length || u.hubPickup || u.whyContact || u.excuse || u.asap ? out : ["unclear"];
 }
 
 const EN_FUNCTION_WORDS = new Set(
@@ -249,7 +249,8 @@ export function arbitrate(u: Understanding, r: LlmUnderstanding, ctx: Arbitratio
 
   // Meaning from the LLM (rules flag kept only when the LLM is unsure).
   const pick = (llm: boolean, rules: boolean) => llm || (!sure && rules);
-  m.abuse = pick(r.abuse, u.abuse) || abuseNotStop;
+  // Severe abuse the rules found (slurs, threats, strong profanity) stands whatever the model says.
+  m.abuse = pick(r.abuse, u.abuse) || abuseNotStop || u.abuseLevel === "severe";
   m.askHuman = pick(r.asksHuman, u.askHuman);
   m.askBot = r.asksBot || u.askBot;
   m.discountAsk = pick(r.discountAsk, u.discountAsk);
@@ -270,8 +271,12 @@ export function arbitrate(u: Understanding, r: LlmUnderstanding, ctx: Arbitratio
   // Safety flags are OR-ed: a hedge from either reader blocks a yes (and any write this turn);
   // a complaint from either reader gets an apology first.
   m.hedge = u.hedge || !!r.hedge;
-  m.complaint = u.complaint || !!r.complaint;
-  m.orderQuestion = u.orderQuestion || !!r.orderQuestion;
+  // ...except that an excuse ("I was in a meeting, couldn't pick up") or a confused "why are you
+  // calling?" is not a complaint when the rules see no blame in it: no apology for our fault there.
+  m.complaint = u.complaint || (!!r.complaint && !u.excuse && !u.whyContact);
+  if (r.complaint && !m.complaint) notes.push(u.excuse ? "complaint_is_excuse" : "complaint_is_why_contact");
+  // "Kitni jaldi la sakte ho? Kya din tha?" asks for the earliest day, answered by the read-back itself.
+  m.orderQuestion = u.orderQuestion || (!!r.orderQuestion && !u.asap);
   if (m.orderQuestion && m.offTopic && !r.offTopic) m.offTopic = false;
   // "Can I pick it up from your hub?" is a question about the delivery, answered honestly: not
   // off-topic, and not a request for a person unless the rules also heard one.

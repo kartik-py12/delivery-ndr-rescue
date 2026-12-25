@@ -1087,3 +1087,89 @@ export function whyContact(p: Persona, reason: string): string {
       return `இது Dellivery, ${p.brand} நிறுவனத்தின் உங்கள் ${p.item}-ஐ டெலிவரி செய்கிறோம். ${why} ${offerHelp("ta")}`;
   }
 }
+
+/** Asked again "why are you calling?": why we call at all, in other words than the first answer. */
+export function whyContactAgain(lang: Lang): string {
+  switch (lang) {
+    case "en":
+      return "When a delivery doesn't go through, we call to fix a time that suits you, so the next try reaches you.";
+    case "hinglish":
+      return "Jab delivery nahi ho paati, hum call karke aapke hisaab se time fix karte hain, taaki agli baar delivery ho jaye.";
+    case "hi":
+      return "जब डिलीवरी नहीं हो पाती, तो हम आपकी सुविधा का समय तय करने के लिए संपर्क करते हैं, ताकि अगली बार डिलीवरी हो जाए।";
+    case "ta":
+      return "டெலிவரி நடக்காதபோது, அடுத்த முறை உங்களை அடைய, உங்களுக்கு வசதியான நேரத்தை முடிவு செய்யத் தொடர்பு கொள்கிறோம்.";
+  }
+}
+
+// ---------------- earliest slot, excuses, frustration ----------------
+
+/** "As soon as possible": the earliest bookable slot, as a read-back that waits for a yes. */
+export function confirmEarliest(lang: Lang, day: string, slot: string, voice = false): string {
+  switch (lang) {
+    case "en":
+      return `The earliest we can come is ${day}, ${slot}. Shall I book it?${voice ? "" : " Reply Yes to confirm, or tell me another day."}`;
+    case "hinglish":
+      return `Sabse jaldi hum ${day}, ${slot} mein aa sakte hain. Book kar dein?${voice ? "" : " Haan likhiye, ya koi aur din bataiye."}`;
+    case "hi":
+      return `सबसे जल्दी हम ${day} को ${slot} आ सकते हैं। क्या यह बुक कर दें?${voice ? "" : ` पुष्टि के लिए "हाँ" लिखें, या कोई और दिन बताइए।`}`;
+    case "ta":
+      return `நாங்கள் மிக விரைவில் வரக்கூடியது ${day}, ${slot}. முன்பதிவு செய்யலாமா?${voice ? "" : ` உறுதிசெய்ய "ஆம்" என்று பதிலளியுங்கள், அல்லது வேறு நாளைச் சொல்லுங்கள்.`}`;
+  }
+}
+
+/** The same read-back in other words, so the customer never hears one question twice in a row. */
+export function confirmAgain(lang: Lang, day: string, slot: string, voice = false, earliest = false): string {
+  switch (lang) {
+    case "en":
+      return `${earliest ? `Yes, the earliest is ${day}, ${slot}.` : `So that's ${day}, ${slot}.`} Shall I go ahead and book it?${voice ? "" : " Reply Yes, or tell me another day."}`;
+    case "hinglish":
+      return `${earliest ? `Ji, sabse jaldi ${day}, ${slot} hi hai.` : `Toh ${day}, ${slot}.`} Ise book kar dein?${voice ? "" : " Haan likhiye, ya koi aur din bataiye."}`;
+    case "hi":
+      return `${earliest ? `जी, सबसे जल्दी ${day}, ${slot} ही है।` : `तो ${day}, ${slot}।`} इसे बुक कर दें?${voice ? "" : ` "हाँ" लिखें, या कोई और दिन बताइए।`}`;
+    case "ta":
+      return `${earliest ? `ஆம், மிக விரைவான நேரம் ${day}, ${slot}.` : `அப்படியென்றால் ${day}, ${slot}.`} இதை முன்பதிவு செய்யலாமா?${voice ? "" : ` "ஆம்" என்று சொல்லுங்கள், அல்லது வேறு நாளைச் சொல்லுங்கள்.`}`;
+  }
+}
+
+/** "I was in a meeting, couldn't pick up": no apology for our fault, no blame, just understanding. */
+export function excuseAck(lang: Lang): string {
+  switch (lang) {
+    case "en":
+      return "No problem, that happens.";
+    case "hinglish":
+      return "Koi baat nahi, aisa ho jata hai.";
+    case "hi":
+      return "कोई बात नहीं, ऐसा हो जाता है।";
+    case "ta":
+      return "பரவாயில்லை, அப்படி நடப்பது சகஜம்.";
+  }
+}
+
+/** Once, after a mild insult at the bot ("are you dumb?"): short, then straight back to the point. */
+export function abuseSorry(lang: Lang): string {
+  switch (lang) {
+    case "en":
+      return "Sorry about that.";
+    case "hinglish":
+      return "Sorry, maafi chahte hain.";
+    case "hi":
+      return "माफ़ कीजिए।";
+    case "ta":
+      return "மன்னிக்கவும்.";
+  }
+}
+
+/** "I need it delivered" while a slot waits for a yes: we heard them, then the read-back. */
+export function willDeliver(lang: Lang): string {
+  switch (lang) {
+    case "en":
+      return "Sure, we'll get it to you.";
+    case "hinglish":
+      return "Bilkul, hum ise aap tak pahunchayenge.";
+    case "hi":
+      return "बिल्कुल, हम इसे आप तक पहुँचाएँगे।";
+    case "ta":
+      return "சரி, இதை உங்களிடம் கொண்டு வந்து தருவோம்.";
+  }
+}

@@ -6,8 +6,11 @@ import type { Slot } from "@/lib/tms/types";
 import type { Goal, Intent, OpenQuestion } from "../types";
 import { extractPincode, looksLikeAddress, parseAddress, parseCorrection, saysNoLandmark, type AddressCorrection, type ParsedAddress } from "./address";
 import {
+  abuseLevel,
   acceptsDelivery,
   isAbuse,
+  isAsap,
+  isExcuse,
   isAskBot,
   isAskHuman,
   isChangeRequest,
@@ -27,6 +30,7 @@ import {
   refusal,
   wantsPrepaid,
   yesNo,
+  type AbuseLevel,
   type Refusal,
 } from "./intents";
 import { detectLanguage } from "./lang";
@@ -75,6 +79,12 @@ export interface Understanding {
   whyContact?: boolean;
   /** Blames the courier or the service ("delivery wale ka phone hi nahi aya"): apologise first. */
   complaint: boolean;
+  /** Explains why they missed the courier ("I was in a meeting, couldn't pick up"): not a complaint, not a no. */
+  excuse?: boolean;
+  /** "As soon as possible", "kitni jaldi aa sakte ho?": the earliest bookable slot, read back. */
+  asap?: boolean;
+  /** How bad the abuse is, by the rules (null when the rules see none; the model may still flag abuse). */
+  abuseLevel?: AbuseLevel | null;
   /** In the address flow, a fix to one piece already given ("Flat 17 not 7"); the engine applies it to the draft. */
   correction?: AddressCorrection | null;
   /** Wants to change the delivery address, whether or not the pieces came with it ("address change karna hai"). */
@@ -120,10 +130,13 @@ export function understand(text: string, ctx: NluContext): Understanding {
   const yn = yesNo(t);
   const hedge = isHedge(t);
   const complaint = isComplaint(t);
+  const excuse = !complaint && isExcuse(t);
+  // An address flow has no use for "ASAP" ("nearest landmark"), and a hedge ("I'll tell you asap") is not a choice.
+  const asap = !addressy && !inAddressFlow && !hedge && isAsap(t);
   // A complaint is a story, not an answer: the "nahi" in "phone hi nahi aya" is not a no, and a
   // "kya baat hui?" is not small talk. A short "no" next to a complaint still counts.
   const storyWords = latinTokens(t).length + (t.match(/[\u0900-\u0BFF]+/gu) ?? []).length;
-  if (complaint && storyWords > 3) {
+  if ((complaint || excuse || asap) && storyWords > 3) {
     // Keep a yes only when the message opens with it ("ya send it. and your guy never called").
     const opening = t.split(/[.,!?;\n।]/u)[0].split(/\s+/).slice(0, 3).join(" ");
     yn.yes = yn.yes && yesNo(opening).yes;
@@ -155,6 +168,9 @@ export function understand(text: string, ctx: NluContext): Understanding {
     addressChange: wantsAddressChange(t),
     hedge,
     complaint,
+    excuse,
+    asap,
+    abuseLevel: abuseLevel(t, ctx.brand),
     orderQuestion: isOrderQuestion(t),
     hubPickup: isHubPickup(t),
     whyContact: isWhyContact(t),
@@ -194,18 +210,19 @@ export function understand(text: string, ctx: NluContext): Understanding {
     const i = intents.indexOf("off_topic");
     if (i >= 0) intents.splice(i, 1);
   }
-  if (u.hubPickup || u.whyContact) {
+  if (u.hubPickup || u.whyContact || excuse || asap) {
     u.offTopic = false;
     const i = intents.indexOf("off_topic");
     if (i >= 0) intents.splice(i, 1);
   }
   if (u.hedge) intents.push("hedge");
   if (u.complaint) intents.push("complaint");
-  if (intents.length === 0 && !u.hubPickup && !u.whyContact && looksLikeQuestion(t)) {
+  const answered = u.hubPickup || u.whyContact || excuse || asap;
+  if (intents.length === 0 && !answered && looksLikeQuestion(t)) {
     u.offTopic = true;
     intents.push("off_topic");
     u.confidence = 0.6;
-  } else if (intents.length === 0 && !u.hubPickup && !u.whyContact) {
+  } else if (intents.length === 0 && !answered) {
     intents.push("unclear");
     u.confidence = 0.2;
   } else {

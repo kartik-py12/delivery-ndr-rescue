@@ -15,6 +15,7 @@ import { applyCorrection, hasHouseNumber, isAddressish, isCompleteLine1, underst
 import { isStrongHedge, type Refusal } from "./nlu/intents";
 import * as T from "./templates";
 import { allowedOffsets, dayInfo, dayRulesFor, offsetForDate, offsetForWeekday, openSlots, resolveRequest, type DayRules } from "./time";
+import { latinTokens } from "./nlu/text";
 import type {
   AgentContext,
   AgentPorts,
@@ -139,7 +140,36 @@ function dayRefToOffset(ctx: AgentContext, ref: DayRef): number | null {
 }
 
 function actionable(u: Understanding): boolean {
-  return !!(u.day || u.slot || u.prepaid || u.refusal || (u.address && (isAddressish(u.address.line1) || u.address.pincode)));
+  return !!(u.day || u.slot || u.asap || u.prepaid || u.refusal || (u.address && (isAddressish(u.address.line1) || u.address.pincode)));
+}
+
+/** Words in a message, in any script (a long story with a stray "haan" is not a yes to a read-back). */
+function wordCount(text: string): number {
+  return latinTokens(text).length + (text.match(/[\u0900-\u0BFF]+/gu) ?? []).length;
+}
+
+/** A short hash of a question's text: enough to tell "the same words again", with no text kept in the state. */
+function askKey(text: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+  return (h >>> 0).toString(36);
+}
+
+const SLOT_QUESTIONS: OpenQuestion[] = ["slot", "time_for_day", "day_for_slot"];
+
+/** The first bookable slot: on `day` when it has one, else the first day in the window; `slot` narrows it. */
+function earliestSlot(ctx: AgentContext, day?: number, slot?: Slot): { offset: number; slot: Slot } | null {
+  const r = rules(ctx);
+  const fit = (o: number) => openSlots(ctx.now, o, r).find((x) => !slot || x === slot);
+  if (day !== undefined && day >= 0 && day <= r.maxOffset) {
+    const x = fit(day);
+    if (x) return { offset: day, slot: x };
+  }
+  for (let o = 0; o <= r.maxOffset; o++) {
+    const x = fit(o);
+    if (x) return { offset: o, slot: x };
+  }
+  return null;
 }
 
 function initialState(lang: Lang): AgentState {
@@ -180,6 +210,10 @@ class Turn {
   repeatComplaint = false;
   /** The turn's replies may be reworded by the model (not for STOP, abuse closes or hand-offs before reading). */
   composable = false;
+  /** The question the previous turn asked (askKey), to avoid asking it again in the same words. */
+  prevAsk?: string;
+  /** A mild insult was let through this turn: its restated question is not "sorry, I didn't get that". */
+  abuseTolerated = false;
 
   constructor(
     readonly ctx: AgentContext,
@@ -220,10 +254,24 @@ class Turn {
     return r.text;
   }
 
-  ask(q: OpenQuestion, text: string): void {
+  /**
+   * Asks `text` (which holds the bare question `core`, maybe after a lead-in). When `core` is the very
+   * question the previous turn asked, it is never repeated word for word: a day/time question becomes
+   * the earliest-slot offer, a read-back gets other words.
+   */
+  ask(q: OpenQuestion, text: string, core: string = text): void {
+    if (this.prevAsk && askKey(core) === this.prevAsk) {
+      const alt = rephrase(this, q);
+      if (alt) {
+        text = text.includes(core) ? text.replace(core, alt.core) : `${text} ${alt.core}`;
+        core = alt.core;
+        q = alt.q;
+      }
+    }
     this.s.openQuestion = q;
     // Only a restated read-back keeps us waiting for a yes; any other question means we're collecting again.
     if (q !== "confirm" || !this.s.pending) this.s.phase = "collecting";
+    this.s.lastAsk = askKey(core);
     this.say(text);
   }
 
@@ -350,12 +398,62 @@ function handOff(t: Turn, reason: string, text: string | null): void {
 
 // ---------------------------------------------------------------- goals
 
-function propose(t: Turn, p: PendingAction, text: string): void {
+function propose(t: Turn, p: PendingAction, text: string, core: string = text): void {
   t.s.pending = p;
   t.s.phase = "awaiting_confirmation";
   t.s.openQuestion = "confirm";
+  if (t.prevAsk && askKey(core) === t.prevAsk && p.type === "reattempt") {
+    const again = confirmAgainText(t, p);
+    text = text.includes(core) ? text.replace(core, again) : again;
+    core = again;
+  }
+  t.s.lastAsk = askKey(core);
   t.decide("confirmation_requested", { action: p });
   t.say(text);
+}
+
+function isEarliest(t: Turn, p: { dayOffset: number; slot: Slot }): boolean {
+  const e = earliestSlot(t.ctx);
+  return !!e && e.offset === p.dayOffset && e.slot === p.slot;
+}
+
+function confirmEarliestText(t: Turn, offset: number, slot: Slot): string {
+  return T.confirmEarliest(t.lang, T.dayLabel(t.ctx.now, offset, t.lang), T.slotLabel(slot, t.lang, onCall(t.ctx)), onCall(t.ctx));
+}
+
+function confirmAgainText(t: Turn, p: Extract<PendingAction, { type: "reattempt" }>): string {
+  return T.confirmAgain(t.lang, T.dayLabel(t.ctx.now, p.dayOffset, t.lang), T.slotLabel(p.slot, t.lang, onCall(t.ctx)), onCall(t.ctx), isEarliest(t, p));
+}
+
+/** Offers the earliest bookable slot as a read-back (on `day` when it has one). False when no day in the window can take one. */
+function offerEarliest(t: Turn, why: string, day?: number, slot?: Slot, lead = ""): boolean {
+  const e = earliestSlot(t.ctx, day, slot);
+  if (!e) return false;
+  t.s.goal = "reattempt";
+  t.s.draft = { dayOffset: e.offset, slot: e.slot };
+  t.decide("earliest_offered", { why, dayOffset: e.offset, slot: e.slot, date: dayInfo(t.ctx.now, e.offset).iso });
+  const core = confirmEarliestText(t, e.offset, e.slot);
+  propose(t, pendingReattempt(t, e.offset, e.slot), lead ? `${lead} ${core}` : core, core);
+  return true;
+}
+
+/** Other words for a question about to be repeated, or null to keep it. May turn a day question into a read-back. */
+function rephrase(t: Turn, q: OpenQuestion): { q: OpenQuestion; core: string } | null {
+  const { ctx, s } = t;
+  if (SLOT_QUESTIONS.includes(q) && allowed(ctx, "reattempt") && !s.earliestDeclined) {
+    const e = earliestSlot(ctx, q === "time_for_day" ? s.draft.dayOffset : undefined, q === "day_for_slot" ? s.draft.slot : undefined);
+    if (!e) return null;
+    const p = pendingReattempt(t, e.offset, e.slot);
+    s.goal = "reattempt";
+    s.draft = { dayOffset: e.offset, slot: e.slot };
+    s.pending = p;
+    s.phase = "awaiting_confirmation";
+    t.decide("earliest_offered", { why: "question_repeated", dayOffset: e.offset, slot: e.slot, date: dayInfo(ctx.now, e.offset).iso });
+    t.decide("confirmation_requested", { action: p });
+    return { q: "confirm", core: confirmEarliestText(t, e.offset, e.slot) };
+  }
+  if (q === "confirm" && s.pending?.type === "reattempt") return { q, core: confirmAgainText(t, s.pending) };
+  return null;
 }
 
 function pendingReattempt(t: Turn, offset: number, slot: Slot): PendingAction {
@@ -383,6 +481,19 @@ function reattemptFlow(t: Turn, u: Understanding, prefix: string[] = []): void {
     t.ask(q, text);
   };
 
+  const r = rules(ctx);
+  // "As soon as possible" (maybe "tomorrow, as early as you can" or "earliest evening"): the first
+  // bookable slot, read back. A day that can't take one (today, after its last slot) is said so first.
+  if (u.asap && !(u.day && u.slot)) {
+    let lead = "";
+    if (u.day && offset !== undefined && !openSlots(ctx.now, offset, r).some((x) => !u.slot || x === u.slot)) {
+      const res = resolveRequest(ctx.now, offset, u.slot ?? null, r);
+      if (!res.ok) lead = T.dayProblem(lang, res.problem, r.maxOffset);
+    }
+    for (const x of prefix) t.say(x);
+    if (offerEarliest(t, "asap", offset, u.slot ?? undefined, lead)) return;
+    return handOff(t, "no_valid_day", `${T.dayProblem(lang, "beyond_window", r.maxOffset)} ${T.handoffGeneric(lang, t.p.ops)}`);
+  }
   if (offset === undefined) {
     if (slot) {
       s.draft.slot = slot;
@@ -390,8 +501,12 @@ function reattemptFlow(t: Turn, u: Understanding, prefix: string[] = []): void {
     }
     return say("slot", T.askSlot(lang, slotMenu(ctx, lang)));
   }
-  const r = rules(ctx);
   if (!slot && u.anySlot) slot = openSlots(ctx.now, offset, r)[0];
+  // One slot left on that day (late in the day, or a brand with one slot): read it back, don't ask "evening?".
+  if (!slot) {
+    const open = openSlots(ctx.now, offset, r);
+    if (open.length === 1) slot = open[0];
+  }
 
   const res = resolveRequest(ctx.now, offset, slot ?? null, r);
   if (res.ok) {
@@ -419,8 +534,14 @@ function reattemptFlow(t: Turn, u: Understanding, prefix: string[] = []): void {
     for (const x of prefix) t.say(x);
     return propose(t, pendingReattempt(t, sug.offset, sug.slot), `${problem} ${T.proposeSlot(lang, T.dayLabel(ctx.now, sug.offset, lang), T.slotLabel(sug.slot, lang))}`);
   }
+  const sugOpen = openSlots(ctx.now, sug.offset, r);
+  if (sugOpen.length === 1) {
+    s.draft = { dayOffset: sug.offset, slot: sugOpen[0] };
+    for (const x of prefix) t.say(x);
+    return propose(t, pendingReattempt(t, sug.offset, sugOpen[0]), `${problem} ${T.proposeSlot(lang, T.dayLabel(ctx.now, sug.offset, lang), T.slotLabel(sugOpen[0], lang))}`);
+  }
   s.draft = { dayOffset: sug.offset };
-  return say("time_for_day", `${problem} ${T.proposeDay(lang, T.dayLabel(ctx.now, sug.offset, lang), slotList(ctx, openSlots(ctx.now, sug.offset, r), lang))}`);
+  return say("time_for_day", `${problem} ${T.proposeDay(lang, T.dayLabel(ctx.now, sug.offset, lang), slotList(ctx, sugOpen, lang))}`);
 }
 
 function startRto(t: Turn, r: Refusal, prefix: string[] = []): void {
@@ -658,7 +779,7 @@ async function handleConfirmation(t: Turn, u: Understanding, ports: AgentPorts, 
   if (p.type === "rto") {
     const insists = strongRefusal || (u.refusal && !u.refusal.strong && !isBareWord(u));
     if (insists || (u.yes && !u.no && !newSlot)) return execute(t, ports, prefix);
-    if (newSlot || u.accept) {
+    if (newSlot || u.accept || u.asap) {
       s.pending = undefined;
       s.goal = "reattempt";
       return reattemptFlow(t, u, [...prefix, T.keepOrder(lang)]);
@@ -690,15 +811,37 @@ async function handleConfirmation(t: Turn, u: Understanding, ports: AgentPorts, 
 
   if (p.type === "reattempt") {
     if (newSlot) {
-      s.draft = { dayOffset: p.dayOffset, slot: p.slot };
+      // "Today, as soon as you can": the slot waiting here doesn't carry over to the new ask.
+      s.draft = u.asap ? {} : { dayOffset: p.dayOffset, slot: p.slot };
       return reattemptFlow(t, u, prefix);
     }
     if (strongRefusal) return startRto(t, u.refusal, prefix);
     // "Haan, online kar deta hu": the yes is for paying online, not for the slot waiting here. A
     // prepaid read-back follows; nothing is written this turn.
     if (u.prepaid) return prepaidFlow(t, prefix);
+    // "As soon as possible" again: when the read-back already is the earliest slot, only a short,
+    // clear yes ("yes, asap") books it; a long message with a stray "haan" gets the read-back again.
+    if (u.asap) {
+      const e = earliestSlot(ctx);
+      if (!e || e.offset !== p.dayOffset || e.slot !== p.slot) {
+        s.pending = undefined;
+        s.draft = {};
+        return reattemptFlow(t, u, prefix);
+      }
+      if (u.yes && !u.no && wordCount(t.raw) <= 4) return execute(t, ports, prefix);
+      for (const x of prefix) t.say(x);
+      const core = confirmEarliestText(t, p.dayOffset, p.slot);
+      return propose(t, p, core, core);
+    }
     if (u.yes && !u.no) return execute(t, ports, prefix);
+    // "No. I need it delivered, but why are you calling?": wanting the parcel is not a no to the slot.
+    if (u.accept && !u.change) {
+      for (const x of prefix) t.say(x);
+      const q = confirmationText(t, p);
+      return t.ask("confirm", `${T.willDeliver(lang)} ${q}`, q);
+    }
     if (u.no || u.change) {
+      if (isEarliest(t, p)) s.earliestDeclined = true;
       s.pending = undefined;
       s.draft = {};
       s.phase = "collecting";
@@ -740,15 +883,15 @@ function restate(t: Turn, u: Understanding, prefix: string[]): void {
     t.outcome = "redirect";
     t.decide("redirected", { count: s.counters.offTopic });
     if (s.counters.offTopic >= limit(t.ctx.brandConfig.maxOffTopicTurns, DEFAULT_MAX_OFF_TOPIC)) return handOff(t, "off_topic_repeated", t.tpl("handoff_generic", T.handoffGeneric(lang, t.p.ops)));
-    return t.ask(s.openQuestion, T.redirect(lang, q));
+    return t.ask(s.openQuestion, T.redirect(lang, q), q);
   }
-  if (u.statusQuestion) return t.ask(s.openQuestion, T.statusInfo(t.p, q));
-  if (u.greeting || u.thanks) return t.ask(s.openQuestion, T.greetBack(t.p, q));
-  if (prefix.length) return t.ask(s.openQuestion, q);
+  if (u.statusQuestion) return t.ask(s.openQuestion, T.statusInfo(t.p, q), q);
+  if (u.greeting || u.thanks) return t.ask(s.openQuestion, T.greetBack(t.p, q), q);
+  if (prefix.length || t.abuseTolerated) return t.ask(s.openQuestion, q);
   s.counters.unclear++;
   t.decide("unclear", { count: s.counters.unclear });
   if (s.counters.unclear >= limit(t.ctx.brandConfig.maxUnclearTurns, DEFAULT_MAX_UNCLEAR)) return handOff(t, "not_understood", t.tpl("handoff_generic", T.handoffGeneric(lang, t.p.ops)));
-  return t.ask(s.openQuestion, T.unclear(lang, q));
+  return t.ask(s.openQuestion, T.unclear(lang, q), q);
 }
 
 async function handleCollecting(t: Turn, u: Understanding, ports: AgentPorts, prefix: string[], text: string): Promise<void> {
@@ -756,7 +899,7 @@ async function handleCollecting(t: Turn, u: Understanding, ports: AgentPorts, pr
   const q = s.openQuestion;
 
   // 1. Refusal / return. A weak "don't want it" next to a day ("don't want it today, kal aana") is a reschedule.
-  if (u.refusal && (u.refusal.strong || (!u.day && !u.slot))) return startRto(t, u.refusal, prefix);
+  if (u.refusal && (u.refusal.strong || (!u.day && !u.slot && !u.asap))) return startRto(t, u.refusal, prefix);
   if (q === "pincode_or_return" && u.no && !u.address?.pincode) return startRto(t, { kind: "return", strong: true }, prefix);
 
   // 2. Switch to prepaid. In an address conversation, an address (or talk of the address) in the same
@@ -783,7 +926,7 @@ async function handleCollecting(t: Turn, u: Understanding, ports: AgentPorts, pr
   }
 
   // 4. A day and/or a slot.
-  if (u.day || u.slot || (u.anySlot && s.draft.dayOffset !== undefined)) return reattemptFlow(t, u, prefix);
+  if (u.day || u.slot || u.asap || (u.anySlot && s.draft.dayOffset !== undefined)) return reattemptFlow(t, u, prefix);
 
   // 5. Off-topic beats an incidental yes-word ("recommend a GOOD phone").
   if (u.offTopic) return restate(t, u, prefix);
@@ -802,8 +945,9 @@ async function handleCollecting(t: Turn, u: Understanding, ports: AgentPorts, pr
   if (u.no && !u.yes) {
     if (q === "still_want") return startRto(t, { kind: "no_longer", strong: false }, prefix);
     if (q === "prepaid_or_slot") return reattemptFlow(t, { ...u, day: null, slot: null }, [...prefix, T.keepCod(lang)]);
-    if (q === "slot" || q === "time_for_day" || q === "day_for_slot") {
-      for (const x of prefix) t.say(x);
+    // Only a bare "no" to the day question asks whether they want it at all: a "no" inside a longer
+    // message ("no idea why you're calling", a complaint, an excuse) never earns a return offer.
+    if ((q === "slot" || q === "time_for_day" || q === "day_for_slot") && wordCount(text) <= 3 && !prefix.length) {
       return t.ask("reattempt_or_return", T.askReattemptOrReturn(t.p, allowed(ctx, "rto"), allowed(ctx, "reattempt")));
     }
   }
@@ -1017,6 +1161,9 @@ async function runTurn(ctx: AgentContext, state: AgentState, text: string, ports
   const msg = (text ?? "").trim();
   if (!msg) return t;
   s.counters.turns++;
+  // The question the last turn asked; this turn records its own (or none).
+  t.prevAsk = s.lastAsk;
+  s.lastAsk = undefined;
 
   // After STOP we never reply again, whatever arrives.
   if (s.phase === "opted_out") {
@@ -1101,9 +1248,24 @@ async function runTurn(ctx: AgentContext, state: AgentState, text: string, ports
     await doOptOut(t, ports);
     return t;
   }
-  if (u.abuse && !actionable(u)) {
-    closeAbuse(t);
-    return t;
+  // Abuse. Severe abuse (sexual, threats, slurs, strong profanity at a person) and an insult that
+  // says "leave me alone" close politely. A mild insult at the bot ("are you dumb?", "pagal hai kya?")
+  // is frustration, usually with us: apologise once and carry on, acting on anything in the message.
+  // A pure insult as the very first reply, with nothing else in it, and the third abusive turn close.
+  let abuseApology = false;
+  if (u.abuse) {
+    const level = u.abuseLevel ?? "mild";
+    s.abuseTurns = (s.abuseTurns ?? 0) + 1;
+    const engaged = actionable(u) || u.accept || u.whyContact || u.orderQuestion || u.statusQuestion || u.askBot || u.askHuman || u.yes || u.no;
+    const hostileOpener = s.counters.turns === 1 && !engaged;
+    const close = level === "severe" || (level === "dismissive" && !actionable(u)) || hostileOpener || s.abuseTurns >= 3;
+    if (close) {
+      closeAbuse(t);
+      return t;
+    }
+    t.decide("abuse_tolerated", { level, count: s.abuseTurns });
+    t.abuseTolerated = true;
+    abuseApology = s.abuseTurns === 1;
   }
   if (u.askHuman) {
     if (u.complaint) {
@@ -1146,9 +1308,11 @@ async function runTurn(ctx: AgentContext, state: AgentState, text: string, ports
     prefix.push(T.botAnswer(t.lang));
   }
   // "Why are you calling? What's this about?": who we are and why we got in touch, then carry on.
+  // Asked again, the answer says it in other words.
   if (u.whyContact) {
-    t.decide("why_contact_answered", {});
-    prefix.push(T.whyContact(t.p, ctx.reason));
+    t.decide("why_contact_answered", { again: !!s.whyAnswered });
+    prefix.push(s.whyAnswered ? T.whyContactAgain(t.lang) : T.whyContact(t.p, ctx.reason));
+    s.whyAnswered = true;
   }
   // "Which order was it? How much?": answer from the shipment, then carry on.
   if (u.orderQuestion && !u.whyContact) {
@@ -1161,13 +1325,22 @@ async function runTurn(ctx: AgentContext, state: AgentState, text: string, ports
     prefix.push(T.hubPickupNotOffered(t.lang));
   }
   // A complaint about the courier or the service: acknowledge it first, then carry on.
+  let apologisedNow = false;
   if (u.complaint) {
     // Apologise once; a second complaint is acknowledged by the reworded reply, not the same sentence again.
     t.decide("complaint_acknowledged", { repeat: !!s.apologized });
     t.repeatComplaint = !!s.apologized;
-    if (!s.apologized) prefix.unshift(T.apology(t.lang));
+    if (!s.apologized) {
+      prefix.unshift(T.apology(t.lang));
+      apologisedNow = true;
+    }
     s.apologized = true;
+  } else if (u.excuse) {
+    // "I was in a meeting, couldn't pick up": understanding, not an apology for our fault.
+    t.decide("excuse_acknowledged", {});
+    prefix.unshift(T.excuseAck(t.lang));
   }
+  if (abuseApology && !apologisedNow) prefix.unshift(T.abuseSorry(t.lang));
   if (!u.offTopic || actionable(u)) s.counters.offTopic = 0;
   if (u.confidence >= 0.5 && !u.intents.includes("unclear")) s.counters.unclear = 0;
 

@@ -35,7 +35,7 @@ export function isOptOut(text: string): boolean {
 // ---------- abuse ----------
 const ABUSE: RegExp[] = [
   w("idiot|idiots|stupid|useless|worst|nonsense|rubbish|bloody|damn|fool|fools|moron|morons|pathetic|crap|bastard|bastards|fuck|fucking|f\\*+k|wtf|bullshit|dumb|shameless|disgusting|hopeless"),
-  /\bgo to hell\b|\bshut up\b|\bwasting my time\b|\bwaste of time\b|\bget lost\b/i,
+  /\bgo to hell\b|\bshut up\b|\bwasting my time\b|\bwaste of time\b|\bget lost\b|\b(are|r)\s+(you|u)\s+(mad|crazy|nuts|insane|deaf)\b/i,
   w("pagal|bekaar|bekar|bakwas|bakwaas|chutiya|chutiye|kamina|kamine|ullu|gadha|gadhe|nalayak|saala|saale|harami|kutte|bevkoof|bewkoof|bewakoofi|ghatiya|faltu|nikamme|nikamma"),
   /dimaa?g\s+(mat\s+)?(kharab|khao|kha\s+rahe)|pareshan\s+mat\s+karo|tang\s+mat\s+karo|bhaad\s+mein\s+jao/i,
   /बेकार|पागल|बकवास|बेवकूफ़?|मूर्ख|गधे|नालायक|कमीने|घटिया|फालतू|निकम्मे|परेशान\s*मत\s*करो|दिमाग\s*मत\s*खाओ|तंग\s*मत\s*करो|भाड़\s*में\s*जाओ/u,
@@ -45,7 +45,39 @@ export function isAbuse(text: string, brand?: string): boolean {
   let t = L(text);
   // "Bewakoof" is also a brand name: don't read the brand as an insult.
   if (brand) t = t.split(brand.toLowerCase()).join(" ");
-  return any(t, ABUSE) || (/\bbewakoof\b/i.test(t) && !(brand ?? "").toLowerCase().includes("bewakoof"));
+  return any(t, ABUSE) || any(t, SEVERE_ABUSE) || (/\bbewakoof\b/i.test(t) && !(brand ?? "").toLowerCase().includes("bewakoof"));
+}
+
+// How bad the abuse is decides what the agent does with it:
+//  - severe: sexual content, threats, slurs, strong profanity at a person -> close politely;
+//  - dismissive: an insult that also says "leave me alone" (stop wasting my time, dimaag mat khao,
+//    go to hell) -> close politely, the customer asked us to go;
+//  - mild: frustration aimed at the bot (dumb, stupid, bakwas, pagal hai kya, WTF) -> apologise once
+//    and carry on; only the third abusive turn closes.
+const SEVERE_ABUSE: RegExp[] = [
+  w("fuck you|fuck off|fuck u|motherfucker|motherfucking|bastard|bastards|bitch|bitches|son of a bitch|asshole|arsehole|dickhead|slut|whore|cunt|retard|nigga|nigger"),
+  w("chutiya|chutiye|chutiyo|chutia|madarchod|madarchodd|maderchod|behenchod|bhenchod|bhanchod|benchod|bhosdi|bhosdike|bhosdiwale|bsdk|gandu|gaandu|gaand|randi|randwa|harami|haramkhor|haramzada|haramzade|kutte|kutta|kutiya|lund|lauda|lavda|loda|jhaant|chamar|bhangi|katua|katwa|chinki|thevidiya|thevudiya|punda|pundai|oombu|koothi"),
+  /\b(i('ll| will)|we('ll| will))\s+(kill|beat|hurt|find)\s+(you|u)\b|\bkill\s+(you|u)\b|\b(maar|mar)\s+(dunga|denge|dalunga|daalunga|dungi)\b|\bjaan\s+se\s+maar\b/i,
+  /\b(sex|sexy|nude|nudes|boobs|horny|sleep with me|send (me )?(pics|photos))\b/i,
+  /चूतिया|चुतिया|मादरचोद|बहनचोद|भेनचोद|भोसड़ी|भोसडी|गांडू|गांड|रंडी|हरामी|हरामज़ादे|हरामजादे|कुत्ते|कुत्ता|कुतिया|लौड़ा|लोडा|जान\s*से\s*मार|मार\s*(दूंगा|दूँगा|डालूंगा|देंगे)/u,
+  /தேவடியா|தேவிடியா|புண்ட|ஓத்த|ஓம்மால|கூதி|சுன்னி|கொன்னுடுவேன்|கொன்று\s*விடுவேன்/u,
+];
+const DISMISSIVE: RegExp[] = [
+  /\bgo to hell\b|\bshut up\b|\bwasting my time\b|\bwaste of time\b|\bget lost\b|\bleave me alone\b|\bdon'?t (disturb|bother|irritate) me\b|\bstop (calling|messaging|bothering|irritating)\b/i,
+  /dimaa?g\s+(mat\s+)?(kharab|khao|kha\s+rahe)|pareshan\s+mat\s+karo|tang\s+mat\s+karo|bhaad\s+mein\s+jao|\bbaar\s+baar\s+(message|msg|call|phone)\w*\s+(kyu|kyun|kyon|mat)\b/i,
+  /परेशान\s*मत\s*करो|दिमाग\s*मत\s*खाओ|तंग\s*मत\s*करो|भाड़\s*में\s*जाओ|बार\s*बार\s*(मैसेज|कॉल|फ़ोन|फोन)\s*(क्यों|मत)/u,
+  /தொல்லை\s*செய்யாதீர்கள்|தொல்லை\s*பண்ணாதீங்க|நாசமா/u,
+];
+export type AbuseLevel = "severe" | "dismissive" | "mild";
+
+/** null when the message holds no abuse the rules know. */
+export function abuseLevel(text: string, brand?: string): AbuseLevel | null {
+  let t = L(text);
+  if (brand) t = t.split(brand.toLowerCase()).join(" ");
+  if (any(t, SEVERE_ABUSE)) return "severe";
+  if (!isAbuse(text, brand)) return null;
+  if (any(t, DISMISSIVE)) return "dismissive";
+  return "mild";
 }
 
 // ---------- discount / refund / compensation ----------
@@ -161,7 +193,7 @@ export function isStrongHedge(text: string): boolean {
 // The agent apologises first, without blaming anyone or promising anything, then offers the fixes.
 const COMPLAINT: RegExp[] = [
   /\b(didn'?t|did not|never|no one|nobody|not even|without)\s+(even\s+)?(call|called|calling|come|came|coming|ring|rang|show|showed|knock|knocked|contact|contacted|try|tried|attempt\w*|reach\w*)\b/i,
-  /\b(no|never got a|didn'?t get a|didn'?t receive a)\s+(call|phone call|missed call)\b|\bi was (at )?(home|there|available|in)\b|\b(was|were) home\b|\b(rude|lied|lying|liar|fake (attempt|remark|reason|update)|false (attempt|remark|update))\b|\b(had|kept) (the )?(cash|money)( ready)?\b|\bnot my fault\b|\bshould have called\b|\btook it back\b|\bthird time\b|\bagain and again\b|\bevery time\b|\bso much trouble\b|\bvery (bad|poor) (service|experience)\b|\bterrible\b|\bfrustrat\w*|\bdisappoint\w*|\bupset\b|\bwhat (is this|nonsense)\b/i,
+  /\b(no|never got a|didn'?t get a|didn'?t receive a)\s+(call|phone call|missed call)\b|\bi was (at )?(home|there|available)\b|\bi was in\b(?!\s+(?:\w+\s+){0,2}(meeting|class|lecture|call|shower|bath|office|hospital|market|traffic|metro|train|flight|gym|exam|interview)\b)|\b(was|were) home\b|\b(rude|lied|lying|liar|fake (attempt|remark|reason|update)|false (attempt|remark|update))\b|\b(had|kept) (the )?(cash|money)( ready)?\b|\bnot my fault\b|\bshould have called\b|\btook it back\b|\bthird time\b|\bagain and again\b|\bevery time\b|\bso much trouble\b|\bvery (bad|poor) (service|experience)\b|\bterrible\b|\bfrustrat\w*|\bdisappoint\w*|\bupset\b|\bwhat (is this|nonsense)\b/i,
   /\b(phone|call|fone|cal)\s+(hi\s+|tak\s+|bhi\s+)?(nahi|nhi|nahin|na)\s+(aya|aaya|kiya|kia|kara|lagaya|uthaya)\b|\b(koi|banda|delivery\s*(wala|vala|boy|guy))\s+(aaya|aya)\s+(hi\s+)?(nahi|nhi)\b|\b(aaya|aya)\s+(hi\s+)?(nahi|nhi)\b|\bghar\s+(par|pe|mein|me)\s+(hi\s+)?(tha|thi|the)\b|\b(cash|paise|paisa)\s+(to\s+)?(tha|the|thi|ready tha)\b|\bbina\s+(call|phone|bataye)\b|\bjh(o)?o?th\w*|\bjhuth\w*|\bbad?tameez\w*|\b(ye|yeh)\s+kya\s+(baat|tarika|hai)\b|\bkya\s+baat\s+hui\b|\bpareshan\w*\b|\b(wapas|vapas)\s+le\s+(gaya|gya|gaye)\b|\bcall\s+kar\s+(leta|lete|leti|sakta tha)\b|\bsamajh\s+(nahi|nhi)\s+aaya\b|\bitni\s+(baar|dikkat)\b|\bbaar\s+baar\b|\bhad\s+hai\b/i,
   /(फ़ोन|फोन|कॉल)\s*(ही\s*|तक\s*|भी\s*)?नहीं\s*(आया|किया|उठाया)|(कोई|डिलीवरी\s*वाला)\s*(आया\s*)?(ही\s*)?नहीं\s*आया|आया\s*(ही\s*)?नहीं|घर\s*(पर|पे|में)\s*(ही\s*)?(था|थी|थे)|(कैश|पैसे|नकद)\s*(तो\s*)?(था|थे|थी)|झूठ|बदतमीज़?|क्या\s*बात\s*हुई|परेशान|बार\s*बार|हद\s*है/u,
   /\b(call|phone)\s+(pannala|pannale|varala|varale|panna\s*illa)\b|\b(yarum|yaarum)\s+(varala|varale)\b|\bveet(l|il)a\s*(than|dhaan|thaan)\b|கால்\s*(வரல|பண்ணல|வரவில்லை)|போன்\s*(வரல|பண்ணல|வரவில்லை)|யாரும்\s*(வரல|வரவில்லை)|வீட்டில்(தான்)?\s*இருந்தேன்|பொய்/iu,
@@ -189,6 +221,43 @@ const WHY_CONTACT: RegExp[] = [
 
 export function isWhyContact(text: string): boolean {
   return any(L(text), WHY_CONTACT);
+}
+
+// ---------- as soon as possible ----------
+// "ASAP", "earliest", "jaldi se jaldi", "सबसे जल्दी", "how soon can you come?", "kab tak aa sakte
+// ho?": the customer lets us pick the earliest bookable slot. The agent reads that slot back and
+// waits for a yes, as with any other choice.
+const ASAP: RegExp[] = [
+  /\b(as\s+soon\s+as\s+(possible|you\s+can)|asap|a\.s\.a\.p|as\s+(early|fast|quick(ly)?)\s+as\s+(possible|you\s+can)|earliest|soonest|fastest\s+(possible|delivery|slot|day)|first\s+(available|possible)|next\s+available|right\s+away|immediately|urgent(ly)?|quickly\s+as\s+possible)\b/i,
+  /\b(nearest|closest)\s+(possible\s+)?(day|date|slot|time|din|available)\b/i,
+  /\bhow\s+(soon|fast|quickly|early)\b|\bwhen\s+can\s+(you|u|it|they)\s+(come|deliver|bring|send|reach)\b|\bwhat('?s| is)\s+the\s+earliest\b/i,
+  /\b(today|aaj|tonight)\b.*\bif\s+possible\b|\bif\s+possible\b.*\b(today|aaj)\b|\baaj\s+(hi\s+)?ho\s+sake\b/i,
+  /\bjald(i)?\s+se\s+jald(i)?\b|\b(jitna|jitni|jitne|kitna|kitni|kitne|sabse)\s+jaldi\b|\bjaldi\s+(bhej|bhijwa|la|le\s+aa|deliver|aa|aao|aana|karo|kar\s+do|chahiye)\w*|\bturant\b|\bfauran\b|\b(latest|jaldi)\s+kab\s+tak\b|\bkab\s+tak\s+(aa|la|bhej|deliver|pahuncha)\w*|\bkab\s+(aa|la)\s+(sakte|sakta|sakti|paoge|paenge)\b|\bkab\s+(aaoge|aayenge|aaenge|aaogi)\b|\bnearest\s+(din|day)\b/i,
+  /जल्द\s*से\s*जल्द|(जितना|जितनी|जितने|कितना|कितनी|कितने|सबसे)\s*जल्दी|जल्दी\s*(भेज|भिजवा|ला|ले\s*आ|डिलीवर|आ|कर)|तुरंत|फ़ौरन|फौरन|कब\s*तक\s*(आ|ला|भेज|पहुँच|पहुंच)|कब\s*(आ|ला)\s*सकते|कब\s*(आओगे|आएंगे|आएँगे|आयेंगे)|nearest\s*दिन/u,
+  /சீக்கிரம்|சீக்கிரமா|சீக்கிரமாக|விரைவில்|விரைவாக|எவ்வளவு\s*சீக்கிரம்|எப்போது\s*வர\s*முடியும்|எப்ப\s*வர\s*முடியும்|\b(seekiram|seekram|sikiram|seekirama|sikirama)\b|\beppo\s+vara\s+mudiyum\b/iu,
+];
+const NOT_ASAP = /\b(no|not|koi|bina)\s+(hurry|rush|urgency|jaldi|urgent)\b|\bjaldi\s+(nahi|nhi|nahin)\b|\bnot\s+urgent\b|\bas\s+soon\s+as\s+i\b|जल्दी\s*नहीं|कोई\s*जल्दी\s*नहीं|அவசரம்\s*இல்லை/iu;
+
+export function isAsap(text: string): boolean {
+  const t = L(text);
+  return any(t, ASAP) && !NOT_ASAP.test(t);
+}
+
+// ---------- an excuse for missing the courier ----------
+// "I was in a meeting, couldn't pick up", "phone was off", "main bahar tha": the customer explains,
+// they don't blame anyone. Not a complaint (no apology for our fault) and not a no: a short
+// understanding line, then the next question.
+const EXCUSE: RegExp[] = [
+  /\bi\s+was\s+(in\s+(a|the|my|an)?\s*(meeting|class|lecture|call|shower|bath|office|hospital|market|traffic|metro|train|flight|gym|exam|interview)|at\s+(work|office|the\s+office|college|school|the\s+hospital|the\s+gym)|busy|out|outside|away|travel+ing|driving|sleeping|asleep|not\s+(at\s+)?home|not\s+well|sick|unwell)\b/i,
+  /\b(couldn'?t|could\s+not|wasn'?t\s+able\s+to|didn'?t|did\s+not)\s+(pick\s+(it\s+)?up|take\s+the\s+call|answer|attend|hear\s+(the|my)\s+(phone|call))\b|\bmissed\s+(the|your|his|their)\s+(call|calls)\b/i,
+  /\b(my\s+)?(phone|mobile|cell)\s+(was|got)\s+(off|switched\s+off|dead|on\s+silent|silent|not\s+working|out\s+of\s+(charge|battery))\b|\bbattery\s+(died|was\s+dead|dead)\b|\bno\s+network\b|\bnetwork\s+(issue|problem)\b|\bi\s+(wasn'?t|was\s+not)\s+(available|reachable|free|around)\b/i,
+  /\b(meeting|class|office|bahar|busy|bizi|travel)\s+(mein|me|mai|pe|par)?\s*(tha|thi|the)\b|\b(utha|uthaa|utha\s+hi)\s+(nahi|nhi|nahin)\s+(paya|payi|paaya|paayi|sake|saka|saki)\b|\b(phone|call)\s+(nahi|nhi)\s+(utha|uthaa)\s+(paya|payi|saka|saki)\b|\b(phone|mobile)\s+(band|off|switch\s*off|silent)\s+(tha|thi|ho\s+gaya)\b|\bso\s+(raha|rahi)\s+(tha|thi)\b|\bnetwork\s+(nahi|nhi)\s+(tha|aa\s+raha)\b|\bbattery\s+(khatam|dead)\b|\bavailable\s+(nahi|nhi|nahin)\s+(tha|thi|the)\b/i,
+  /(मीटिंग|meeting|क्लास|ऑफिस|बाहर|busy|बिज़ी)\s*(में|मे|पर)?\s*(था|थी|थे)|उठा\s*नहीं\s*(पाया|पाई|पाए|सका|सकी)|(फ़ोन|फोन|phone)\s*(बंद|ऑफ|साइलेंट)\s*(था|थी|हो\s*गया)|सो\s*(रहा|रही)\s*(था|थी)|नेटवर्क\s*नहीं|(available|उपलब्ध)\s*नहीं\s*(था|थी|थे)/u,
+  /மீட்டிங்\S*\s*இருந்த|வெளியே\s*இருந்த|வெளியில\s*இருந்த|பிஸி\S*\s*இருந்த|தூங்கி\S*|போன்\s*எடுக்க\s*(முடியல|முடியவில்லை)|போன்\s*(ஆஃப்|சுவிட்ச்\s*ஆஃப்)|\b(meeting|busy|veliya|veliye)\s*(la|ah|a)?\s*irundh?(en|aen|ein)\b|\bphone\s+edukka\s+mudiyala\b/iu,
+];
+
+export function isExcuse(text: string): boolean {
+  return any(L(text), EXCUSE);
 }
 
 // ---------- hub pickup ----------
@@ -269,7 +338,8 @@ export function refusal(text: string): Refusal {
 // ---------- accept delivery ----------
 const ACCEPT: RegExp[] = [
   /\b(i )?(want|need) (it|this|the (order|parcel|product|item))\b|\b(deliver|send|bring) (it|this|the order|the parcel)\b|\bi('ll| will) take\b|\bstill want\b|\byes,? i want\b|\bplease deliver\b/i,
-  /\b(chahiye|chaiye|le lunga|le lungi|le lenge|lelunga|bhej do|bhejdo|le aao|le aana|aa jao|aa jana|deliver kar do|deliver karo)\b/i,
+  /\b(chahiye|chaiye|le lunga|le lungi|le lenge|lelunga|bhej do|bhejdo|le aao|le aana|aa jao|aa jana|deliver kar do|deliver kar de|deliver karo|deliver kardo)\b/i,
+  /\bdeliver\s*(कर|करो|कर\s*दो|कर\s*दे|कर\s*दीजिए)(?![\p{L}\p{M}])/iu,
   /चाहिए|ले\s*लूँगा|ले\s*लूंगा|ले\s*लूँगी|भेज\s*दीजिए|भेज\s*दो|आ\s*जाइए|आ\s*जाओ|ले\s*आइए|डिलीवर\s*कर/u,
   /வேண்டும்|வாருங்கள்|அனுப்புங்கள்|கொண்டு\s*வாருங்கள்|வாங்குகிறேன்|டெலிவரி\s*செய்யுங்கள்/u,
 ];

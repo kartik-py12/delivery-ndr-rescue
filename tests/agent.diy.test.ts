@@ -79,7 +79,10 @@ describe("maxOffTopicTurns / maxUnclearTurns", () => {
     const r = await run(ctx, ["blah qwop", "zzzz xkcd"]);
     expect(r.state.handoffReason).toBe("not_understood");
     const dflt = await run(makeCtx("CUSTOMER_NOT_REACHABLE"), ["blah qwop", "zzzz xkcd"]);
-    expect(dflt.state.phase).toBe("collecting");
+    // Under the default limit the conversation goes on; the day question isn't asked twice in the
+    // same words, so the second time it offers the earliest slot instead.
+    expect(dflt.state.phase).not.toBe("handed_off");
+    expect(dflt.state.handoffReason).toBeUndefined();
   });
 });
 
