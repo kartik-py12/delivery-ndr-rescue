@@ -253,3 +253,16 @@ describe("an office address ('5th floor, Tower B, DLF Cyber City') is a full add
     expect(hasHouseNumber("2nd floor")).toBe(false);
   });
 });
+
+describe("a pincode spoken in words (as STT writes it on a call) is a pincode", () => {
+  it.each([
+    ["Flat 7, Green Park Society, Andheri East, pincode four zero zero zero six nine.", "400069"],
+    ["pin code is four double zero zero six nine", "400069"],
+    ["मकान नंबर 14, गांधी नगर, पिनकोड चार शून्य शून्य शून्य छह आठ।", "400068"],
+    ["pincode char sau... chaar zero zero zero paanch zero", "400050"],
+  ])("%s", (t, pin) => expect(understand(t, { openQuestion: "address", goal: "address_update" }).address?.pincode).toBe(pin));
+  it("small counts stay words ('two three things', 'one day')", async () => {
+    const { normalizeDigits } = await import("@/lib/agent/nlu/text");
+    expect(normalizeDigits("I ordered two three things, come one day")).toBe("I ordered two three things, come one day");
+  });
+});

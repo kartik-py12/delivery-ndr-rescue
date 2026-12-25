@@ -3,11 +3,41 @@
 const DEVANAGARI_DIGITS = /[\u0966-\u096F]/g;
 const TAMIL_DIGITS = /[\u0BE6-\u0BEF]/g;
 
-/** Devanagari and Tamil digits -> ASCII, so "४११०२१" and "௪௧௧" parse like "411021". */
+// Digits said as words, the way speech-to-text writes a pincode or phone number on a call:
+// "four zero zero zero six nine", "four double zero...", "चार शून्य शून्य शून्य छह आठ".
+const DIGIT_WORDS: Record<string, number> = {
+  zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9,
+  shunya: 0, sunya: 0, ek: 1, do: 2, teen: 3, char: 4, chaar: 4, paanch: 5, panch: 5, chhe: 6, chhah: 6, che: 6, chha: 6, saat: 7, aath: 8, nau: 9,
+  "शून्य": 0, "ज़ीरो": 0, "जीरो": 0, "एक": 1, "दो": 2, "तीन": 3, "चार": 4, "पांच": 5, "पाँच": 5, "छह": 6, "छः": 6, "छै": 6, "सात": 7, "आठ": 8, "नौ": 9,
+  "பூஜ்யம்": 0, "ஜீரோ": 0, "ஒன்று": 1, "ஒண்ணு": 1, "இரண்டு": 2, "ரெண்டு": 2, "மூன்று": 3, "மூணு": 3, "நான்கு": 4, "நாலு": 4, "ஐந்து": 5, "அஞ்சு": 5, "ஆறு": 6, "ஏழு": 7, "எட்டு": 8, "ஒன்பது": 9,
+};
+const REPEAT: Record<string, number> = { double: 2, triple: 3, "डबल": 2, "ट्रिपल": 3, "டபுள்": 2 };
+const DW = Object.keys(DIGIT_WORDS).sort((a, b) => b.length - a.length).join("|");
+const RP = Object.keys(REPEAT).join("|");
+const ONE_DIGIT = `(?:(?:${RP})\\s+)?(?:${DW})`;
+const DIGIT_RUN = new RegExp(`(?<![\\p{L}\\p{M}])${ONE_DIGIT}(?:[\\s,.-]+${ONE_DIGIT})+(?![\\p{L}\\p{M}])`, "giu");
+
+/** A run of six or more spoken digits becomes the digits; fewer stay words ("two three things", "one day"). */
+function spokenDigits(s: string): string {
+  return s.replace(DIGIT_RUN, (run) => {
+    let out = "";
+    let times = 1;
+    for (const w of run.toLowerCase().split(/[\s,.-]+/).filter(Boolean)) {
+      if (w in REPEAT) times = REPEAT[w];
+      else if (w in DIGIT_WORDS) {
+        out += String(DIGIT_WORDS[w]).repeat(times);
+        times = 1;
+      }
+    }
+    return out.length >= 6 ? out : run;
+  });
+}
+
+/** Devanagari and Tamil digits -> ASCII, so "४११०२१" and "௪௧௧" parse like "411021"; spoken digit runs too. */
 export function normalizeDigits(s: string): string {
-  return s
-    .replace(DEVANAGARI_DIGITS, (c) => String(c.charCodeAt(0) - 0x0966))
-    .replace(TAMIL_DIGITS, (c) => String(c.charCodeAt(0) - 0x0be6));
+  return spokenDigits(
+    s.replace(DEVANAGARI_DIGITS, (c) => String(c.charCodeAt(0) - 0x0966)).replace(TAMIL_DIGITS, (c) => String(c.charCodeAt(0) - 0x0be6)),
+  );
 }
 
 export function countTamil(s: string): number {
