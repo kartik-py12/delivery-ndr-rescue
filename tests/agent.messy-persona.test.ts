@@ -301,3 +301,23 @@ it("Tamil: on a call the hand-off doesn't say the reply comes 'in this conversat
     expect(spoken).toMatch(/குழு/);
   }
 });
+
+describe("'I'm driving, call me later' is a callback request: short, polite, to the desk, nothing written", () => {
+  it.each([
+    ["en", "I'm driving right now, call me later."],
+    ["hinglish", "Abhi busy hoon, baad mein call karna."],
+    ["hi", "अभी गाड़ी चला रहा हूँ, बाद में कॉल करना।"],
+    ["ta", "இப்போ பிஸியா இருக்கேன், அப்புறம் கால் பண்ணுங்க."],
+  ] as const)("%s", async (lang, t) => {
+    const r = await run(makeCtx("CUSTOMER_NOT_REACHABLE", { now: MON_10, preferredLanguage: lang }), [t]);
+    expect(r.state.phase).toBe("handed_off");
+    expect(r.state.handoffReason).toBe("callback_requested");
+    expect(r.ports.writes).toHaveLength(0);
+    expect(types(r.last)).not.toContain("unclear");
+    expect(r.last.replies.join(" ")).not.toMatch(/this chat|isi chat|इसी चैट|samajh nahi|समझ नहीं/i);
+  });
+  it("'call me later, tomorrow evening is fine' books tomorrow evening instead (the day wins)", async () => {
+    const r = await run(makeCtx("CUSTOMER_NOT_REACHABLE", { now: MON_10 }), ["Busy now. Tomorrow evening is fine, call me later if needed."]);
+    expect(r.state.pending).toMatchObject({ type: "reattempt", dayOffset: 1, slot: "evening" });
+  });
+});

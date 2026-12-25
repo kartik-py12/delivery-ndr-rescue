@@ -156,6 +156,18 @@ const SCAM_WORRY: RegExp[] = [
   /फ्रॉड|फ़्रॉड|धोखा|धोखाधड़ी|नकली|फर्जी|फ़र्ज़ी|ओटीपी|\bOTP\b/iu,
   /மோசடி|ஃப்ராட்|ப்ராட்|போலி|ஏமாற்று|ஓடிபி|\bOTP\b/iu,
 ];
+// "I'm driving, call me later", "abhi busy hoon, baad mein call karna", "बाद में कॉल करना": not now.
+// A callback request for the desk (or, with a day in the same message, just the booking).
+const CALL_LATER: RegExp[] = [
+  /\b(call|ring|phone)\s+(me\s+)?(back\s+)?(later|after\s+some\s*time|in\s+(a\s+)?(bit|while|some\s+time)|tomorrow|in\s+the\s+evening)\b|\bcall\s+back\s+later\b|\b(i'?m|i\s+am)\s+(driving|busy|in\s+a\s+meeting|at\s+work)\b.*\b(later|call)\b/i,
+  /\b(baad|bad)\s+(mein|me|mai)\s+(call|phone|baat)\s+(karna|karo|kijiye|karein|kar\s+lena|kar\s+lo)\b|\babhi\s+(busy|bizi|drive\s+kar\s+raha|gaadi\s+chala\s+raha)\b.*\b(baad|bad)\b/i,
+  /बाद\s*में\s*(कॉल|फ़ोन|फोन|बात)\s*(करना|करो|कीजिए|करें|कर\s*लेना)|अभी\s*(बिज़ी|बिजी|व्यस्त|गाड़ी\s*चला)\S*.*बाद\s*में/u,
+  /(அப்புறம்|அப்பறம்|பிறகு|அப்புறமா)\s*(கால்|போன்)\s*(பண்ணுங்க|செய்யுங்கள்|பண்ணுங்கள்)|பிறகு\s*அழையுங்கள்|\b(apram|aprom|appuram)\s+call\s+pannunga\b/iu,
+];
+export function wantsCallLater(text: string): boolean {
+  return any(L(text), CALL_LATER);
+}
+
 export function isScamWorry(text: string): boolean {
   return any(L(text), SCAM_WORRY);
 }

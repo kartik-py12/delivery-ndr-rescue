@@ -26,6 +26,7 @@ import {
   isWhyContact,
   isCourierCallQuestion,
   isScamWorry,
+  wantsCallLater,
   justDeliver,
   isStatusQuestion,
   isThanks,
@@ -85,6 +86,8 @@ export interface Understanding {
   courierCall?: boolean;
   /** "Is this a scam? I won't give an OTP": answered with who we are, the parcel, and that we ask for no OTP. */
   scamWorry?: boolean;
+  /** "I'm driving, call me later": a callback request (to the desk unless a day came with it). */
+  callLater?: boolean;
   /** Blames the courier or the service ("delivery wale ka phone hi nahi aya"): apologise first. */
   complaint: boolean;
   /** Explains why they missed the courier ("I was in a meeting, couldn't pick up"): not a complaint, not a no. */
@@ -186,9 +189,12 @@ export function understand(text: string, ctx: NluContext): Understanding {
     whyContact: isWhyContact(t),
     courierCall: isCourierCallQuestion(t),
     scamWorry: isScamWorry(t),
+    callLater: wantsCallLater(t),
     intents: [],
     confidence: 0,
   };
+  // "Call me later" asks for a callback, not for a person now (an explicit "talk to a person" still is).
+  if (u.callLater && u.askHuman && !/\b(person|human|agent|executive|senior|manager|supervisor|insaan|insan)\b|इंसान|सीनियर|मैनेजर|மனுஷ|மனித/iu.test(t)) u.askHuman = false;
   // Off-topic cues win over a lone "today" ("What is the cricket score today?"), not over a real slot.
   if (complaint && u.offTopic && !isOffTopic(t)) u.offTopic = false;
   if (u.offTopic && !u.slot && !u.prepaid && !u.refusal && !address) u.day = null;
@@ -222,14 +228,14 @@ export function understand(text: string, ctx: NluContext): Understanding {
     const i = intents.indexOf("off_topic");
     if (i >= 0) intents.splice(i, 1);
   }
-  if (u.hubPickup || u.whyContact || u.courierCall || u.scamWorry || excuse || asap) {
+  if (u.hubPickup || u.whyContact || u.courierCall || u.scamWorry || u.callLater || excuse || asap) {
     u.offTopic = false;
     const i = intents.indexOf("off_topic");
     if (i >= 0) intents.splice(i, 1);
   }
   if (u.hedge) intents.push("hedge");
   if (u.complaint) intents.push("complaint");
-  const answered = u.hubPickup || u.whyContact || u.courierCall || u.scamWorry || excuse || asap;
+  const answered = u.hubPickup || u.whyContact || u.courierCall || u.scamWorry || u.callLater || excuse || asap;
   if (intents.length === 0 && !answered && looksLikeQuestion(t)) {
     u.offTopic = true;
     intents.push("off_topic");

@@ -1356,6 +1356,12 @@ async function runTurn(ctx: AgentContext, state: AgentState, text: string, ports
     t.abuseTolerated = true;
     abuseApology = s.abuseTurns === 1;
   }
+  // "I'm driving, call me later" with nothing to act on: don't push, the desk calls back.
+  if (u.callLater && !actionable(u) && !u.askHuman && !(s.phase === "awaiting_confirmation" && u.yes && !u.no)) {
+    handOff(t, "callback_requested", T.callbackLater(t.lang));
+    t.composable = true;
+    return t;
+  }
   if (u.askHuman) {
     if (u.complaint) {
       t.decide("complaint_acknowledged", {});

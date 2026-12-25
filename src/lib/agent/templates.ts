@@ -1171,6 +1171,20 @@ export function whyContactAgain(p: Persona, reason: string): string {
  * "Is this a scam? I won't give an OTP": who we are and which parcel, and that THIS assistant asks for
  * no OTP, card or bank details. It says nothing about the courier's doorstep process (not our fact).
  */
+/** "I'm driving, call me later": no pushing; the desk follows up. */
+export function callbackLater(lang: Lang): string {
+  switch (lang) {
+    case "en":
+      return "No problem, I won't keep you. Our delivery team will get back to you later.";
+    case "hinglish":
+      return "Koi baat nahi, abhi aapka samay nahi lenge. Hamari delivery team aapse baad mein sampark karegi.";
+    case "hi":
+      return "कोई बात नहीं, अभी आपका समय नहीं लेंगे। हमारी डिलीवरी टीम आपसे बाद में संपर्क करेगी।";
+    case "ta":
+      return "பரவாயில்லை, இப்போது உங்கள் நேரத்தை எடுக்க மாட்டோம். எங்கள் டெலிவரி குழு பிறகு உங்களைத் தொடர்பு கொள்ளும்.";
+  }
+}
+
 /** "What time is evening exactly?": the slot's window, in words that read well and speak well. */
 export function slotWindow(lang: Lang, slot: Slot): string {
   const w: Record<Lang, Record<Slot, string>> = {
