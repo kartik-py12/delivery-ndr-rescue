@@ -179,7 +179,7 @@ If "kal" falls on a Sunday the bot offers the next allowed day in its read-back;
 | Hard set, 64 phrasings the rules miss | rules 54/64 action (53 full pass); stub model 64/64; real model, live (24 Dec) **64/64** | `npm run eval`, `--mode llm_first` |
 | Messy set, dev 68 (hedges, complaints, typos) | offline rules 66/68 action, 65/68 full pass; real model, live (25 Dec, before fixes) 64/68 | `npm run eval` |
 | Messy set, hidden 32 (never tuned on) | offline rules **32/32 action**, 29/32 full pass (three Roman-Tamil chats end with an English line); real model, live (25 Dec, run once) 30/32 | `npm run eval` |
-| Persona review, 46 spoken-style scripts (incl. the founder's 25 Dec calls) on chat and voice, rules and stub model | **182/182 runs pass**, no critical or major finding | `npm run persona` |
+| Persona review, 46 spoken-style scripts (incl. three of the founder's 25 Dec calls) on chat and voice, rules and stub model | **182/182 runs pass**, no critical or major finding | `npm run persona` |
 | Model cost | ₹0.067 per conversation, **₹0.11 per rescued shipment** on the pack; ₹0.25 to ₹0.30 on the messy set | live runs, `/ops/metrics` |
 
 **Why there is a second, messier set.** The first numbers below (100% on the pack) were true but too kind: the pack and the hard set are tidy chats, and a conversation passed on its final write alone. Kartik's first real test on 25 Dec broke in three ways those sets never covered. "hmm sochta hu" (I'll think) was read as a yes and switched his order to prepaid, his complaint got no apology, and the reply ignored what he said. So we wrote 100 messy chats (`data/messy_conversations.jsonl`: hedges, complaints, side questions, changes of mind, typos, four languages and Roman Tamil) and split them 68 dev, 32 hidden. A chat passes only if the TMS write is exactly right, including **no write** after a hedge. A separate LLM grader scores tone from 1 to 5 against five criteria: acknowledges feelings, right language and script, no promises, clear next step, natural. It also checks for an apology wherever the chat calls for one.
@@ -220,7 +220,7 @@ What is already measured offline (deterministic, no network, `npm run eval`): th
 
 ## What failed, and what we did
 
-Every fix below came with regression tests, and the persona simulator now replays each of the founder's calls turn by turn on chat and voice (`tests/agent.kartik-calls.test.ts`, `src/lib/eval/persona-scripts.ts`).
+Every fix below came with regression tests. The founder's calls are replayed turn by turn on chat and voice: calls 1, 2 and the 20:33 call in `tests/agent.kartik-calls.test.ts`, the 19:31 call in `tests/agent.language-switch.test.ts`, and the first three as persona scripts (`K1` to `K3` in `src/lib/eval/persona-scripts.ts`).
 
 **First chat test (25 Dec, morning).** "hmm sochta hu" ("I'll think") was read as a yes and switched the order to prepaid; a complaint got no apology; the reply ignored what was said; "Address change karna hai" got a day question; the console was slow. Fixes: a hedge never writes and a complaint gets one apology (`3de6ea0`), model-worded replies checked against the template (`29952af`), an address-change intent without details (`6745e17`), functions moved next to the database in Singapore (`ed3105c`: a query went from 213 ms to 2 ms), and a 100-chat messy set with a hidden split (`04e7d34`).
 
