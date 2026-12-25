@@ -524,13 +524,19 @@ describe("checkAction propose_address", () => {
     expect(ports.pincodeCalls).toEqual(["400013"]);
   });
 
-  it("incomplete: no house number, no pincode, no city (no TMS call)", async () => {
+  it("incomplete: no house number or no pincode (no TMS call)", async () => {
     const ports = makePorts();
-    for (const a of [addr({ line1: "MG Road" }), addr({ pincode: "" }), addr({ city: "" })]) {
+    for (const a of [addr({ line1: "MG Road" }), addr({ pincode: "" })]) {
       const v = await checkAction(guardCtx(wakefit(FRI_2146)), a, ports);
       expect(!v.ok && v.code).toBe("address_incomplete");
     }
     expect(ports.pincodeCalls).toEqual([]);
+  });
+
+  it("a missing city is the delivery city, never a reason to ask again (held-out CONV142)", async () => {
+    const g = guardCtx(wakefit(FRI_2146));
+    const v = await checkAction(g, addr({ city: "" }), makePorts());
+    expect(v.ok && v.pending).toMatchObject({ type: "address_update", city: g.ctx.currentAddress.city });
   });
 
   it("a malformed pincode is invalid before any lookup", async () => {

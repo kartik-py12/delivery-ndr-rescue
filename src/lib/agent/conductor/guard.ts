@@ -662,7 +662,9 @@ async function checkAddress(g: GuardContext, a: Extract<ModelAction, { kind: "pr
   if (!allowedAction(ctx, "address_update"))
     return refuse("action_not_allowed", `${persona(ctx, "en").brand} does not allow address changes here. Offer a re-attempt at the same address or a person.`, openQuestion(g, lang));
   const line1 = (a.line1 ?? "").replace(/\s+/g, " ").trim();
-  const city = (a.city ?? "").replace(/\s+/g, " ").trim();
+  // The city is the delivery city unless the customer named another: never a reason to ask again
+  // (held-out CONV142: "which city is this?" asked twice while the pincode settled it).
+  const city = ((a.city ?? "").replace(/\s+/g, " ").trim() || ctx.currentAddress.city || "").trim();
   const landmark = (a.landmark ?? "").replace(/\s+/g, " ").trim() || null;
   const pinRaw = normalizeDigits(String(a.pincode ?? "")).replace(/\s+/g, "");
   const missing: T.AddressPiece[] = [];
@@ -767,17 +769,17 @@ const LANG_NAME: Record<Lang, string> = {
 };
 
 /** Letters of the reply by script, leaving out names we keep in Latin (brand, item, AWB, placeholders, links). */
-function scriptCounts(ctx: AgentContext, text: string): { latin: number; deva: number; tamil: number } {
+function scriptCounts(ctx: AgentContext, text: string, extra: string[] = []): { latin: number; deva: number; tamil: number } {
   let t = text.replace(/https?:\/\/\S+/g, " ").replace(/<[A-Z_]+\d*>/g, " ");
-  const keep = [ctx.brandConfig.displayName, ctx.brand, ctx.itemName, ctx.awb, "Dellivery", "AWB", "OTP", "UPI", "COD", "SMS", "WhatsApp", "PM", "AM", "OK"]
+  const keep = [ctx.brandConfig.displayName, ctx.brand, ctx.itemName, ctx.awb, ctx.customerFirstName, "Dellivery", "AWB", "OTP", "UPI", "COD", "SMS", "WhatsApp", "PM", "AM", "OK", ...extra]
     .filter((x): x is string => !!x && x.trim().length > 0)
     .sort((a, b) => b.length - a.length);
   for (const k of keep) t = t.split(k).join(" ");
   return { latin: (t.match(/[A-Za-z]/g) ?? []).length, deva: countDevanagari(t.replace(/[\u0964\u0965\u0966-\u096F]/g, "")), tamil: countTamil(t) };
 }
 
-function scriptOk(ctx: AgentContext, text: string, lang: Lang): boolean {
-  const { latin, deva, tamil } = scriptCounts(ctx, text);
+function scriptOk(ctx: AgentContext, text: string, lang: Lang, extra: string[] = []): boolean {
+  const { latin, deva, tamil } = scriptCounts(ctx, text, extra);
   const letters = latin + deva + tamil;
   if (letters === 0) return true;
   switch (lang) {
@@ -872,7 +874,12 @@ export function checkReply(
       fallback(),
     );
 
-  if (!scriptOk(ctx, text, lang))
+  // An address read back as the customer typed it stays in Latin letters inside a Hindi or Tamil reply.
+  const addressWords = [opts.proposed, g.state.pending, g.state.draft]
+    .flatMap((p) => (p && "line1" in p ? [p.line1 ?? "", ...(p.line1 ?? "").split(/,\s*/), p.landmark ?? "", p.city ?? ""] : []))
+    .concat([ctx.currentAddress.line1, ctx.currentAddress.city])
+    .filter((x) => x && x.trim().length >= 2);
+  if (!scriptOk(ctx, text, lang, addressWords))
     return refuse("reply_wrong_script", `The reply must be in ${LANG_NAME[lang]}, the customer's language; only brand and item names may stay in Latin letters.`, fallback());
 
   const cap = voice ? REPLY_CAP.voice : REPLY_CAP.chat;

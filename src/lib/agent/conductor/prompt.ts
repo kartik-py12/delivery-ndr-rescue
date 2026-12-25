@@ -28,7 +28,7 @@ const REASON: Record<string, string> = {
 /** The first goal to steer to, per reason. */
 const GOAL_HINT: Record<string, string> = {
   CUSTOMER_NOT_REACHABLE: "book a new day and slot",
-  ADDRESS_ISSUE: "get the full correct address (house/flat, street/area, landmark, city, 6-digit pincode)",
+  ADDRESS_ISSUE: "get the full correct address (house/flat, street/area, landmark, 6-digit pincode; the city is the delivery city unless they name another, never ask for it)",
   FUTURE_DELIVERY_REQUESTED: "book the later day they want, within the bookable list",
   CUSTOMER_REFUSED: "gently check whether they still want it; if yes, book a day; if they really don't, return it",
   COD_NOT_READY: "book a day when the cash will be ready, or switch to online payment",
