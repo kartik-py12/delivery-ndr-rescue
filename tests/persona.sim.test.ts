@@ -66,10 +66,14 @@ describe("persona simulator", () => {
   it("speaks the voice greeting with the reason, and feeds the live model's reading in llm_first", async () => {
     const t = await simulate(byId("K2-call2-hinglish"), { mode: "llm_first", channel: "voice" });
     expect(t.turns[0].kind).toBe("opening");
-    expect(t.turns[0].speech?.join(" ")).toMatch(/Dellivery ki automated call/);
+    expect(t.turns[0].speech?.join(" ")).toMatch(/^Namaste, Dellivery se call hai/);
+    expect(t.turns[0].speech?.join(" ")).toMatch(/automated assistant/);
     expect(t.turns[0].speech?.join(" ")).toMatch(/baat nahi ho payi/);
-    // Turn 1 was read as a complaint by the live model: llm_first must see that reading.
-    expect(t.turns[1].decisions.some((d) => d.type === "complaint_acknowledged")).toBe(true);
+    // The live model read turn 1 ("I was in a meeting") as a complaint; llm_first must see that reading,
+    // and the engine (rules spot the excuse) acknowledges it as an excuse, not with an apology.
+    expect(t.turns[1].decisions.find((d) => d.type === "llm_understood")?.detail.intents).toEqual(["complaint"]);
+    expect(t.turns[1].decisions.some((d) => d.type === "excuse_acknowledged")).toBe(true);
+    expect(t.turns[1].decisions.some((d) => d.type === "complaint_acknowledged")).toBe(false);
   });
 });
 
@@ -133,10 +137,20 @@ describe("persona checks catch what they must (positive controls)", () => {
       expect(checksOf(t).has(check)).toBe(true);
     });
 
+  // The engine no longer offers a slot that is nearly over, so the control mutates a clean trace: the
+  // same conversation, its clock moved to 19:25, with today's evening proposed.
   it("flags a nearly-over slot (today evening proposed at 19:25)", async () => {
-    const s: PersonaScript = { ...byId("E04-asap-late-evening"), turns: [{ say: "Aaj shaam ko bhej do" }] };
-    const t = await simulate(s, { mode: "rules", channel: "chat" });
+    const t = clone(await cleanTrace());
+    t.now = new Date("2026-12-29T13:55:00.000Z"); // Tue 29 Dec 19:25 IST: tonight's slot has 35 min left
+    customerTurn(t, 0).decisions.push({ type: "confirmation_requested", detail: { action: { type: "reattempt", date: "2026-12-29", slot: "evening", dayOffset: 0 } } });
     expect(checksOf(t).has("nearly_over_slot")).toBe(true);
+  });
+
+  it("does not flag tomorrow's slot proposed at the same late hour", async () => {
+    const t = clone(await cleanTrace());
+    t.now = new Date("2026-12-29T13:55:00.000Z");
+    customerTurn(t, 0).decisions.push({ type: "confirmation_requested", detail: { action: { type: "reattempt", date: "2026-12-30", slot: "evening", dayOffset: 1 } } });
+    expect(checksOf(t).has("nearly_over_slot")).toBe(false);
   });
 
   const voiceCases: [CheckId, string][] = [
@@ -186,16 +200,8 @@ describe("persona checks catch what they must (positive controls)", () => {
  * it.fails test turns red to tell you). Keyed by script/channel; both modes share the verdict.
  */
 const KNOWN_FAIL: Record<string, string> = {
-  "K1-call1-en/chat": "ASAP not a choice, return offer after 'why are you calling', loop, closes on 'are you dumb', offers tonight at 19:20",
-  "K1-call1-en/voice": "same as chat, plus '25 December' read as digits and long spoken turns",
-  "K2-call2-hinglish/chat": "meeting explanation -> return offer, 'kitni jaldi' not answered, tonight offered at 19:25, closes on 'pagal hai kya'",
-  "K2-call2-hinglish/voice": "same as chat, plus long turns, dates as digits (llm_first: AWB read out)",
-  "E01-who-why-tomorrow/chat": "apologises for 'I was in the shower'; repeats the why-contact answer word for word",
-  "E01-who-why-tomorrow/voice": "same as chat, plus dates as digits and a 40+ word turn",
-  "E06-upset-complaint/voice": "dates spoken as digits ('29 December')",
-  "E16-refuse-return/voice": "return read-back over 35 spoken words",
-  "H03-pagal-ho-kya-kal-subah/voice": "dates as digits, long read-back",
-  "D03-complaint-kal-subah/voice": "Hindi read-back over 35 spoken words",
+  "K1-call1-en/chat": "turn 3 'why are you not delivering it and calling me?' is not read as asking why we called",
+  "K1-call1-en/voice": "same as chat",
   "T03-address/chat": "spoken-Tamil landmark ('பக்கத்துல ... இருக்கு') not picked up: asks for it again, then reads it back inside the street line",
   "T03-address/voice": "same as chat, plus 'சொல்லுங்கள், சொல்லுங்கள்' stutter from the speech rewrite and a long turn",
 };

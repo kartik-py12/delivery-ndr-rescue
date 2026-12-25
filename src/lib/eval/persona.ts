@@ -133,8 +133,11 @@ export interface Trace {
 export const NEARLY_OVER_MIN = 60;
 /** Spoken words per voice turn before it is too long to follow on a call. */
 export const VOICE_MAX_WORDS = 35;
-/** The call greeting (opening + why + first question) gets a looser cap. */
-export const VOICE_OPENING_MAX_WORDS = 60;
+/**
+ * The call greeting (opening + why + AI and transcript notice + first question) gets a looser cap. The
+ * target is ~40 words (lead's brief, 25 Dec); 45 leaves room for a long item or brand name.
+ */
+export const VOICE_OPENING_MAX_WORDS = 45;
 const MAX_FOLLOWUPS = 3;
 
 const YES: Record<Lang, string> = { en: "Yes, that's fine.", hinglish: "Haan theek hai.", hi: "हाँ, ठीक है।", ta: "ஆமா, சரி." };
