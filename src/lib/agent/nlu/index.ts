@@ -117,6 +117,13 @@ export function wantsAddressChange(text: string): boolean {
   return ADDRESS_NOUN.test(text) && ADDRESS_CHANGE_CUE.test(text) && !SAME_ADDRESS.test(text);
 }
 
+// "Yeah, tell me", "haan bolo", "बोलिए", "சொல்லுங்க" at the end of a short pickup ("Haan wo... ek sec... haan
+// bolo"), or a cut-off "who...": the customer is listening and wants to know what this is about.
+const GO_AHEAD = /^(?:(?:yeah|yes|haan|han|ha|ji|ok|okay|hello|hi|हाँ|हां|जी|ஆமா|சரி)\s+)?(?:tell me|go ahead|bolo|boliye|bataiye|batao|बोलिए|बोलो|बताइए|बताओ|சொல்லுங்க|சொல்லுங்கள்|sollunga)$/iu;
+/** The last clause of a message ("Haan wo... ek sec... haan bolo" -> "haan bolo"). */
+const lastClause = (t: string) => (t.split(/[.,!?…।\n]+/u).map((x) => x.trim()).filter(Boolean).pop() ?? "").toLowerCase();
+const WHO_CUT = /\bwho\s*(?:\.{2,}|…|\?)|कौन\s*(?:\.{2,}|…|\?)|யாரு?\s*(?:\.{2,}|…|\?)/iu;
+
 export function understand(text: string, ctx: NluContext): Understanding {
   const t = normalizeDigits(text).trim();
   const lang = detectLanguage(t).lang;
@@ -193,6 +200,12 @@ export function understand(text: string, ctx: NluContext): Understanding {
     intents: [],
     confidence: 0,
   };
+  // A pickup that only says "go on" (or "who...?"): answer who we are and why, before the question.
+  const pickup = !u.day && !u.slot && !address && !u.refusal && !u.prepaid && ctx.openQuestion !== "confirm" && latinTokens(t).length + (t.match(/[\u0900-\u0BFF]+/gu) ?? []).length <= 10;
+  if (pickup && (GO_AHEAD.test(lastClause(t)) || WHO_CUT.test(t))) {
+    u.whyContact = true;
+    u.yes = false;
+  }
   // "Call me later" asks for a callback, not for a person now (an explicit "talk to a person" still is).
   if (u.callLater && u.askHuman && !/\b(person|human|agent|executive|senior|manager|supervisor|insaan|insan)\b|इंसान|सीनियर|मैनेजर|மனுஷ|மனித/iu.test(t)) u.askHuman = false;
   // Off-topic cues win over a lone "today" ("What is the cricket score today?"), not over a real slot.

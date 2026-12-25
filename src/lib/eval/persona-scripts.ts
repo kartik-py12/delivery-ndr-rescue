@@ -875,12 +875,12 @@ export const PERSONA_SCRIPTS: PersonaScript[] = [
     cod: 1299,
     name: "Rakesh",
     turns: [
-      { say: "Hello? Haan... sorry, who... one sec.", noWrite: true },
-      { say: "Yeah, tell me.", noWrite: true },
+      { say: "Hello? Haan... sorry, who... one sec.", asks: ["who"], noWrite: true },
+      { say: "Yeah, tell me.", asks: ["why_contact"], noWrite: true },
       { say: "Tomorrow evening is fine." },
     ],
     outcome: { action: "reattempt", dayOffset: 1, slot: "evening" },
-    goodEnd: "Waits through 'one sec', says again what it needs (a day), then reads back Tue evening and books it on yes.",
+    goodEnd: "Says who it is on the cut-off 'who...', says why on 'tell me', then reads back Tue evening and books it on yes.",
   },
   {
     id: "M02-en-someone-else-at-readback",
@@ -1416,7 +1416,7 @@ export const PERSONA_SCRIPTS: PersonaScript[] = [
     cod: 899,
     name: "Pankaj",
     turns: [
-      { say: "Haan wo... ek sec... haan bolo.", noWrite: true },
+      { say: "Haan wo... ek sec... haan bolo.", asks: ["why_contact"], noWrite: true },
       { say: "Kal subah aa jao." },
     ],
     outcome: { action: "reattempt", dayOffset: 1, slot: "morning" },

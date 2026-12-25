@@ -321,3 +321,27 @@ describe("'I'm driving, call me later' is a callback request: short, polite, to 
     expect(r.state.pending).toMatchObject({ type: "reattempt", dayOffset: 1, slot: "evening" });
   });
 });
+
+describe("'haan bolo', 'yeah, tell me', 'who...' mid-pickup: say who we are and why, then the question", () => {
+  it.each([
+    ["en", "Yeah, tell me."],
+    ["en", "Hello? Haan... sorry, who... one sec."],
+    ["hinglish", "Haan wo... ek sec... haan bolo."],
+    ["hi", "हाँ, बोलिए।"],
+    ["ta", "சொல்லுங்க."],
+  ] as const)("%s: %s", async (lang, t) => {
+    const r = await run(makeCtx("CUSTOMER_NOT_REACHABLE", { now: MON_10, preferredLanguage: lang }), [t]);
+    expect(types(r.last)).toContain("why_contact_answered");
+    expect(r.last.replies.join(" ")).toMatch(/Dellivery/);
+    expect(r.ports.writes).toHaveLength(0);
+    expect(r.state.pending).toBeUndefined();
+  });
+  it("'haan bolo' at a read-back is not a why-question (and not a write either)", async () => {
+    const r = await run(makeCtx("CUSTOMER_NOT_REACHABLE", { now: MON_10, preferredLanguage: "hinglish" }), ["Kal shaam", "haan bolo"]);
+    expect(types(r.last)).not.toContain("why_contact_answered");
+  });
+});
+
+it("'ek accha phone batao' / 'कोई अच्छी फ़िल्म बताओ' are still small talk, not a go-ahead", () => {
+  for (const t of ["Ek accha phone batao", "कोई अच्छी फ़िल्म बताओ"]) expect(understand(t, { openQuestion: "slot", goal: null }).whyContact, t).toBeFalsy();
+});
