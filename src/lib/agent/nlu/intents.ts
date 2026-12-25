@@ -228,7 +228,8 @@ const YES_PHRASES = /\b(no problem|no issues?|no worries|koi baat nahi|koi dikka
 const YES: RegExp[] = [
   w("yes|yeah|yea|yep|yup|ya|yah|yess+|y|ok|okay|okk+|okie|k|kk|sure|correct|right|confirm|confirmed|done|fine|perfect|great|good|alright|absolutely|definitely|go ahead|proceed|book it|do it"),
   w("haan|han|haa|ha|hn|hnn|hanji|haanji|haan ji|ha ji|ji haan|jee|ji|theek|thik|thikk|sahi|bilkul|kar do|kardo|chalega|chalo|bhej do|book karo|book kar do"),
-  /हाँ|हां|(?<![\p{L}\p{M}])हा(?![\p{L}\p{M}])|(?<![\p{L}\p{M}])जी(?![\p{L}\p{M}])|सही|ठीक|बिल्कुल|बिलकुल|कर दो|कर दीजिए|चलेगा/u,
+  // Whole words only: "कहां" (where) and "वहां" (there) contain "हां".
+  /(?<![\p{L}\p{M}])(?:हाँजी|हांजी|हाँ|हां|हा)(?![\p{L}\p{M}])|(?<![\p{L}\p{M}])जी(?![\p{L}\p{M}])|सही|ठीक|बिल्कुल|बिलकुल|कर दो|कर दीजिए|चलेगा/u,
   /ஆம்|ஆமா|ஆமாம்|சரி|ஓகே|ஓக்கே|உறுதி|செய்யுங்கள்|சரியானது/u,
   // Roman-script Tamil.
   w("seri|sari|aama|aamaa|aamam|ama|okay da|pannunga|pannidunga|podunga"),
