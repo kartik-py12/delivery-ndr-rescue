@@ -10,6 +10,8 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { createSarvamUnderstander, DEFAULT_LLM_MODEL } from "@/lib/agent/llm";
+import { createSarvamComposer } from "@/lib/agent/compose";
+import { aggregateGrades, gradeConversation, type GradeResult } from "@/lib/eval/grader";
 import { runConversation, type ConvRecord, type ConvResult, type UnderstanderFactory } from "@/lib/eval/runner";
 import { bearerMatches } from "@/lib/eval/auth";
 import type { SplitsFile } from "@/lib/eval/splits";
@@ -29,6 +31,12 @@ const Body = z.object({
   offset: z.number().int().min(0).default(0),
   limit: z.number().int().min(1).max(25).default(25),
   ids: z.array(z.string().max(40)).max(25).optional(),
+  /** llm: the model rewords replies (as in production); template: vetted templates only. */
+  reply: z.enum(["llm", "template"]).default("llm"),
+  /** Also score reply quality with the LLM judge (one extra call per conversation). */
+  grade: z.boolean().default(false),
+  /** Summary rows carry the transcript too. */
+  tx: z.boolean().default(false),
 });
 
 function noStore(data: unknown, status = 200) {
@@ -89,6 +97,9 @@ export async function GET(request: Request) {
       offset: q.has("offset") ? Number(q.get("offset")) : undefined,
       limit: q.has("limit") ? Number(q.get("limit")) : undefined,
       ids: q.get("ids") ? q.get("ids")!.split(",") : undefined,
+      reply: q.get("reply") ?? undefined,
+      grade: q.get("grade") === "1",
+      tx: q.get("tx") === "1",
     });
   } catch (e) {
     return noStore({ error: "bad_request", message: e instanceof Error ? e.message.slice(0, 300) : "invalid query" }, 400);
@@ -123,17 +134,34 @@ async function run(body: z.infer<typeof Body>, summary: boolean): Promise<Respon
         if (!a.ok) failures++;
       },
     });
-    return { understand, usage: () => ({ inputTokens, outputTokens, costInr, failures }) };
+    const onUsage = (u: { inputTokens: number; outputTokens: number; costInr: number }) => {
+      inputTokens += u.inputTokens;
+      outputTokens += u.outputTokens;
+      costInr += u.costInr;
+    };
+    const compose = body.reply === "llm" ? createSarvamComposer({ apiKey: apiKey!, model, onUsage }) : undefined;
+    return { understand, ...(compose ? { compose } : {}), usage: () => ({ inputTokens, outputTokens, costInr, failures }) };
   };
 
   const results = new Map<string, ConvResult>();
+  const grades = new Map<string, GradeResult>();
   const errors: Record<string, string> = {};
   let next = 0;
   async function worker() {
     while (next < batch.length && Date.now() - started < START_CUTOFF_MS) {
       const rec = batch[next++];
       try {
-        results.set(rec.conversation_id, await runConversation(rec, { mode: body.mode, variant: body.variant, model, understander: body.mode === "rules" ? "none" : factory }));
+        const res = await runConversation(rec, { mode: body.mode, variant: body.variant, model, understander: body.mode === "rules" ? "none" : factory });
+        if (body.grade && apiKey && rec.expect) {
+          grades.set(
+            rec.conversation_id,
+            await gradeConversation(
+              { id: rec.conversation_id, transcript: res.transcript, language: rec.language, script: rec.script, expect: rec.expect },
+              { apiKey, fetchImpl: fetch, model },
+            ),
+          );
+        }
+        results.set(rec.conversation_id, res);
       } catch (e) {
         errors[rec.conversation_id] = e instanceof Error ? e.message.slice(0, 200) : "error";
       }
@@ -164,6 +192,15 @@ async function run(body: z.infer<typeof Body>, summary: boolean): Promise<Respon
     errors,
     elapsed_ms: Date.now() - started,
     usage,
+    reply: body.reply,
+    ...(body.grade
+      ? {
+          grades: aggregateGrades(
+            done.map((r) => grades.get(r.conversation_id)).filter((g): g is GradeResult => !!g),
+            done.filter((r) => grades.has(r.conversation_id)).map((r) => r.expect),
+          ),
+        }
+      : {}),
     results: summary
       ? ordered.map((r) => ({
           id: r.id,
@@ -177,6 +214,8 @@ async function run(body: z.infer<typeof Body>, summary: boolean): Promise<Respon
           llmCalls: r.llm.calls,
           llmMs: r.llm.latenciesMs,
           ...(r.apologyOk !== undefined ? { reason: r.reason, split: r.split, script: r.script, apologyOk: r.apologyOk } : {}),
+          ...(body.tx ? { transcript: r.transcript.map((l) => `${l.from === "bot" ? "B" : "C"}: ${l.text}`) } : {}),
+          ...(grades.has(r.id) ? { grade: grades.get(r.id)!.verdict, gradeError: grades.get(r.id)!.error } : {}),
         }))
       : ordered,
   });

@@ -68,6 +68,8 @@ export type UnderstanderKind = "none" | "null" | "stub";
 /** A real (or custom) understander for one conversation, plus the usage it measured. */
 export interface UnderstanderHandle {
   understand: NonNullable<AgentPorts["understand"]>;
+  /** Optional model-written replies (compose.ts); usage is summed into `usage`. */
+  compose?: NonNullable<AgentPorts["compose"]>;
   usage?: () => { inputTokens: number; outputTokens: number; costInr: number; failures: number };
 }
 export type UnderstanderFactory = (rec: ConvRecord, ctx: AgentContext) => UnderstanderHandle;
@@ -268,6 +270,7 @@ function attachUnderstander(rec: ConvRecord, ctx: AgentContext, fake: ReturnType
   else if (kind === "stub") handle = { understand: createStubUnderstander(rec, ctx) };
   else handle = kind(rec, ctx);
   const model = opts.model ?? DEFAULT_LLM_MODEL;
+  if (handle.compose) fake.ports.compose = handle.compose;
   fake.ports.understand = async (input) => {
     fake.llmInputs.push(input);
     stats.calls++;
