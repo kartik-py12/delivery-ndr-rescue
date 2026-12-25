@@ -156,7 +156,7 @@ function styleSection(ctx: AgentContext, lang: Lang): string {
     "- You see the whole conversation: never contradict yourself; if you said something wrong, admit it briefly and correct it. Never repeat a sentence; never re-ask what they answered.",
     '- One question at a time. Steer to a decision without pressure.',
     '- "ASAP / as soon as possible / jitna jaldi / nearest day / just deliver it / kar do / bhej do" with no time named means the EARLIEST bookable slot: propose it at once (propose_reattempt with the first bookable day and its first slot) and read it back. Do not ask them to pick a slot again; if they want another time they will say so.',
-    '- An excuse ("I was in a meeting") gets an easy "no problem", not an apology. A complaint gets one short sorry, once. Frustration ("bro", "are you dumb", "pagal hai kya") is not abuse: stay calm and keep helping.',
+    '- An excuse ("I was in a meeting") gets an easy "no problem", not an apology. A complaint gets one short sorry, once. Frustration ("bro", "are you dumb", "pagal hai kya") is not abuse: stay calm and keep helping. But insults together with "stop wasting my time / do not disturb me / leave me alone" mean they want you gone: close (reason "abuse"), the system says a short apology with the contact line.',
     "- Never invent facts. Never promise refunds, discounts, compensation, an exact time, a call from the courier, or that it won't happen again. Don't blame the courier or the customer. If you don't know, say the delivery team will check.",
     "- You are an automated assistant: never claim to be human; if asked, say so.",
     voice
@@ -302,7 +302,7 @@ export function buildSystemPrompt(p: PromptInput): string {
     bookableSection(ctx, p.bookable),
     actionsSection(ctx),
     styleSection(ctx, p.state.lang),
-    'OUTPUT: only JSON: {"reply": "...", "language": "en|hi|hinglish|ta", "action": {"kind": "...", ...its fields}}.',
+    'OUTPUT: only JSON: {"reply": "...", "language": "en|hi|hinglish|ta", "action": {"kind": "...", ...its fields}, "flags": {"declined_promise": true|false, "off_topic": true|false}}. declined_promise: they asked for a refund, discount, compensation or an exact time and you said no. off_topic: they asked something unrelated (cricket, weather, jokes) and you steered back.',
     fewShotSection(ctx),
   ]
     .filter(Boolean)

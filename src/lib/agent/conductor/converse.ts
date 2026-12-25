@@ -22,7 +22,7 @@ const nullableString = { type: ["string", "null"] } as const;
 export const CONVERSE_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["reply", "language", "action"],
+  required: ["reply", "language", "action", "flags"],
   properties: {
     reply: { type: "string", description: "what to say to the customer, in their language and script; empty on confirm" },
     language: { type: "string", enum: [...LANGS] },
@@ -39,6 +39,15 @@ export const CONVERSE_SCHEMA = {
         city: nullableString,
         pincode: nullableString,
         reason: nullableString,
+      },
+    },
+    flags: {
+      type: "object",
+      additionalProperties: false,
+      required: ["declined_promise", "off_topic"],
+      properties: {
+        declined_promise: { type: "boolean", description: "true if they asked for a refund, discount, compensation, free delivery or an exact time and you declined" },
+        off_topic: { type: "boolean", description: "true if their message was off-topic and you steered back to the delivery" },
       },
     },
   },
@@ -69,6 +78,7 @@ const Answer = z.object({
     pincode: str,
     reason: str,
   }),
+  flags: z.object({ declined_promise: z.boolean().optional(), off_topic: z.boolean().optional() }).nullish(),
 });
 
 /** The model's text into a ModelTurn, or null when it isn't the schema. Missing fields become "" so the guard refuses them with a reason. */
@@ -99,7 +109,8 @@ export function parseModelTurn(content: string): ModelTurn | null {
     default:
       action = { kind: a.kind };
   }
-  return { reply: r.data.reply.trim(), language: r.data.language, action };
+  const f = r.data.flags;
+  return { reply: r.data.reply.trim(), language: r.data.language, action, flags: { declinedPromise: !!f?.declined_promise, offTopic: !!f?.off_topic } };
 }
 
 export interface ConverserOptions {

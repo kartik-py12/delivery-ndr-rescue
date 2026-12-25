@@ -65,6 +65,8 @@ export interface ModelTurn {
   /** The language the customer is speaking now (and the reply is in). */
   language: Lang;
   action: ModelAction;
+  /** What the model says it did this turn, for the timeline and the eval (it changes nothing). */
+  flags?: { declinedPromise: boolean; offTopic: boolean };
 }
 
 /** Everything the model is shown for one turn (all text already masked). */

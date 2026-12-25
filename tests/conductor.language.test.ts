@@ -25,4 +25,7 @@ describe("conductor reply language is decided in code", () => {
   it("English with a Hindi word or two stays English (persona p06)", () => {
     expect(turnLanguage("en", "Theek hai, that sounds fine. Book it for tomorrow afternoon, 12 to 4 PM.", "Okay, and it's cash on delivery only, right?")).toBe("en");
   });
+  it("a Hinglish address message moves an English chat to Hinglish (sample CONV005)", () => {
+    expect(turnLanguage("en", "Address galat hai. Flat 302, Shanti Apartments, Sector 21, Reliance Fresh ke paas, pincode 226010", null)).toBe("hinglish");
+  });
 });

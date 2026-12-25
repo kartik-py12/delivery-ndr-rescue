@@ -225,6 +225,19 @@ class ConductorTurn {
     return persona(this.ctx, this.s.lang);
   }
 
+  /** What the model said it did (declined a promise, steered an off-topic ask back): timeline and eval labels only. */
+  noteFlags(turn: ModelTurn): void {
+    const s = this.s;
+    if (turn.flags?.declinedPromise && !s.writeDone) {
+      s.counters.noPromise++;
+      this.decide("no_promise", { count: s.counters.noPromise, source: "conductor" });
+    }
+    if (turn.flags?.offTopic && s.phase !== "closed" && s.phase !== "opted_out") {
+      s.counters.offTopic++;
+      this.decide("redirected", { count: s.counters.offTopic, source: "conductor" });
+    }
+  }
+
   setLang(lang: Lang): void {
     const l = allowedLang(this.ctx, lang);
     if (l !== this.s.lang) this.decide("language_changed", { from: this.s.lang, to: l, source: "conductor" });
@@ -432,14 +445,19 @@ class ConductorTurn {
         s.readBackLive = false;
         if (!s.writeDone) s.outcome = "close_politely";
         this.outcome = s.writeDone ? s.outcome : "close_politely";
-        if (/abus/.test(plan.reason)) {
+        if (/abus|insult|rude|hostil|harass/.test(plan.reason)) {
           s.handoffReason = "abuse";
           this.handoff = { reason: "abuse" };
           this.decide("closed_abuse", {});
           return this.say(T.abuseClose(s.lang, this.p.ops));
         }
         this.decide("closed", { reason: plan.reason });
-        return this.say(plan.reply ? m.unmask(plan.reply) : T.welcome(s.lang));
+        {
+          // A close without a write always leaves the customer a way back to a person.
+          const words = plan.reply ? m.unmask(plan.reply) : T.welcome(s.lang);
+          const contact = !s.writeDone && !words.includes(this.p.ops) ? ` ${T.contactLine(s.lang, this.p.ops)}` : "";
+          return this.say(`${words}${contact}`);
+        }
     }
   }
 
@@ -556,6 +574,7 @@ async function runTurn(t: ConductorTurn, ctx: AgentContext, ports: AgentPorts, d
     t.decide("conductor_turn", { attempt, ...actionDetail(turn.action), verdict: ev.ok ? "ok" : ev.verdict.code, lang: s.lang, ms: Math.round(d.clock() - started) });
     if (ev.ok) {
       await t.apply(ev.plan, m);
+      t.noteFlags(turn);
       return t.result();
     }
     const v = ev.verdict;

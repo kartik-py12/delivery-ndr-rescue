@@ -758,6 +758,20 @@ export function optOutConfirm(lang: Lang): string {
   }
 }
 
+/** One line that leaves a way back to a person (added to a close the model worded). */
+export function contactLine(lang: Lang, ops: string): string {
+  switch (lang) {
+    case "hi":
+      return `इस डिलीवरी के बारे में कुछ भी चाहिए तो यहाँ संपर्क करें: ${ops}।`;
+    case "hinglish":
+      return `Is delivery ke baare mein kuch bhi chahiye toh yahan sampark karein: ${ops}.`;
+    case "ta":
+      return `இந்த டெலிவரி பற்றி ஏதாவது தேவைப்பட்டால் இங்கே தொடர்பு கொள்ளுங்கள்: ${ops}.`;
+    default:
+      return `If you need anything about this delivery, reach us at: ${ops}.`;
+  }
+}
+
 export function abuseClose(lang: Lang, ops: string): string {
   switch (lang) {
     case "en":

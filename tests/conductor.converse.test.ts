@@ -37,12 +37,12 @@ function fakeFetch(responses: (Response | "hang" | Error)[]) {
 
 describe("parseModelTurn", () => {
   it("reads a full answer into the contract shape", () => {
-    expect(parseModelTurn(answer(GOOD))).toEqual({ reply: "Shall I book tomorrow evening?", language: "en", action: { kind: "propose_reattempt", date: "2026-12-26", slot: "evening" } });
+    expect(parseModelTurn(answer(GOOD))).toMatchObject({ reply: "Shall I book tomorrow evening?", language: "en", action: { kind: "propose_reattempt", date: "2026-12-26", slot: "evening" } });
   });
 
   it("accepts fenced JSON and a sparse action (missing fields become empty)", () => {
     const t = parseModelTurn("```json\n" + answer({ reply: "ok", language: "hi", action: { kind: "propose_address", line1: "<ADDR_1>", city: "Pune", pincode: "<PIN_1>" } }) + "\n```");
-    expect(t).toEqual({ reply: "ok", language: "hi", action: { kind: "propose_address", line1: "<ADDR_1>", landmark: null, city: "Pune", pincode: "<PIN_1>" } });
+    expect(t).toMatchObject({ reply: "ok", language: "hi", action: { kind: "propose_address", line1: "<ADDR_1>", landmark: null, city: "Pune", pincode: "<PIN_1>" } });
     expect(parseModelTurn(answer({ reply: "", language: "en", action: { kind: "propose_reattempt" } }))?.action).toEqual({ kind: "propose_reattempt", date: "", slot: "" });
     expect(parseModelTurn(answer({ reply: "Sorry", language: "ta", action: { kind: "handoff" } }))?.action).toEqual({ kind: "handoff", reason: "" });
   });
@@ -62,7 +62,7 @@ describe("parseModelTurn", () => {
   });
 
   it("the strict schema requires every field", () => {
-    expect(CONVERSE_SCHEMA.required).toEqual(["reply", "language", "action"]);
+    expect(CONVERSE_SCHEMA.required).toEqual(["reply", "language", "action", "flags"]);
     expect(CONVERSE_SCHEMA.properties.action.required).toContain("kind");
     expect(CONVERSE_SCHEMA.properties.action.properties.kind.enum).toContain("propose_reattempt");
   });

@@ -157,3 +157,32 @@ describe("conductor + real guard: a firm yes with a side question books and answ
     expect(r.replies[1]).toMatch(/UPI/);
   });
 });
+
+describe("conductor + real guard: what the model says it did becomes a label; a close keeps the contact line", () => {
+  it("a declined discount is recorded as no_promise; an off-topic ask as redirected", async () => {
+    const model = scripted([
+      { reply: "I can't offer a discount, sorry. Shall we try again tomorrow or Monday?", language: "en", action: { kind: "none" }, flags: { declinedPromise: true, offTopic: false } },
+      { reply: "I can only help with this delivery. Which day suits you?", language: "en", action: { kind: "none" }, flags: { declinedPromise: false, offTopic: true } },
+    ]);
+    const c = new Convo(wakefitCtx(), model);
+    const a = await c.send("give me a discount and I'll take it");
+    expect(a.decisions.map((d) => d.type)).toContain("no_promise");
+    const b = await c.send("what's the cricket score?");
+    expect(b.decisions.map((d) => d.type)).toContain("redirected");
+    expect(c.ports.writes).toHaveLength(0);
+  });
+  it("an insult with 'stop wasting my time' closes with the vetted line and the contact", async () => {
+    const model = scripted([say("Sorry to bother you.", { kind: "close", reason: "abuse" })]);
+    const c = new Convo(wakefitCtx(), model);
+    const r = await c.send("You people are useless idiots, stop wasting my time");
+    expect(r.state.phase).toBe("closed");
+    expect(r.replies.join(" ")).toContain(c.ctx.brandConfig.opsContact);
+  });
+  it("any other close without a write still ends with the contact line", async () => {
+    const model = scripted([say("No problem, thanks for letting us know.", { kind: "close", reason: "wrong_person" })]);
+    const c = new Convo(wakefitCtx(), model);
+    const r = await c.send("wrong number, I don't know any kurta");
+    expect(r.replies.join(" ")).toContain(c.ctx.brandConfig.opsContact);
+  });
+});
+

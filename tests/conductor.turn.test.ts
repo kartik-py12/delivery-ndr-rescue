@@ -387,7 +387,7 @@ describe("conductor: actions, language and style", () => {
     const r = await c.send("ok thanks, that's all");
     expect(r.state.phase).toBe("closed");
     expect(r.state.outcome).toBe("close_politely");
-    expect(r.replies).toEqual(["Glad I could help. Have a good evening!"]);
+    expect(r.replies).toEqual([`Glad I could help. Have a good evening! ${T.contactLine("en", c.ctx.brandConfig.opsContact)}`]);
   });
 
   it("the customer's language becomes the conversation's, within the brand's languages", async () => {

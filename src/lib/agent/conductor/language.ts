@@ -20,7 +20,7 @@ export function turnLanguage(current: Lang, raw: string, prevCustomer: string | 
   if (detected === "hinglish" && current === "en") {
     const { markers, words } = hinglishMarkerCount(raw);
     const prev = prevCustomer ? detectLanguage(prevCustomer).lang : null;
-    return words > 0 && markers / words >= 0.4 ? "hinglish" : prev === "hinglish" ? "hinglish" : current;
+    return markers >= 3 || (words > 0 && markers / words >= 0.25) || prev === "hinglish" ? "hinglish" : current;
   }
   if (detected === "en" && current !== "en") {
     const prev = prevCustomer ? detectLanguage(prevCustomer).lang : null;
