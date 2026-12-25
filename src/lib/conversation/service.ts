@@ -325,7 +325,9 @@ function llmConverser(conversationId: string): Converser | undefined {
  */
 export function resolveEngine(choice?: string | null): EngineKind {
   if (choice === "conductor" || choice === "rules") return choice;
-  return process.env.AGENT_ENGINE === "conductor" ? "conductor" : "rules";
+  // The conductor leads by default since 26 Dec (Kartik's calls on the rules engine looped and
+  // contradicted itself). AGENT_ENGINE=rules switches new conversations back without a deploy.
+  return process.env.AGENT_ENGINE === "rules" ? "rules" : "conductor";
 }
 
 /** How many earlier messages the conductor's model gets (the prompt carries the facts). */

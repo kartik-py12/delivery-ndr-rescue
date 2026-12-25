@@ -78,22 +78,22 @@ afterAll(async () => {
 });
 
 describe("engine choice", () => {
-  it("defaults to the rules engine; AGENT_ENGINE=conductor flips it; an explicit choice wins", () => {
-    expect(resolveEngine()).toBe("rules");
-    expect(resolveEngine("bogus")).toBe("rules");
-    process.env.AGENT_ENGINE = "conductor";
+  it("defaults to the conductor; AGENT_ENGINE=rules switches back; an explicit choice wins", () => {
     expect(resolveEngine()).toBe("conductor");
-    expect(resolveEngine("rules")).toBe("rules");
-    delete process.env.AGENT_ENGINE;
+    expect(resolveEngine("bogus")).toBe("conductor");
+    process.env.AGENT_ENGINE = "rules";
+    expect(resolveEngine()).toBe("rules");
     expect(resolveEngine("conductor")).toBe("conductor");
+    delete process.env.AGENT_ENGINE;
+    expect(resolveEngine("rules")).toBe("rules");
   });
 
   it("is stored in the state at the start, and the opening is the same for both brains", async () => {
     if (!dbOk) return;
     const a = await newNdr();
     const b = await newNdr();
-    const rules = await startConversation({ awb: a.awb, tmsApiKey: apiKey, source: "eval" });
-    const cond = await startConversation({ awb: b.awb, tmsApiKey: apiKey, source: "eval", engine: "conductor" });
+    const rules = await startConversation({ awb: a.awb, tmsApiKey: apiKey, source: "eval", engine: "rules" });
+    const cond = await startConversation({ awb: b.awb, tmsApiKey: apiKey, source: "eval" });
     expect((await stateOf(rules.conversationId)).engine).toBe("rules");
     expect((await stateOf(cond.conversationId)).engine).toBe("conductor");
     const norm = (msgs: { text: string }[], awb: string) => msgs.map((m) => m.text.split(awb.slice(-4)).join("XXXX"));
@@ -183,7 +183,7 @@ describe("a conductor conversation through the service", () => {
       return null;
     });
     const ndr = await newNdr();
-    const start = await startConversation({ awb: ndr.awb, tmsApiKey: apiKey, source: "eval" });
+    const start = await startConversation({ awb: ndr.awb, tmsApiKey: apiKey, source: "eval", engine: "rules" });
     await handleInbound(start.conversationId, "tomorrow evening");
     expect(calls).toBe(0);
   });
