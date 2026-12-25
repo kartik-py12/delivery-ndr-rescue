@@ -50,24 +50,41 @@ beforeEach(() => {
 });
 
 describe("voice config", () => {
-  it("English speaks with Deepgram Aura-2; Hindi and Tamil with Sarvam (Deepgram has no Hindi/Tamil voice)", () => {
-    expect(voiceProfile("en", {}).tts).toEqual({ provider: "deepgram", model: "aura-2-apollo-en", speed: 1.1 });
+  // "The guy that is speaking Hindi... just simply use that voice in English as well" (Kartik, 25 Dec):
+  // English is spoken by the same Sarvam speaker as Hindi, in Indian English, so a language switch
+  // mid-call keeps one voice.
+  it("English speaks with the Hindi voice (Sarvam shubh, en-IN); Hindi and Tamil with Sarvam", () => {
+    expect(voiceProfile("en", {}).tts).toEqual({ provider: "sarvam", model: "bulbul:v3", speaker: "shubh", languageCode: "en-IN", pace: 1.1 });
     expect(voiceProfile("hi", {}).tts).toEqual({ provider: "sarvam", model: "bulbul:v3", speaker: "shubh", languageCode: "hi-IN", pace: 1.1 });
     expect(voiceProfile("hinglish", {}).tts).toMatchObject({ provider: "sarvam", languageCode: "hi-IN" });
     expect(voiceProfile("ta", {}).tts).toEqual({ provider: "sarvam", model: "bulbul:v4-flash", speaker: "gokul_ta_narration", languageCode: "ta-IN", pace: 1.1 });
   });
 
+  it("English can go back to Deepgram Aura-2 with TTS_PROVIDER_EN=deepgram", () => {
+    expect(voiceProfile("en", { TTS_PROVIDER_EN: "deepgram" }).tts).toEqual({ provider: "deepgram", model: "aura-2-apollo-en", speed: 1.1 });
+    expect(voiceProfile("en", { TTS_PROVIDER_EN: " Deepgram ", DEEPGRAM_TTS_VOICE_EN: "aura-2-odysseus-en", DEEPGRAM_TTS_SPEED_EN: "1.2" }).tts).toEqual({
+      provider: "deepgram",
+      model: "aura-2-odysseus-en",
+      speed: 1.2,
+    });
+    // A Deepgram voice name alone no longer moves English off the Hindi speaker; anything else is Sarvam.
+    expect(voiceProfile("en", { DEEPGRAM_TTS_VOICE_EN: "aura-2-odysseus-en" }).tts).toMatchObject({ provider: "sarvam", languageCode: "en-IN" });
+    expect(voiceProfile("en", { TTS_PROVIDER_EN: "elevenlabs" }).tts).toMatchObject({ provider: "sarvam" });
+    expect(voiceProfile("en", { SARVAM_TTS_SPEAKER_EN: "aditya", SARVAM_TTS_PACE_EN: "1.2" }).tts).toMatchObject({ speaker: "aditya", pace: 1.2, languageCode: "en-IN" });
+  });
+
   // "Slow with gaps" (Kartik, 25 Dec): a slightly quicker default, tunable from Vercel without a redeploy
   // of the app logic (the worker reads it from the dispatch metadata).
   it("speaks a little faster than the provider default, and the owner can tune it per language", () => {
-    expect(voiceProfile("en", { DEEPGRAM_TTS_SPEED_EN: "1.25" }).tts).toMatchObject({ speed: 1.25 });
+    expect(voiceProfile("en", { TTS_PROVIDER_EN: "deepgram", DEEPGRAM_TTS_SPEED_EN: "1.25" }).tts).toMatchObject({ speed: 1.25 });
+    expect(voiceProfile("en", { SARVAM_TTS_PACE_EN: "1.25" }).tts).toMatchObject({ pace: 1.25 });
     expect(voiceProfile("hinglish", { SARVAM_TTS_PACE_HI: "1.2" }).tts).toMatchObject({ pace: 1.2 });
     expect(voiceProfile("ta", { SARVAM_TTS_PACE_TA: "0.95" }).tts).toMatchObject({ pace: 0.95 });
     // Out of the providers' accepted range (Deepgram 0.7-1.5, Sarvam 0.5-2.0): clamped, never rejected.
-    expect(voiceProfile("en", { DEEPGRAM_TTS_SPEED_EN: "3" }).tts).toMatchObject({ speed: 1.5 });
+    expect(voiceProfile("en", { TTS_PROVIDER_EN: "deepgram", DEEPGRAM_TTS_SPEED_EN: "3" }).tts).toMatchObject({ speed: 1.5 });
     expect(voiceProfile("hi", { SARVAM_TTS_PACE_HI: "0.1" }).tts).toMatchObject({ pace: 0.5 });
     // Garbage falls back to the default.
-    expect(voiceProfile("en", { DEEPGRAM_TTS_SPEED_EN: "fast" }).tts).toMatchObject({ speed: 1.1 });
+    expect(voiceProfile("en", { TTS_PROVIDER_EN: "deepgram", DEEPGRAM_TTS_SPEED_EN: "fast" }).tts).toMatchObject({ speed: 1.1 });
     // A Deepgram voice set for Hindi gets a Deepgram speed.
     expect(voiceProfile("hi", { DEEPGRAM_TTS_VOICE_HI: "aura-2-future-hi" }).tts).toEqual({ provider: "deepgram", model: "aura-2-future-hi", speed: 1.1 });
   });

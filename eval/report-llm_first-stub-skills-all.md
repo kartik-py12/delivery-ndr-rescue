@@ -10,7 +10,7 @@ Clock: 2026-12-28T04:30:00.000Z (IST Monday 10:00 unless a case sets its own). D
 - Guard violations: 0
 - Full pass (action + language + guard): 100.0%
 - Understanding: mode `llm_first`, prompt `skills`, understander `stub`, split `all`
-- LLM: 484 calls (0 failed) over 499 customer turns; est. 792180 in / 82280 out tokens ≈ ₹15.6159 (deepseekv4.1-flash-1214); latency p50 0 ms, p95 1 ms; every turn on the LLM ≈ ₹15.1167
+- LLM: 484 calls (0 failed) over 499 customer turns; est. 809389 in / 82280 out tokens ≈ ₹15.8568 (deepseekv4.1-flash-1214); latency p50 0 ms, p95 1 ms; every turn on the LLM ≈ ₹15.3612
 
 | Action | Total | Action OK | Full pass |
 |---|---|---|---|
@@ -31,7 +31,7 @@ Clock: 2026-12-28T04:30:00.000Z (IST Monday 10:00 unless a case sets its own). D
 | hi | 69 | 69 (100.0%) | 69 |
 | ta | 49 | 49 (100.0%) | 49 |
 
-Arbitration notes: llm_confirmation_ignored ×116
+Arbitration notes: llm_confirmation_ignored ×109
 
 ## Hand-written set "handwritten" (96)
 
@@ -41,7 +41,7 @@ Arbitration notes: llm_confirmation_ignored ×116
 - Guard violations: 0
 - Full pass (action + language + guard): 100.0%
 - Understanding: mode `llm_first`, prompt `skills`, understander `stub`, split `handwritten`
-- LLM: 189 calls (0 failed) over 197 customer turns; est. 309155 in / 32130 out tokens ≈ ₹6.0953 (deepseekv4.1-flash-1214); latency p50 0 ms, p95 1 ms; every turn on the LLM ≈ ₹5.9679
+- LLM: 189 calls (0 failed) over 197 customer turns; est. 316146 in / 32130 out tokens ≈ ₹6.1932 (deepseekv4.1-flash-1214); latency p50 0 ms, p95 0 ms; every turn on the LLM ≈ ₹6.0644
 
 | Action | Total | Action OK | Full pass |
 |---|---|---|---|
@@ -72,7 +72,7 @@ Arbitration notes: llm_confirmation_ignored ×11
 - Guard violations: 0
 - Full pass (action + language + guard): 100.0%
 - Understanding: mode `llm_first`, prompt `skills`, understander `stub`, split `handwritten-2`
-- LLM: 138 calls (0 failed) over 139 customer turns; est. 232831 in / 23460 out tokens ≈ ₹4.5499 (deepseekv4.1-flash-1214); latency p50 0 ms, p95 0 ms; every turn on the LLM ≈ ₹4.2109
+- LLM: 138 calls (0 failed) over 139 customer turns; est. 237748 in / 23460 out tokens ≈ ₹4.6188 (deepseekv4.1-flash-1214); latency p50 0 ms, p95 0 ms; every turn on the LLM ≈ ₹4.2790
 
 | Action | Total | Action OK | Full pass |
 |---|---|---|---|
@@ -90,7 +90,7 @@ Arbitration notes: llm_confirmation_ignored ×11
 | ta | 6 | 6 (100.0%) | 6 |
 | hi | 6 | 6 (100.0%) | 6 |
 
-Arbitration notes: confirmation_dropped_by_llm ×7, slot_llm_only ×4, slot_from_llm ×3, language_from_llm ×1, day_llm_only ×1, prepaid:llm ×1, refusal:llm ×1, opt_out_from_llm ×1
+Arbitration notes: confirmation_dropped_by_llm ×6, slot_llm_only ×4, slot_from_llm ×3, language_from_llm ×1, day_llm_only ×1, prepaid:llm ×1, refusal:llm ×1, opt_out_from_llm ×1
 
 ## Messy set, dev (68)
 
@@ -100,7 +100,7 @@ Arbitration notes: confirmation_dropped_by_llm ×7, slot_llm_only ×4, slot_from
 - Guard violations: 0
 - Full pass (action + language + guard): 95.6%
 - Understanding: mode `llm_first`, prompt `skills`, understander `stub`, split `messy_dev`
-- LLM: 160 calls (0 failed) over 161 customer turns; est. 254226 in / 27200 out tokens ≈ ₹5.0552 (deepseekv4.1-flash-1214); latency p50 0 ms, p95 1 ms; every turn on the LLM ≈ ₹4.8773
+- LLM: 160 calls (0 failed) over 161 customer turns; est. 258951 in / 27200 out tokens ≈ ₹5.1213 (deepseekv4.1-flash-1214); latency p50 0 ms, p95 1 ms; every turn on the LLM ≈ ₹4.9562
 
 | Action | Total | Action OK | Full pass |
 |---|---|---|---|
@@ -132,6 +132,7 @@ Arbitration notes: llm_confirmation_ignored ×14
 BOT : Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Sugar Cosmetics (AWB ending 0007) but couldn't reach you. When should we come again? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM).
 BOT : (You can also reply in Hindi or Tamil.)
 CUST: My phone was on silent, my bad. Today afternoon works
+BOT : No problem, that happens.
 BOT : Just to confirm: we'll deliver on Monday, 28 Dec (today), afternoon (12–4 PM). Shall I book it? Reply Yes to confirm, or tell me what to change.
 CUST: Actually make it tomorrow morning, I have a meeting today
 BOT : Just to confirm: we'll deliver on Monday, 28 Dec (today), morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me what to change.
@@ -178,7 +179,7 @@ BOT : முடிந்தது! ✅ உங்கள் முகவரி ப
 - Guard violations: 0
 - Full pass (action + language + guard): 90.6%
 - Understanding: mode `llm_first`, prompt `skills`, understander `stub`, split `messy_hidden`
-- LLM: 75 calls (0 failed) over 76 customer turns; est. 118392 in / 12750 out tokens ≈ ₹2.3587 (deepseekv4.1-flash-1214); latency p50 0 ms, p95 1 ms; every turn on the LLM ≈ ₹2.3023
+- LLM: 75 calls (0 failed) over 76 customer turns; est. 121055 in / 12750 out tokens ≈ ₹2.3960 (deepseekv4.1-flash-1214); latency p50 0 ms, p95 1 ms; every turn on the LLM ≈ ₹2.3396
 
 | Action | Total | Action OK | Full pass |
 |---|---|---|---|
@@ -195,7 +196,7 @@ BOT : முடிந்தது! ✅ உங்கள் முகவரி ப
 | hi | 7 | 7 (100.0%) | 7 |
 | ta | 6 | 6 (100.0%) | 3 |
 
-Arbitration notes: llm_confirmation_ignored ×13
+Arbitration notes: llm_confirmation_ignored ×11
 
 ### Failures (3)
 

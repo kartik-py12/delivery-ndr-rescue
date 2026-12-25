@@ -6,8 +6,8 @@ import pytest
 from livekit.agents import StopResponse
 from livekit.agents.llm import ChatContext, ChatMessage
 
-from ndr_voice.metadata import default_profile
-from ndr_voice.providers import ProviderUnavailable, build_stt, build_tts
+from ndr_voice.metadata import TtsProfile, default_profile
+from ndr_voice.providers import ProviderUnavailable, build_stt, build_tts, build_tts_with_fallback
 
 
 @pytest.fixture(autouse=True)
@@ -23,18 +23,37 @@ def test_builds_deepgram_stt_in_multi_mode_with_hints_and_keyterms():
     assert stt._opts.model == "nova-3"
 
 
-def test_builds_deepgram_tts_for_english_and_sarvam_for_hindi_and_tamil():
-    assert type(build_tts(default_profile("en").tts)).__module__.startswith("livekit.plugins.deepgram")
+DEEPGRAM_EN = TtsProfile(provider="deepgram", model="aura-2-apollo-en")
+
+
+def test_english_speaks_with_the_hindi_speaker_in_indian_english_and_hindi_tamil_with_sarvam():
+    # "The guy speaking Hindi... use that voice in English as well" (Kartik, 25 Dec).
+    en = build_tts(default_profile("en").tts)
+    assert type(en).__module__.startswith("livekit.plugins.sarvam")
+    assert str(en._opts.target_language_code) == "en-IN"
+    assert en._opts.speaker == "shubh"
+    assert en._opts.model == "bulbul:v3"
     assert type(build_tts(default_profile("hi").tts)).__module__.startswith("livekit.plugins.sarvam")
     assert type(build_tts(default_profile("ta").tts)).__module__.startswith("livekit.plugins.sarvam")
+    # TTS_PROVIDER_EN=deepgram in Vercel sends a Deepgram profile: still buildable.
+    assert type(build_tts(DEEPGRAM_EN)).__module__.startswith("livekit.plugins.deepgram")
+
+
+def test_english_without_a_sarvam_key_falls_back_to_deepgram_but_hindi_is_reported(monkeypatch):
+    monkeypatch.delenv("SARVAM_API_KEY")
+    en = build_tts_with_fallback(default_profile("en").tts, "en")
+    assert type(en).__module__.startswith("livekit.plugins.deepgram")
+    with pytest.raises(ProviderUnavailable):
+        build_tts_with_fallback(default_profile("hi").tts, "hi")
 
 
 def test_tts_speed_and_pace_reach_the_plugins():
     from dataclasses import replace
 
-    en = build_tts(replace(default_profile("en").tts, speed=1.1))
+    en = build_tts(replace(DEEPGRAM_EN, speed=1.1))
     assert en._opts.speed == 1.1
-    assert build_tts(default_profile("en").tts)._opts.speed is None  # absent: Deepgram's own default
+    assert build_tts(DEEPGRAM_EN)._opts.speed is None  # absent: Deepgram's own default
+    assert build_tts(replace(default_profile("en").tts, pace=1.1))._opts.pace == 1.1
     hi = build_tts(replace(default_profile("hi").tts, pace=1.1))
     assert hi._opts.pace == 1.1
     assert build_tts(default_profile("ta").tts)._opts.pace == 1.0

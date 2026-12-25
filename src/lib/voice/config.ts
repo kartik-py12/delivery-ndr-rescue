@@ -10,7 +10,11 @@
 // - Deepgram Aura-2 speaks English (several accents, no en-IN), Spanish, German, French, Dutch,
 //   Italian and Japanese only: there is no Hindi or Tamil voice (https://developers.deepgram.com/docs/tts-models).
 //   Hindi, Hinglish and Tamil therefore use Sarvam Bulbul, which LiveKit ships a plugin for
-//   (https://docs.livekit.io/agents/models/tts/sarvam.md). Sarvam has no "Ajay". "Gokul" is a Tamil
+//   (https://docs.livekit.io/agents/models/tts/sarvam.md). Sarvam has no "Ajay".
+// - English is spoken by the same Sarvam speaker as Hindi ("shubh" on bulbul:v3 with en-IN, which
+//   livekit-plugins-sarvam 1.9.7 lists among its languages and speakers): Kartik liked that voice and
+//   asked for it in English too (25 Dec), and a mid-call language switch then keeps one voice.
+//   TTS_PROVIDER_EN=deepgram brings back Aura-2. Every call's speech now draws on Sarvam credit. "Gokul" is a Tamil
 //   voice: livekit-plugins-sarvam 1.9.7 accepts it as "gokul_ta_narration" on bulbul:v4-flash and
 //   rejects plain "gokul" on bulbul:v3, although Sarvam's own page lists it there
 //   (https://docs.sarvam.ai/api/getting-started/models/bulbul.md).
@@ -50,7 +54,7 @@ const STT_HINTS: Record<Lang, string[]> = {
   ta: ["ta", "en"],
 };
 
-const SARVAM_LANGUAGE_CODE: Record<Exclude<Lang, "en">, string> = { hi: "hi-IN", hinglish: "hi-IN", ta: "ta-IN" };
+const SARVAM_LANGUAGE_CODE: Record<Lang, string> = { en: "en-IN", hi: "hi-IN", hinglish: "hi-IN", ta: "ta-IN" };
 
 function pick(env: Env, key: string, fallback: string): string {
   const v = env[key]?.trim();
@@ -75,10 +79,16 @@ function rate(env: Env, key: string, [lo, hi]: [number, number]): number {
 function ttsFor(lang: Lang, env: Env): TtsProfile {
   const suffix = lang === "en" ? "EN" : lang === "ta" ? "TA" : "HI";
   const speed = rate(env, `DEEPGRAM_TTS_SPEED_${suffix}`, DEEPGRAM_SPEED);
-  if (lang === "en") return { provider: "deepgram", model: pick(env, "DEEPGRAM_TTS_VOICE_EN", "aura-2-apollo-en"), speed };
-  // A Deepgram voice wins if the owner sets one (for the day Deepgram ships Hindi or Tamil).
-  const deepgram = env[`DEEPGRAM_TTS_VOICE_${suffix}`]?.trim();
-  if (deepgram) return { provider: "deepgram", model: deepgram, speed };
+  if (lang === "en") {
+    // The Hindi speaker in Indian English by default; Aura-2 only when the owner asks for it.
+    if (env.TTS_PROVIDER_EN?.trim().toLowerCase() === "deepgram") {
+      return { provider: "deepgram", model: pick(env, "DEEPGRAM_TTS_VOICE_EN", "aura-2-apollo-en"), speed };
+    }
+  } else {
+    // A Deepgram voice wins if the owner sets one (for the day Deepgram ships Hindi or Tamil).
+    const deepgram = env[`DEEPGRAM_TTS_VOICE_${suffix}`]?.trim();
+    if (deepgram) return { provider: "deepgram", model: deepgram, speed };
+  }
   const defaults = lang === "ta" ? { model: "bulbul:v4-flash", speaker: "gokul_ta_narration" } : { model: "bulbul:v3", speaker: "shubh" };
   return {
     provider: "sarvam",

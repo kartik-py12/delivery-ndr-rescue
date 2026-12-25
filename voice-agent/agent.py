@@ -34,7 +34,7 @@ from livekit.plugins import silero
 from ndr_voice.api import NdrApi
 from ndr_voice.controller import CallController
 from ndr_voice.metadata import CallMetadata, MetadataError, parse_metadata
-from ndr_voice.providers import ProviderUnavailable, build_noise_cancellation, build_stt, build_tts
+from ndr_voice.providers import ProviderUnavailable, build_noise_cancellation, build_stt, build_tts_with_fallback
 
 load_dotenv(".env.local")
 logger = logging.getLogger("ndr-voice")
@@ -117,12 +117,12 @@ async def entrypoint(ctx: JobContext) -> None:
     profile = meta.profile(meta.language)
     voice_unavailable = False
     try:
-        tts = build_tts(profile.tts)
+        tts = build_tts_with_fallback(profile.tts, meta.language)
     except ProviderUnavailable as e:
         # No voice for this language: apologise in English and hang up rather than read Hindi
         # or Tamil text with an English voice.
         logger.error("tts unavailable", extra={"error": str(e)})
-        tts = build_tts(meta.profile("en").tts)
+        tts = build_tts_with_fallback(meta.profile("en").tts, "en")
         voice_unavailable = True
 
     tts_cache = {meta.language: tts}
@@ -140,7 +140,7 @@ async def entrypoint(ctx: JobContext) -> None:
     def switch_voice(lang: str) -> None:
         if lang not in tts_cache:
             try:
-                tts_cache[lang] = build_tts(meta.profile(lang).tts)
+                tts_cache[lang] = build_tts_with_fallback(meta.profile(lang).tts, lang)
             except ProviderUnavailable as e:
                 logger.warning("no voice for language, keeping the current one", extra={"lang": lang, "error": str(e)})
                 return

@@ -42,16 +42,14 @@ class VoiceProfile:
 
 def default_profile(lang: str) -> VoiceProfile:
     hints = {"en": ("en", "hi"), "hinglish": ("hi", "en"), "hi": ("hi", "en"), "ta": ("ta", "en")}[lang]
-    if lang == "en":
-        tts = TtsProfile(provider="deepgram", model="aura-2-apollo-en")
-    else:
-        tamil = lang == "ta"
-        tts = TtsProfile(
-            provider="sarvam",
-            model="bulbul:v4-flash" if tamil else "bulbul:v3",
-            speaker="gokul_ta_narration" if tamil else "shubh",
-            language_code="ta-IN" if tamil else "hi-IN",
-        )
+    # English is spoken by the Hindi speaker in Indian English (config.ts says why).
+    tamil = lang == "ta"
+    tts = TtsProfile(
+        provider="sarvam",
+        model="bulbul:v4-flash" if tamil else "bulbul:v3",
+        speaker="gokul_ta_narration" if tamil else "shubh",
+        language_code={"en": "en-IN", "ta": "ta-IN"}.get(lang, "hi-IN"),
+    )
     return VoiceProfile(lang=lang, stt=SttProfile(language_hint=hints), tts=tts)
 
 
