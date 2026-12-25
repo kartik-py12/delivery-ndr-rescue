@@ -291,3 +291,13 @@ describe("on a call the generic hand-off doesn't point to 'this chat'", () => {
     expect(spoken).toMatch(/team|टीम/i);
   });
 });
+
+it("Tamil: on a call the hand-off doesn't say the reply comes 'in this conversation' or read out the chat contact", async () => {
+  const { toSpeakable } = await import("@/lib/voice/speakable");
+  const T = await import("@/lib/agent/templates");
+  for (const line of [T.humanHandoff("ta", "Dellivery support, right here in this chat"), T.handoffGeneric("ta", "Dellivery support, right here in this chat")]) {
+    const spoken = toSpeakable(line, "ta", { now: MON_10, reasonCode: "CUSTOMER_NOT_REACHABLE" });
+    expect(spoken).not.toMatch(/உரையாடல|this chat|தொடர்பு கொள்ளலாம்/);
+    expect(spoken).toMatch(/குழு/);
+  }
+});
