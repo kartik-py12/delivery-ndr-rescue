@@ -145,7 +145,7 @@ function actionsSection(ctx: AgentContext): string {
   return lines.join("\n");
 }
 
-function styleSection(ctx: AgentContext): string {
+function styleSection(ctx: AgentContext, lang: Lang): string {
   const voice = ctx.channel === "voice";
   const formal = ctx.brandConfig.tone === "formal";
   const langs = (ctx.brandConfig.languages ?? []).filter((l): l is Lang => l in LANG_NAME);
@@ -162,7 +162,7 @@ function styleSection(ctx: AgentContext): string {
       ? '- Phone call: speak like a person, one or two short sentences (under ~30 words), no emoji, no brackets, no lists, no AWB unless asked. Say dates naturally: "tomorrow evening", "Saturday the 26th".'
       : "- WhatsApp chat: short and warm, at most 3 short sentences, at most one emoji, no greeting mid-chat.",
     formal ? "- Tone: polite and formal, no emoji." : "",
-    `- Language: reply in the language and script the customer uses now: English; Hindi in Devanagari; Hinglish (Hindi in Roman letters) in Roman; Tamil in Tamil script. Brand, item and words like "online" may stay in Roman.${all ? "" : ` Reply only in ${joinAnd(langs.map((l) => LANG_NAME[l]))}; otherwise English.`} Set "language" to en, hi, hinglish or ta.`,
+    `- Language: THIS TURN reply in ${LANG_NAME[lang]}. The system chose it from the customer's messages: a misheard line in another language (speech-to-text noise) does not change it. Hindi is written in Devanagari, Hinglish in Roman letters, Tamil in Tamil script. Brand, item and words like "online" may stay in Roman.${all ? "" : ` This brand uses only ${joinAnd(langs.map((l) => LANG_NAME[l]))}.`} Set "language" to "${lang}".`,
   ]
     .filter(Boolean)
     .join("\n");
@@ -300,7 +300,7 @@ export function buildSystemPrompt(p: PromptInput): string {
     `NOW: ${EN_DAYS[today.weekday]}, ${today.day} ${EN_MONTHS[today.month - 1]}, ${clock(ctx.now)} (IST). ${stageSection(p)}`,
     bookableSection(ctx, p.bookable),
     actionsSection(ctx),
-    styleSection(ctx),
+    styleSection(ctx, p.state.lang),
     'OUTPUT: only JSON: {"reply": "...", "language": "en|hi|hinglish|ta", "action": {"kind": "...", ...its fields}}.',
     fewShotSection(ctx),
   ]

@@ -12,6 +12,7 @@
 // was written, the rules engine answers this turn instead: AgentState is shared, so the next turn
 // can go back to the model.
 
+import { turnLanguage } from "./language";
 import type { Lang } from "@/lib/brands/config";
 import { maskPii, unmask, type PiiMap } from "@/lib/pii/mask";
 import { handleCustomerMessage } from "../engine";
@@ -339,7 +340,7 @@ class ConductorTurn {
 
   /** Turns one model answer into a plan, or the guard's refusal. Placeholders stay masked in replies. */
   async evaluate(turn: ModelTurn, g: GuardContext, m: ConversationMasker): Promise<Evaluation> {
-    this.setLang(turn.language);
+    // The reply language was decided in code before the model was called (language.ts).
     const lang = this.s.lang;
     let action: ModelAction = turn.action;
     if (action.kind === "propose_address") {
@@ -509,6 +510,10 @@ async function runTurn(t: ConductorTurn, ctx: AgentContext, ports: AgentPorts, d
     t.handOff("turn_cap", T.handoffGeneric(s.lang, t.p.ops));
     return t.result();
   }
+
+  // The reply language is code's decision (one misheard line can't flip a Hindi call).
+  const prevCustomer = [...(ctx.history ?? [])].reverse().find((h) => h.from === "customer")?.text ?? null;
+  t.setLang(turnLanguage(s.lang, raw, prevCustomer));
 
   // The model sees only masked text: history, the new message, the courier's note, the pending address.
   const m = maskerFor(ctx, s);

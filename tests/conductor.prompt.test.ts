@@ -112,13 +112,19 @@ describe("conductor system prompt: style, language, format", () => {
 
   it("states the language and script rules", () => {
     const p = prompt();
-    expect(p).toMatch(/Hindi in Devanagari/);
+    expect(p).toMatch(/Hindi is written in Devanagari/);
     expect(p).toMatch(/Hinglish.*Roman/);
     expect(p).toMatch(/Tamil in Tamil script/);
   });
 
+  it("states the language code chose for this turn, and that noise doesn't change it", () => {
+    const p = prompt();
+    expect(p).toMatch(/THIS TURN reply in English/);
+    expect(p).toMatch(/misheard line in another language/);
+  });
+
   it("a brand limited to English says so", () => {
-    expect(prompt({ brandConfig: resolveBrandConfig("Wakefit", { languages: ["en"] }) })).toMatch(/Reply only in English/);
+    expect(prompt({ brandConfig: resolveBrandConfig("Wakefit", { languages: ["en"] }) })).toMatch(/This brand uses only English/);
   });
 
   it("asks for JSON with reply, language and one action", () => {

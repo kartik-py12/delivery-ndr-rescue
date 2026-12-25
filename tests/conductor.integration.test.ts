@@ -84,3 +84,24 @@ describe("conductor + real guard: Kartik's Hindi call (cv_CXvg9mqslfBO)", () => 
     expect(c.ports.writes).toEqual([{ type: "reattempt", date: "2026-12-26", slot: "morning", dayOffset: 1 }]);
   });
 });
+
+describe("conductor + real guard: one misheard English line keeps a Hindi call in Hindi", () => {
+  it("an English reply after 'Christie is here, dear.' is refused and redone in Hindi", async () => {
+    const model = scripted([
+      say("जी, हमारे कूरियर आपका Wakefit का Kurta देने आए थे, पर आपसे बात नहीं हो पाई। कल शनिवार को किस समय भेजें?", { kind: "none" }, "hi"),
+      say("Sorry, I didn't catch that. Which time tomorrow suits you?", { kind: "none" }, "en"),
+      (i) => {
+        expect(i.feedback ?? "").not.toBe("");
+        return say("माफ़ कीजिए, ठीक से सुनाई नहीं दिया। कल शनिवार सुबह, दोपहर या शाम, कब भेजें?", { kind: "none" }, "hi");
+      },
+    ]);
+    const c = new Convo(wakefitCtx({ channel: "voice" }), model);
+    await c.send("अरे समझ नहीं आ रहा कुछ क्या बोला क्या तुमने?");
+    expect(c.state.lang).toBe("hi");
+    const r = await c.send("Christie is here, dear.");
+    expect(c.state.lang).toBe("hi");
+    expect(r.replies.join(" ")).toMatch(/[\u0900-\u097F]/);
+    expect(model.inputs[1].system).toMatch(/THIS TURN reply in Hindi/);
+  });
+});
+
