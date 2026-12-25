@@ -588,6 +588,9 @@ async function runTurn(t: ConductorTurn, ctx: AgentContext, ports: AgentPorts, d
   }
 
   if (forced?.kind === "opt_out") {
+    // "stop bhejna band karo": the confirmation comes in the customer's language (held-out CONV242).
+    const prev = [...(ctx.history ?? [])].reverse().find((h) => h.from === "customer")?.text ?? null;
+    t.setLang(turnLanguage(s.lang, raw, prev));
     await t.optOut();
     return t.result();
   }

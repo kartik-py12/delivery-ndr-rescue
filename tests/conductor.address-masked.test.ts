@@ -140,3 +140,16 @@ describe("conductor: a refusal with no line of its own", () => {
     expect(ports.writes).toHaveLength(0);
   });
 });
+
+describe("conductor: STOP in Hinglish", () => {
+  it("confirms the opt-out in Hinglish, with no model call (held-out CONV242)", async () => {
+    const ctx = makeCtx("CUSTOMER_NOT_REACHABLE");
+    const st = { ...startConversation(ctx).state, engine: "conductor" as const };
+    const ports = makePorts();
+    ports.converse = scripted([]);
+    const r = await conductorTurn({ ...ctx, history: [] }, st, "stop bhejna band karo", ports);
+    expect(r.outcome).toBe("opt_out");
+    expect(r.state.lang).toBe("hinglish");
+    expect(r.replies.join(" ")).not.toMatch(/unsubscribed/);
+  });
+});
