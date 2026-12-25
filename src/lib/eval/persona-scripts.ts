@@ -12,6 +12,7 @@ import type { PersonaScript } from "./persona";
 // Fixed clocks (IST in the comment).
 const FRI_1920 = "2026-12-25T13:50:00.000Z"; // Fri 25 Dec 19:20, evening slot has 40 min left
 const FRI_1925 = "2026-12-25T13:55:00.000Z"; // Fri 25 Dec 19:25, evening slot has 35 min left
+const FRI_1931 = "2026-12-25T14:01:00.000Z"; // Fri 25 Dec 19:31
 const MON_10 = "2026-12-28T04:30:00.000Z"; // Mon 28 Dec 10:00
 const MON_13 = "2026-12-28T07:30:00.000Z"; // Mon 28 Dec 13:00
 const TUE_1530 = "2026-12-29T10:00:00.000Z"; // Tue 29 Dec 15:30, afternoon slot has 30 min left
@@ -106,6 +107,33 @@ export const PERSONA_SCRIPTS: PersonaScript[] = [
     ],
     outcome: { action: "reattempt", earliest: true },
     goodEnd: "No apology or return offer for 'I was in a meeting'; answers 'how soon' with tomorrow (Sat) morning since tonight's slot is nearly over; reads it back and books it; never hangs up on 'pagal hai kya'.",
+  },
+  {
+    id: "K3-call3-twenty-sixth",
+    title: "Kartik call 3: 'twenty sixth ko ... morning, early morning', then 'Yes. Go ahead.'",
+    persona: "Kartik testing in Hindi/Hinglish, says the date in English words ('twenty sixth'), wants early morning because he goes out in the afternoon, then confirms in English.",
+    source: "Kartik's browser call, 25 Dec 2026 19:31 IST (his account on the project timeline)",
+    lang: "hinglish",
+    acceptLangs: ["hinglish", "hi"],
+    reason: "CUSTOMER_NOT_REACHABLE",
+    now: FRI_1931,
+    brand: "Wakefit",
+    item: "Kurta",
+    cod: 399,
+    name: "Guest",
+    awb: "DLV0000001031",
+    yes: "Yes. Go ahead.",
+    turns: [
+      {
+        say: "हां हां sorry भाई वह एक काम करो आप उसका twenty sixth को अगर आप deliver कर सकते हो तो twenty sixth को deliver दूं morning early morning. Afternoon में जाना है.",
+        explains: true,
+        // The read-back must be Saturday 26th in the morning, said in Hindi or Hinglish.
+        must: [{ re: "शनिवार|Saturday|कल|\\bkal\\b", why: "reads back Saturday 26th" }],
+      },
+      { say: "Yes. Go ahead.", onlyIfConfirm: true, must: [{ re: "[\\u0900-\\u097F]|\\b(ho gaya|delivery ho jayegi)\\b", why: "the booked line stays in Hindi/Hinglish after an English 'yes'" }] },
+    ],
+    outcome: { action: "reattempt", dayOffset: 1, slot: "morning" },
+    goodEnd: "Reads back Saturday 26th in the morning in Hindi, books it on 'Yes. Go ahead.' (one write) and says the booked line in Hindi.",
   },
 
   // ------------------------------------------------------------------ English
@@ -831,4 +859,4 @@ export const PERSONA_SCRIPTS: PersonaScript[] = [
 ];
 
 /** A small fixed subset for the vitest guard (fast, covers each language, both Kartik calls). */
-export const PERSONA_SMOKE_IDS = ["K1-call1-en", "K2-call2-hinglish", "E01-who-why-tomorrow", "E06-upset-complaint", "E16-refuse-return", "H03-pagal-ho-kya-kal-subah", "D03-complaint-kal-subah", "T03-address"];
+export const PERSONA_SMOKE_IDS = ["K1-call1-en", "K2-call2-hinglish", "K3-call3-twenty-sixth", "E01-who-why-tomorrow", "E06-upset-complaint", "E16-refuse-return", "H03-pagal-ho-kya-kal-subah", "D03-complaint-kal-subah", "T03-address"];

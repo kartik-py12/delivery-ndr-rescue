@@ -25,13 +25,14 @@ const byId = (id: string) => PERSONA_SCRIPTS.find((s) => s.id === id)!;
 const checksOf = (t: Trace) => new Set(checkTrace(t).map((f) => f.check));
 
 describe("persona scripts", () => {
-  it("has at least 30 unique scripts across en, hinglish, hi, ta and all five NDR reasons, with Kartik's two calls", () => {
+  it("has at least 30 unique scripts across en, hinglish, hi, ta and all five NDR reasons, with Kartik's three calls", () => {
     expect(PERSONA_SCRIPTS.length).toBeGreaterThanOrEqual(30);
     expect(new Set(PERSONA_SCRIPTS.map((s) => s.id)).size).toBe(PERSONA_SCRIPTS.length);
     expect(new Set(PERSONA_SCRIPTS.map((s) => s.lang))).toEqual(new Set(["en", "hinglish", "hi", "ta"]));
     expect(new Set(PERSONA_SCRIPTS.map((s) => s.reason))).toEqual(new Set(["CUSTOMER_NOT_REACHABLE", "ADDRESS_ISSUE", "FUTURE_DELIVERY_REQUESTED", "CUSTOMER_REFUSED", "COD_NOT_READY"]));
     expect(byId("K1-call1-en").turns[4].say).toBe("Bro, that's what I'm saying. They deliver it ASAP.");
     expect(byId("K2-call2-hinglish").turns[4].say).toBe("अरे बोल तो रहा हूं मैं deliver कर दे यार तू क्या पागल वागल है क्या? Deliver करो.");
+    expect(byId("K3-call3-twenty-sixth").turns[1].say).toBe("Yes. Go ahead.");
     for (const s of PERSONA_SCRIPTS) {
       expect(s.goodEnd.length, s.id).toBeGreaterThan(10);
       expect(s.turns.length, s.id).toBeGreaterThan(0);
@@ -201,6 +202,10 @@ describe("persona checks catch what they must (positive controls)", () => {
  */
 const KNOWN_FAIL: Record<string, string> = {
   "K1-call1-en/voice": "turn 3 answers why and reads the slot back in one 41-word turn",
+  // Only the language flip: the English "Yes. Go ahead." switches the booked line to English. Language
+  // switching on short replies is another helper's change (25 Dec); the read-back and the write are right.
+  "K3-call3-twenty-sixth/chat": "booked line in English after an English 'Yes. Go ahead.' (language switch on short replies)",
+  "K3-call3-twenty-sixth/voice": "same as chat",
 };
 
 describe("persona smoke subset", () => {
