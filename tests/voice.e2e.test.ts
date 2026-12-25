@@ -107,6 +107,30 @@ describe("voice channel end to end", () => {
     expect(JSON.stringify(payloads)).not.toMatch(/evening please|that's right/);
   });
 
+  // Day first, then time, then a spoken yes: one TMS write, in Hinglish and in Tamil.
+  it.each([
+    { lang: "hinglish", day: ["kal", "parso"], slot: "shaam ko", yes: "haan theek hai", script: /[a-z]/i },
+    { lang: "ta", day: ["நாளை", "நாளை மறுநாள்"], slot: "மாலை", yes: "ஆமா சரி", script: /[\u0B80-\u0BFF]/ },
+  ])("books a slot by voice in $lang one question at a time, with exactly one TMS write", async ({ lang, day, slot, yes, script }) => {
+    if (!dbOk) return;
+    const { ndr, conversationId } = await newConversation("CUSTOMER_NOT_REACHABLE", lang);
+    const d = pickDay();
+    const start = await voiceStart(conversationId);
+    expect(start.greeting[1]).toMatch(script);
+    expect(start.greeting[1]).not.toMatch(/\d\s*(se|முதல்)\s*\d/); // no clock times read out
+
+    const t1 = await voiceTurn({ conversationId, text: day[d.offset - 1], turnId: `${lang}-1` });
+    expect(t1.replies.join(" ")).toMatch(lang === "ta" ? /காலை, மதியம் அல்லது மாலை/ : /subah, dopahar ya shaam/);
+    const t2 = await voiceTurn({ conversationId, text: slot, turnId: `${lang}-2` });
+    expect(mock.shipment(apiKey, ndr.awb)?.next_attempt).toBeNull(); // read back first
+    expect(t2.ended).toBe(false);
+    const t3 = await voiceTurn({ conversationId, text: yes, turnId: `${lang}-3` });
+    expect(t3.status).toBe("resolved");
+    const sh = mock.shipment(apiKey, ndr.awb)!;
+    expect(sh.next_attempt).toEqual({ date: istDay(d.offset).iso, slot: "evening" });
+    expect(sh.timeline.filter((t) => t.event === "REATTEMPT_SCHEDULED")).toHaveLength(1);
+  });
+
   it("speaks Hindi replies in Devanagari with rupees read out", async () => {
     if (!dbOk) return;
     const { conversationId } = await newConversation("COD_NOT_READY", "hi");
