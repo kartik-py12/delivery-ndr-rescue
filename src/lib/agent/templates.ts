@@ -979,3 +979,17 @@ export function addressChangeLead(lang: Lang): string {
       return "சரி, முகவரியைப் புதுப்பிக்கலாம்.";
   }
 }
+
+/** "Can I pick it up from your hub?": an honest no, and what we can do instead. */
+export function hubPickupNotOffered(lang: Lang): string {
+  switch (lang) {
+    case "en":
+      return "Sorry, we can't set up a pickup from our hub in this chat. We can deliver it to a new address or on another day.";
+    case "hinglish":
+      return "Sorry, hub se pickup hum is chat mein arrange nahi kar sakte. Hum naye address par ya kisi aur din deliver kar sakte hain.";
+    case "hi":
+      return "माफ़ कीजिए, हब से पिकअप हम इस चैट में तय नहीं कर सकते। हम नए पते पर या किसी और दिन डिलीवरी कर सकते हैं।";
+    case "ta":
+      return "மன்னிக்கவும், ஹப்பில் இருந்து நேரில் வாங்குவதை இந்த சாட்டில் ஏற்பாடு செய்ய முடியாது. புதிய முகவரிக்கோ வேறு நாளிலோ டெலிவரி செய்யலாம்.";
+  }
+}

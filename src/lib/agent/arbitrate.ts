@@ -142,8 +142,12 @@ function onlyFillerAround(outer: string, inner: string): boolean {
   const i = outer.toLowerCase().indexOf(inner.toLowerCase());
   if (i < 0) return false;
   const rest = `${outer.slice(0, i)} ${outer.slice(i + inner.length)}`.replace(/[\s,.:;\-–]+/g, " ").trim();
+  // "Ghar" before "no 22" is the house word, not filler: the model's span lost it.
+  if (HOUSE_WORD.test(rest)) return false;
   return !!rest && !/\d/.test(rest) && !isAddressish(rest);
 }
+
+const HOUSE_WORD = /(?<![\p{L}])(flat|house|ghar|makan|makaan|mkn|plot|door|room|shop|h\.?\s?no|hno|unit|apt|bldg|building|मकान|घर|फ्लैट|फ़्लैट|प्लॉट|வீடு|கதவு|பிளாட்)(?![\p{L}])/iu;
 
 function mergeAddress(rules: ParsedAddress | null, llm: LlmAddress, ctx: ArbitrationContext, notes: string[]): ParsedAddress | null {
   const line1 = unmaskField(llm.line1, ctx.map, ctx.text);
@@ -199,7 +203,7 @@ function intentsOf(u: Understanding): Intent[] {
   if (u.hedge) out.push("hedge");
   if (u.complaint) out.push("complaint");
   if (u.orderQuestion) out.push("order_question");
-  return out.length ? out : ["unclear"];
+  return out.length || u.hubPickup ? out : ["unclear"];
 }
 
 const EN_FUNCTION_WORDS = new Set(
@@ -266,6 +270,13 @@ export function arbitrate(u: Understanding, r: LlmUnderstanding, ctx: Arbitratio
   m.complaint = u.complaint || !!r.complaint;
   m.orderQuestion = u.orderQuestion || !!r.orderQuestion;
   if (m.orderQuestion && m.offTopic && !r.offTopic) m.offTopic = false;
+  // "Can I pick it up from your hub?" is a question about the delivery, answered honestly: not
+  // off-topic, and not a request for a person unless the rules also heard one.
+  if (u.hubPickup) {
+    if (m.offTopic || (m.askHuman && !u.askHuman)) notes.push("hub_pickup_not_handoff");
+    m.offTopic = false;
+    m.askHuman = u.askHuman;
+  }
   if (r.neverOrdered) m.refusal = { kind: "never_ordered", strong: true };
   else if (r.wantsReturn) m.refusal = { kind: "return", strong: true };
   else if (r.refuses) m.refusal = { kind: "no_longer", strong: false };

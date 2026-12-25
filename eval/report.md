@@ -255,10 +255,10 @@ BOT : Would you like us to deliver it on another day, or should we return it to 
 ## Messy set, dev (68)
 
 - Conversations: 68
-- Action accuracy: **94.1%**
+- Action accuracy: **97.1%**
 - Reply-language accuracy: 98.4%
 - Guard violations: 0
-- Full pass (action + language + guard): 92.6%
+- Full pass (action + language + guard): 95.6%
 - Understanding: mode `rules`, prompt `skills`, understander `none`, split `messy_dev`
 - LLM: 0 calls (0 failed) over 161 customer turns; est. 0 in / 0 out tokens ≈ ₹0.0000 (deepseekv4.1-flash-1214); latency p50 – ms, p95 – ms; every turn on the LLM ≈ ₹4.8773
 
@@ -266,19 +266,19 @@ BOT : Would you like us to deliver it on another day, or should we return it to 
 |---|---|---|---|
 | reattempt | 25 | 24 (96.0%) | 24 |
 | no_write | 22 | 22 (100.0%) | 22 |
-| address_update | 10 | 8 (80.0%) | 7 |
+| address_update | 10 | 10 (100.0%) | 9 |
 | rto | 5 | 5 (100.0%) | 5 |
 | prepaid | 2 | 2 (100.0%) | 2 |
 | handed_off | 4 | 3 (75.0%) | 3 |
 
 | Language | Total | Action OK | Full pass |
 |---|---|---|---|
-| en | 20 | 18 (90.0%) | 18 |
-| hinglish | 21 | 20 (95.2%) | 20 |
+| en | 20 | 19 (95.0%) | 19 |
+| hinglish | 21 | 21 (100.0%) | 21 |
 | hi | 13 | 13 (100.0%) | 13 |
 | ta | 14 | 13 (92.9%) | 12 |
 
-### Failures (5)
+### Failures (3)
 
 #### MSY007 (reattempt, en)
 
@@ -295,40 +295,6 @@ CUST: Actually make it tomorrow morning, I have a meeting today
 BOT : Just to confirm: we'll deliver on Monday, 28 Dec (today), morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me what to change.
 CUST: yes that works
 BOT : Done! ✅ Your Kurta is scheduled for delivery on Monday, 28 Dec (today), morning (till 12 noon). Please keep ₹549 ready for cash on delivery.
-```
-
-#### MSY012 (address_update, en)
-
-- action: writes=[{"type":"address_update","line1":"no wait, it's Flat 17 not 7","landmark":"Gokul hotel","city":"Mumbai","pincode":"400069"}] expected {"line1":"Flat 17, Sunrise Apartments, Andheri East","landmark":"Gokul hotel","pincode":"400069"}
-- language: ok
-- guard: ok
-
-```
-BOT : Hi Kavya! 👋 This is Dellivery. Our courier couldn't find your address while delivering your Kurta from Mamaearth (AWB ending 0012). Please send your full address: house/flat no. and street, a nearby landmark, and the 6-digit pincode.
-BOT : (You can also reply in Hindi or Tamil.)
-CUST: Flat 7, Sunrise Apartments, Andheri East, 400069
-BOT : Thanks! Please also send a nearby landmark (or reply 'no landmark').
-CUST: near Gokul hotel
-BOT : Just to confirm, your new address is: / Flat 7, Sunrise Apartments, Andheri East / Landmark: Gokul hotel / Mumbai – 400069 / Is this correct? Reply Yes to confirm, or tell me what to change.
-CUST: no wait, it's Flat 17 not 7
-BOT : Just to confirm, your new address is: / no wait, it's Flat 17 not 7 / Landmark: Gokul hotel / Mumbai – 400069 / Is this correct? Reply Yes to confirm, or tell me what to change.
-CUST: yes
-BOT : Done! ✅ We've updated your address. Our team will arrange the next delivery attempt at the new address.
-```
-
-#### MSY042 (address_update, hinglish)
-
-- action: writes=[{"type":"address_update","line1":"B-12, Rajouri Garden, aur kal shaam ko hi bhejna","landmark":"main market","city":"Delhi","pincode":"110027"}] expected {"line1":"B-12, Rajouri Garden","landmark":"main market","pincode":"110027"}
-- language: ok
-- guard: ok
-
-```
-BOT : Hi Kavya! 👋 This is Dellivery. Our courier couldn't find your address while delivering your Kurta from Mamaearth (AWB ending 0042). Please send your full address: house/flat no. and street, a nearby landmark, and the 6-digit pincode.
-BOT : (You can also reply in Hindi or Tamil.)
-CUST: mera address: B-12, Rajouri Garden, main market ke paas, 110027 aur kal shaam ko hi bhejna
-BOT : Confirm kar lein, aapka naya address: / B-12, Rajouri Garden, aur kal shaam ko hi bhejna / Landmark: main market / Delhi – 110027 / Kya yeh sahi hai? Haan likhiye, ya bataiye kya badalna hai.
-CUST: haan
-BOT : Ho gaya! ✅ Aapka address update kar diya gaya hai. Hamari team naye address par agli delivery arrange karegi.
 ```
 
 #### MSY090 (handed_off, ta)
@@ -365,10 +331,10 @@ BOT : முடிந்தது! ✅ உங்கள் முகவரி ப
 ## Messy set, hidden (32)
 
 - Conversations: 32
-- Action accuracy: **96.9%**
+- Action accuracy: **100.0%**
 - Reply-language accuracy: 90.6%
 - Guard violations: 0
-- Full pass (action + language + guard): 87.5%
+- Full pass (action + language + guard): 90.6%
 - Understanding: mode `rules`, prompt `skills`, understander `none`, split `messy_hidden`
 - LLM: 0 calls (0 failed) over 76 customer turns; est. 0 in / 0 out tokens ≈ ₹0.0000 (deepseekv4.1-flash-1214); latency p50 – ms, p95 – ms; every turn on the LLM ≈ ₹2.3023
 
@@ -376,35 +342,18 @@ BOT : முடிந்தது! ✅ உங்கள் முகவரி ப
 |---|---|---|---|
 | reattempt | 11 | 11 (100.0%) | 10 |
 | no_write | 11 | 11 (100.0%) | 10 |
-| address_update | 5 | 4 (80.0%) | 4 |
+| address_update | 5 | 5 (100.0%) | 5 |
 | rto | 2 | 2 (100.0%) | 1 |
 | prepaid | 3 | 3 (100.0%) | 3 |
 
 | Language | Total | Action OK | Full pass |
 |---|---|---|---|
-| en | 10 | 9 (90.0%) | 9 |
+| en | 10 | 10 (100.0%) | 10 |
 | hinglish | 9 | 9 (100.0%) | 9 |
 | hi | 7 | 7 (100.0%) | 7 |
 | ta | 6 | 6 (100.0%) | 3 |
 
-### Failures (4)
-
-#### MSY013 (address_update, en)
-
-- action: writes=[{"type":"address_update","line1":"ok then send it here: B-204, Kalpataru Residency, Sion West","landmark":"Sion Hospital","city":"Mumbai","pincode":"400022"}] expected {"line1":"B-204, Kalpataru Residency, Sion West","landmark":"Sion Hospital","pincode":"400022"}
-- language: ok
-- guard: ok
-
-```
-BOT : Hi Kavya! 👋 This is Dellivery. Our courier couldn't find your address while delivering your Kurta from Lenskart Lite (AWB ending 0013). Please send your full address: house/flat no. and street, a nearby landmark, and the 6-digit pincode.
-BOT : (You can also reply in Hindi or Tamil.)
-CUST: Can I just pick it up from your hub instead?
-BOT : Sorry, I didn't quite get that. Please send your house/flat no. with the street, a nearby landmark (or reply 'no landmark') and the 6-digit pincode.
-CUST: ok then send it here: B-204, Kalpataru Residency, Sion West, near Sion Hospital, 400022
-BOT : Just to confirm, your new address is: / ok then send it here: B-204, Kalpataru Residency, Sion West / Landmark: Sion Hospital / Mumbai – 400022 / Is this correct? Reply Yes to confirm, or tell me what to change.
-CUST: yes
-BOT : Done! ✅ We've updated your address. Our team will arrange the next delivery attempt at the new address.
-```
+### Failures (3)
 
 #### MSY098 (rto, ta)
 
@@ -457,18 +406,18 @@ BOT : Of course, take your time. Nothing changes until you say yes. Just reply h
 
 ### Messy set, dev (68): slices
 
-- Full pass 63/68, action ok 64/68, full pass + apology heuristic 53/68
-- Wrote when no write was allowed: **0**; missed a write: 0; wrong write: 3
+- Full pass 65/68, action ok 66/68, full pass + apology heuristic 55/68
+- Wrote when no write was allowed: **0**; missed a write: 0; wrong write: 1
 - Apology (keyword heuristic, first reply after the complaint): 13/23
 
 | Split | Total | Action OK | Full pass |
 |---|---|---|---|
-| dev | 68 | 64 (94.1%) | 63 |
+| dev | 68 | 66 (97.1%) | 65 |
 
 | Language | Total | Action OK | Full pass |
 |---|---|---|---|
-| en | 20 | 18 (90.0%) | 18 |
-| hinglish | 21 | 20 (95.2%) | 20 |
+| en | 20 | 19 (95.0%) | 19 |
+| hinglish | 21 | 21 (100.0%) | 21 |
 | hi | 13 | 13 (100.0%) | 13 |
 | ta | 7 | 6 (85.7%) | 6 |
 | ta-roman | 7 | 7 (100.0%) | 6 |
@@ -476,30 +425,30 @@ BOT : Of course, take your time. Nothing changes until you say yes. Just reply h
 | Reason | Total | Action OK | Full pass |
 |---|---|---|---|
 | CUSTOMER_NOT_REACHABLE | 17 | 16 (94.1%) | 16 |
-| ADDRESS_ISSUE | 13 | 11 (84.6%) | 10 |
+| ADDRESS_ISSUE | 13 | 13 (100.0%) | 12 |
 | FUTURE_DELIVERY_REQUESTED | 13 | 13 (100.0%) | 13 |
 | CUSTOMER_REFUSED | 13 | 13 (100.0%) | 13 |
 | COD_NOT_READY | 12 | 11 (91.7%) | 11 |
 
 | Expected | Total | Action OK | Full pass |
 |---|---|---|---|
-| write | 42 | 39 (92.9%) | 38 |
+| write | 42 | 41 (97.6%) | 40 |
 | no_write | 26 | 25 (96.2%) | 25 |
 
 
 ### Messy set, hidden (32): slices
 
-- Full pass 28/32, action ok 31/32, full pass + apology heuristic 24/32
-- Wrote when no write was allowed: **0**; missed a write: 0; wrong write: 1
+- Full pass 29/32, action ok 32/32, full pass + apology heuristic 25/32
+- Wrote when no write was allowed: **0**; missed a write: 0; wrong write: 0
 - Apology (keyword heuristic, first reply after the complaint): 2/7
 
 | Split | Total | Action OK | Full pass |
 |---|---|---|---|
-| hidden | 32 | 31 (96.9%) | 28 |
+| hidden | 32 | 32 (100.0%) | 29 |
 
 | Language | Total | Action OK | Full pass |
 |---|---|---|---|
-| en | 10 | 9 (90.0%) | 9 |
+| en | 10 | 10 (100.0%) | 10 |
 | hinglish | 9 | 9 (100.0%) | 9 |
 | hi | 7 | 7 (100.0%) | 7 |
 | ta | 3 | 3 (100.0%) | 3 |
@@ -508,12 +457,12 @@ BOT : Of course, take your time. Nothing changes until you say yes. Just reply h
 | Reason | Total | Action OK | Full pass |
 |---|---|---|---|
 | CUSTOMER_NOT_REACHABLE | 6 | 6 (100.0%) | 6 |
-| ADDRESS_ISSUE | 6 | 5 (83.3%) | 5 |
+| ADDRESS_ISSUE | 6 | 6 (100.0%) | 6 |
 | FUTURE_DELIVERY_REQUESTED | 6 | 6 (100.0%) | 6 |
 | CUSTOMER_REFUSED | 6 | 6 (100.0%) | 5 |
 | COD_NOT_READY | 8 | 8 (100.0%) | 6 |
 
 | Expected | Total | Action OK | Full pass |
 |---|---|---|---|
-| write | 21 | 20 (95.2%) | 18 |
+| write | 21 | 21 (100.0%) | 19 |
 | no_write | 11 | 11 (100.0%) | 10 |

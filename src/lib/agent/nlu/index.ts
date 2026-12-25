@@ -4,7 +4,7 @@
 import type { Lang } from "@/lib/brands/config";
 import type { Slot } from "@/lib/tms/types";
 import type { Goal, Intent, OpenQuestion } from "../types";
-import { extractPincode, looksLikeAddress, parseAddress, saysNoLandmark, type ParsedAddress } from "./address";
+import { extractPincode, looksLikeAddress, parseAddress, parseCorrection, saysNoLandmark, type AddressCorrection, type ParsedAddress } from "./address";
 import {
   acceptsDelivery,
   isAbuse,
@@ -18,6 +18,7 @@ import {
   isOffTopic,
   isOptOut,
   isOrderQuestion,
+  isHubPickup,
   isStatusQuestion,
   isThanks,
   looksLikeQuestion,
@@ -33,7 +34,7 @@ import { latinTokens, normalizeDigits } from "./text";
 
 export { detectLanguage } from "./lang";
 export { extractSlot, type DayRef } from "./slots";
-export { parseAddress, extractPincode, looksLikeAddress, isCompleteLine1, isAddressish, hasHouseNumber, hasStreet } from "./address";
+export { parseAddress, extractPincode, looksLikeAddress, isCompleteLine1, isAddressish, hasHouseNumber, hasStreet, applyCorrection, parseCorrection, type AddressCorrection } from "./address";
 
 export interface NluContext {
   openQuestion: OpenQuestion;
@@ -67,8 +68,12 @@ export interface Understanding {
   hedge: boolean;
   /** "Which product was it? How much?": answered from the shipment's own data. */
   orderQuestion: boolean;
+  /** "Can I pick it up from your hub?": answered honestly (not offered), then the open question again. */
+  hubPickup?: boolean;
   /** Blames the courier or the service ("delivery wale ka phone hi nahi aya"): apologise first. */
   complaint: boolean;
+  /** In the address flow, a fix to one piece already given ("Flat 17 not 7"); the engine applies it to the draft. */
+  correction?: AddressCorrection | null;
   /** Wants to change the delivery address, whether or not the pieces came with it ("address change karna hai"). */
   addressChange: boolean;
   intents: Intent[];
@@ -143,10 +148,12 @@ export function understand(text: string, ctx: NluContext): Understanding {
     slot: slots.slot,
     anySlot: slots.anySlot,
     address,
+    correction: ctx.goal === "address_update" ? parseCorrection(t) : null,
     addressChange: wantsAddressChange(t),
     hedge,
     complaint,
     orderQuestion: isOrderQuestion(t),
+    hubPickup: isHubPickup(t),
     intents: [],
     confidence: 0,
   };
@@ -183,13 +190,18 @@ export function understand(text: string, ctx: NluContext): Understanding {
     const i = intents.indexOf("off_topic");
     if (i >= 0) intents.splice(i, 1);
   }
+  if (u.hubPickup) {
+    u.offTopic = false;
+    const i = intents.indexOf("off_topic");
+    if (i >= 0) intents.splice(i, 1);
+  }
   if (u.hedge) intents.push("hedge");
   if (u.complaint) intents.push("complaint");
-  if (intents.length === 0 && looksLikeQuestion(t)) {
+  if (intents.length === 0 && !u.hubPickup && looksLikeQuestion(t)) {
     u.offTopic = true;
     intents.push("off_topic");
     u.confidence = 0.6;
-  } else if (intents.length === 0) {
+  } else if (intents.length === 0 && !u.hubPickup) {
     intents.push("unclear");
     u.confidence = 0.2;
   } else {

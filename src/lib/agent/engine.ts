@@ -11,7 +11,7 @@ import { arbitrate, mergeHybrid } from "./arbitrate";
 import { checkComposed, maskDraft, unmaskDraft } from "./compose";
 import { findForbiddenPromises } from "./guard";
 import { applyOverride, type OverrideVars, type TemplateKey } from "./overrides";
-import { hasHouseNumber, isAddressish, isCompleteLine1, understand, type DayRef, type Understanding } from "./nlu";
+import { applyCorrection, hasHouseNumber, isAddressish, isCompleteLine1, understand, type DayRef, type Understanding } from "./nlu";
 import { isStrongHedge, type Refusal } from "./nlu/intents";
 import * as T from "./templates";
 import { allowedOffsets, dayInfo, dayRulesFor, offsetForDate, offsetForWeekday, openSlots, resolveRequest, type DayRules } from "./time";
@@ -440,7 +440,17 @@ function prepaidFlow(t: Turn, prefix: string[] = []): void {
 }
 
 /** True when the message carries address pieces worth merging. */
+/** The draft with the customer's correction applied ("Flat 17 not 7"), or null when it does not fit the draft. */
+function corrected(u: Understanding, d: { line1?: string; landmark?: string | null }): { line1?: string; landmark?: string | null } | null {
+  if (!u.correction) return null;
+  const line1 = d.line1 ? applyCorrection(d.line1, u.correction) : null;
+  if (line1) return { line1 };
+  const landmark = d.landmark ? applyCorrection(d.landmark, u.correction) : null;
+  return landmark ? { landmark } : null;
+}
+
 function usefulAddress(u: Understanding, s: AgentState): boolean {
+  if (corrected(u, s.draft)) return true;
   const a = u.address;
   if (!a) return false;
   if (a.pincode || a.landmark || a.noLandmark || a.city) return true;
@@ -487,7 +497,12 @@ async function addressFlow(t: Turn, u: Understanding, ports: AgentPorts, prefix:
   if (s.phase === "awaiting_confirmation") s.phase = "collecting";
   const d = s.draft;
   const fresh = !d.line1 && d.landmark === undefined && d.pincode === undefined;
-  const a = u.address;
+  const fix = corrected(u, d);
+  const a = fix ? null : u.address;
+  if (fix) {
+    Object.assign(d, fix);
+    t.decide("address_corrected", { from: u.correction?.from, to: u.correction?.to });
+  }
   if (a) {
     const cand = a.line1;
     if (cand) {
@@ -673,7 +688,7 @@ async function handleConfirmation(t: Turn, u: Understanding, ports: AgentPorts, 
   }
 
   // address_update
-  if (usefulAddress(u, s)) {
+  if (corrected(u, p) || usefulAddress(u, s)) {
     s.draft = { line1: p.line1, landmark: p.landmark, landmarkAsked: true, city: p.city, pincode: p.pincode };
     return addressFlow(t, u, ports, prefix);
   }
@@ -1111,6 +1126,11 @@ async function runTurn(ctx: AgentContext, state: AgentState, text: string, ports
   if (u.orderQuestion) {
     t.decide("order_info_given", {});
     prefix.push(T.orderInfo(t.p));
+  }
+  // "Can I pick it up from your hub?": not something we offer; say so plainly, then carry on.
+  if (u.hubPickup) {
+    t.decide("hub_pickup_not_offered", {});
+    prefix.push(T.hubPickupNotOffered(t.lang));
   }
   // A complaint about the courier or the service: acknowledge it first, then carry on.
   if (u.complaint) {

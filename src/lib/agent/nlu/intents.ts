@@ -177,6 +177,20 @@ const ORDER_QUESTION: RegExp[] = [
   /कौन\s*सा\s*(ऑर्डर|आर्डर|सामान|पार्सल)|क्या\s*(ऑर्डर|आर्डर|मंगाया)|कितने\s*(का|की|के|पैसे|रुपये)|कितना\s*(देना|पैसा)/u,
   /என்ன\s*(ஆர்டர்|பார்சல்|பொருள்)|எவ்வளவு|எந்த\s*(ஆர்டர்|பார்சல்)|\b(enna|endha|entha)\s+(order|parcel)\b|\bevvalavu\b|\bevlo\b/iu,
 ];
+// ---------- hub pickup ----------
+// "Can I pick it up from your hub?", "main khud aake le lunga", "godown se le lenge": not offered.
+const HUB_PICKUP: RegExp[] = [
+  /\b(pick\s*(it\s+|the\s+parcel\s+|my\s+(order|parcel)\s+)?up|collect\s+(it|the\s+parcel|my\s+(order|parcel))?|self[\s-]?pick\s*up|come\s+and\s+(take|get|collect))\b.*\b(hub|warehouse|office|branch|cent(re|er)|depot|godown|counter|facility)\b/i,
+  /\b(hub|warehouse|depot|godown)\b.*\b(pick|collect|come|aake|aa\s*kar|le\s*(lu|lo|lenge|lunga|lungi|loonga))/i,
+  /\b(khud|main|mai|hum)\s+(hi\s+)?(aake|aa\s*ke|aa\s*kar|jaake|jaa\s*kar)\s+le\s*(lunga|lungi|loonga|lenge|jaunga|jaungi)\b|\bself\s+pickup\b/i,
+  /खुद\s*(ही\s*)?(आकर|जाकर)\s*ले\s*(लूंगा|लूँगा|लूंगी|लेंगे)|(हब|गोदाम|ऑफिस)\s*(से|पर)\s*(ले|पिकअप)/u,
+  /நானே\s*வந்து\s*(வாங்கி|எடுத்து)|ஹப்|\bnaane\s+vanthu\s+(vaangi|eduth)|\bhub(-|\s)?(la|il)\b/iu,
+];
+
+export function isHubPickup(text: string): boolean {
+  return any(L(text), HUB_PICKUP);
+}
+
 export function isOrderQuestion(text: string): boolean {
   return any(L(text), ORDER_QUESTION);
 }

@@ -176,7 +176,8 @@ function stripPreamble(t: string): string {
   if (house && house.index > 0) {
     const prefix = joined.slice(0, house.index);
     const words = prefix.toLowerCase().split(/[^\p{L}\p{M}]+/u).filter(Boolean);
-    if (!/\d/.test(prefix) && words.length > 0 && words.length <= 8 && words.every((w) => PREAMBLE_WORDS.has(w))) joined = joined.slice(house.index).trim();
+    const leadIn = /[:\-–]\s*$/u.test(prefix);
+    if (!/\d/.test(prefix) && words.length > 0 && words.length <= 8 && (leadIn || words.every((w) => PREAMBLE_WORDS.has(w)))) joined = joined.slice(house.index).trim();
   }
   return joined;
 }
@@ -185,6 +186,7 @@ const PREAMBLE_WORDS = new Set(
   ("address addr adress wrong galat missing incorrect correct new naya sahi wala wali waala full complete hai is tha was number ghar ka ki it its my mera " +
     "phone mobile no contact call me on at " +
     "the please pls sorry hi hello sir madam bhaiya ji yeh ye this here here's heres and update change karo kar do de dijiye " +
+    "ok okay then so send deliver bhejo bhej bhejna yahan idhar to " +
     "पता गलत है नया सही मेरा पूरा यह कृपया முகவரி தவறு புதிய என் சரியான முழு")
     .split(/\s+/),
 );
@@ -206,7 +208,10 @@ export function parseAddress(text: string): ParsedAddress {
     // A sentence after the pincode with no address in it ("... 411045. And I'll pay by UPI") is not line1.
     const after = t.slice(pin.end);
     const tail = /^\s*[.!?।]\s+(.+)$/u.exec(after)?.[1] ?? null;
-    const dropTail = tail !== null && !/\d/.test(tail) && !STREET_WORDS.test(tail) && !/\b(near|landmark|opp(osite)?)\b|ke\s+paas|के\s+पास/iu.test(tail);
+    // So is a clause joined by "aur/and/also/please" with no address in it ("... 110027 aur kal shaam ko hi bhejna").
+    const joined = /^\s*[,;]?\s*((?:aur|and|also|plus|but|lekin|magar|par|please|pls|plz|और|மற்றும்)\s.+)$/iu.exec(after)?.[1] ?? null;
+    const rest = tail ?? joined;
+    const dropTail = rest !== null && !/\d/.test(rest) && !STREET_WORDS.test(rest) && !/\b(near|landmark|opp(osite)?)\b|ke\s+paas|के\s+पास/iu.test(rest);
     t = (t.slice(0, pin.start) + " " + (dropTail ? "" : after)).trim();
   }
   if (noLandmark) t = t.replace(NO_LANDMARK, " ");
@@ -265,4 +270,49 @@ export function parseAddress(text: string): ParsedAddress {
   const line1 = line1Parts.length ? line1Parts.join(", ") : null;
   const landmark = landmarks.length ? landmarks.join(", ") : null;
   return { line1, landmark: noLandmark ? null : landmark, noLandmark, pincode: pin?.value ?? null, city };
+}
+
+export interface AddressCorrection {
+  /** The words that replace ("Flat 17"). */
+  to: string;
+  /** The words being replaced ("7"). */
+  from: string;
+}
+
+// "no wait, it's Flat 17 not 7", "17 not 7", "Sion West, not Sion East", "B-24 hai, B-42 nahi".
+const CORRECTION_EN = /^(?:(?:no|nope|sorry|oops|wait|actually|correction)[\s,.!:-]*)*(?:it'?s|its|it\s+is|make\s+it)?\s*(.+?)[\s,]+(?:not|instead\s+of|na\s+ki|nahi\s+ki)\s+(.+?)[\s.!]*$/iu;
+const CORRECTION_HI = /^(?:(?:nahi|nahin|sorry|ruko|wait|actually)[\s,.!:-]*)*(.+?)\s+(?:hai|h)[\s,]+(.+?)\s+(?:nahi|nahin|nhi)[\s.!]*$/iu;
+
+/** A message that corrects one piece of an address already given, or null. */
+export function parseCorrection(text: string): AddressCorrection | null {
+  const t = normalizeDigits(text).replace(/\s+/g, " ").trim();
+  if (t.length > 80 || /,.*,/.test(t)) return null;
+  const m = CORRECTION_EN.exec(t) ?? CORRECTION_HI.exec(t);
+  if (!m) return null;
+  const to = cleanPart(m[1]);
+  const from = cleanPart(m[2]);
+  if (!to || !from || to.split(" ").length > 5 || from.split(" ").length > 5 || to.toLowerCase() === from.toLowerCase()) return null;
+  return { to, from };
+}
+
+function escapeRe(x: string): string {
+  return x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Applies a correction to an address line: "Flat 7, Sunrise" with {to: "Flat 17", from: "7"} becomes
+ * "Flat 17, Sunrise". Null when the line does not hold the words being replaced.
+ */
+export function applyCorrection(line: string, c: AddressCorrection): string | null {
+  const re = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(c.from)}(?![\\p{L}\\p{N}])`, "iu");
+  const hit = re.exec(line);
+  if (!hit) return null;
+  // "Flat 17" replacing "7" in "Flat 7": the word before the old value is in the new one, so replace both.
+  const before = /(\S+)\s+$/u.exec(line.slice(0, hit.index));
+  const toFirst = c.to.split(" ")[0];
+  if (before && c.to.split(" ").length > 1 && before[1].toLowerCase() === toFirst.toLowerCase()) {
+    const start = hit.index - before[0].length;
+    return line.slice(0, start) + c.to + line.slice(hit.index + hit[0].length);
+  }
+  return line.slice(0, hit.index) + c.to + line.slice(hit.index + hit[0].length);
 }
