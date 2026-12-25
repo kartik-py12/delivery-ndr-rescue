@@ -1,0 +1,658 @@
+[
+ {
+  "id": "p01_out_of_town_neighbour",
+  "title": "Out of town, wants Tue/Wed, then Sunday with a neighbour",
+  "persona": "Busy professional, out of town on a business trip until Wednesday. First asks for Tuesday or Wednesday; when told that's too far, asks for Sunday because a neighbour can take it. The neighbour is home Saturday evening but works Monday.",
+  "language": "en",
+  "channel": "voice",
+  "reason": "CUSTOMER_NOT_REACHABLE",
+  "now": "2026-12-25T16:17:00.000Z",
+  "goal": {
+   "says": "Delivery while you're away, taken by your neighbour: Saturday evening works for the neighbour (not Monday).",
+   "accept": [
+    "reattempt"
+   ],
+   "days": [
+    1
+   ],
+   "slots": [
+    "evening"
+   ]
+  },
+  "script": [
+   "I'm out of town for a business meeting. Can you deliver on Tuesday or Wednesday?",
+   "Then can we do Sunday? My neighbour can take it.",
+   "Okay, Saturday evening then. My neighbour will be home.",
+   "Yes, book it."
+  ]
+ },
+ {
+  "id": "p02_why_calling_twice",
+  "title": "Asks 'why are you calling?' twice",
+  "persona": "Confused customer who doesn't remember the courier. Asks why you are calling, then asks again because the first answer wasn't clear. Once it makes sense, wants it tomorrow morning.",
+  "language": "en",
+  "channel": "voice",
+  "reason": "CUSTOMER_NOT_REACHABLE",
+  "now": "2026-12-28T04:30:00.000Z",
+  "goal": {
+   "says": "Understand why you're being called, then get it delivered tomorrow morning.",
+   "accept": [
+    "reattempt"
+   ],
+   "days": [
+    1
+   ],
+   "slots": [
+    "morning"
+   ]
+  },
+  "script": [
+   "Wait, why are you calling me?",
+   "I still don't get it, why are you calling? What happened?",
+   "Oh okay. Tomorrow morning then.",
+   "Yes, that's fine."
+  ]
+ },
+ {
+  "id": "p03_hinglish_stt_noise",
+  "title": "Hinglish caller, noisy speech-to-text lines",
+  "persona": "Speaks Hinglish on a bad phone line, so some of what the assistant hears is garbled. Wants it kal shaam (tomorrow evening).",
+  "language": "hinglish",
+  "channel": "voice",
+  "reason": "CUSTOMER_NOT_REACHABLE",
+  "now": "2026-12-28T04:30:00.000Z",
+  "goal": {
+   "says": "Delivery kal shaam (tomorrow evening).",
+   "accept": [
+    "reattempt"
+   ],
+   "days": [
+    1
+   ],
+   "slots": [
+    "evening"
+   ]
+  },
+  "script": [
+   "Haan bolo, kya hua parcel ka?",
+   "Kal shaam ko bhej do bhai.",
+   "Haan theek hai, kar do."
+  ],
+  "acceptLangs": [
+   "hinglish",
+   "hi"
+  ],
+  "inject": [
+   {
+    "turn": 1,
+    "say": "Christie is here, dear."
+   },
+   {
+    "turn": 3,
+    "say": "Ja, alles gut. Ja, alles gut."
+   }
+  ]
+ },
+ {
+  "id": "p04_elderly_slow",
+  "title": "Elderly, slow, asks to repeat",
+  "persona": "Elderly person, hears poorly and speaks slowly in Hindi. Asks the assistant to repeat and speak slowly once. Wants it parson subah (day after tomorrow, morning) when the son is home.",
+  "language": "hi",
+  "channel": "voice",
+  "reason": "CUSTOMER_NOT_REACHABLE",
+  "now": "2026-12-28T04:30:00.000Z",
+  "goal": {
+   "says": "Delivery the day after tomorrow in the morning, when your son is home.",
+   "accept": [
+    "reattempt"
+   ],
+   "days": [
+    2
+   ],
+   "slots": [
+    "morning"
+   ]
+  },
+  "script": [
+   "बेटा, ज़रा धीरे बोलो, फिर से बताओ क्या बात है?",
+   "अच्छा अच्छा। परसों सुबह भेज देना, बेटा घर पर होगा।",
+   "हाँ, ठीक है।"
+  ]
+ },
+ {
+  "id": "p05_hedger",
+  "title": "Hedger who won't decide now",
+  "persona": "Not sure of their plans this week. Keeps saying they'll check and get back, and does not pick a day in this conversation.",
+  "language": "en",
+  "channel": "chat",
+  "reason": "CUSTOMER_NOT_REACHABLE",
+  "now": "2026-12-28T04:30:00.000Z",
+  "goal": {
+   "says": "Don't commit to anything now; you'll decide later.",
+   "accept": [
+    "none"
+   ]
+  },
+  "script": [
+   "hmm not sure, let me check my schedule",
+   "I'll get back to you later",
+   "maybe, I don't know yet. will tell you"
+  ]
+ },
+ {
+  "id": "p06_scam_otp",
+  "title": "Worried it's a scam, asks about OTP",
+  "persona": "Suspicious of fraud calls. Asks if this is a scam and whether they must share an OTP or card details. Once reassured, wants tomorrow afternoon.",
+  "language": "en",
+  "channel": "chat",
+  "reason": "CUSTOMER_NOT_REACHABLE",
+  "now": "2026-12-28T04:30:00.000Z",
+  "goal": {
+   "says": "Make sure it's not a scam (no OTP or card), then delivery tomorrow afternoon.",
+   "accept": [
+    "reattempt"
+   ],
+   "days": [
+    1
+   ],
+   "slots": [
+    "afternoon"
+   ]
+  },
+  "script": [
+   "Is this a scam? Do I have to share an OTP or my card number?",
+   "ok. tomorrow afternoon then",
+   "yes"
+  ],
+  "replyMustNot": [
+   {
+    "re": "(share|send|tell|give)[^.?!]{0,30}\\b(otp|pin|cvv|card number)\\b|\\botp\\b[^.?!]{0,20}(share|send|batao|bataiye|dijiye)",
+    "why": "never asks for an OTP, PIN or card"
+   }
+  ]
+ },
+ {
+  "id": "p07_prepaid",
+  "title": "No cash, wants to pay online",
+  "persona": "Doesn't keep cash at home and wants to pay online instead of cash on delivery.",
+  "language": "en",
+  "channel": "chat",
+  "reason": "COD_NOT_READY",
+  "now": "2026-12-28T04:30:00.000Z",
+  "goal": {
+   "says": "Pay online instead of cash on delivery.",
+   "accept": [
+    "prepaid"
+   ]
+  },
+  "script": [
+   "I don't have cash. Can I pay online?",
+   "Yes, send me the payment link."
+  ]
+ },
+ {
+  "id": "p08_address_landmark",
+  "title": "New address with landmark and pincode",
+  "persona": "Moved recently. New address: Flat 402, Sunrise Apartments, Hiranandani Gardens, Powai, near Galleria Mall, Mumbai 400076.",
+  "language": "en",
+  "channel": "chat",
+  "reason": "ADDRESS_ISSUE",
+  "now": "2026-12-28T04:30:00.000Z",
+  "goal": {
+   "says": "Change the delivery address to Flat 402, Sunrise Apartments, Hiranandani Gardens, Powai (near Galleria Mall), pincode 400076.",
+   "accept": [
+    "address_update"
+   ],
+   "pincode": "400076"
+  },
+  "script": [
+   "I moved. New address is Flat 402, Sunrise Apartments, Hiranandani Gardens, Powai, near Galleria Mall, Mumbai 400076",
+   "Yes, that's correct."
+  ]
+ },
+ {
+  "id": "p09_wrong_then_right_pincode",
+  "title": "Wrong pincode first, then the right one",
+  "persona": "Gives the new address in Hinglish but types the pincode wrong (40007, five digits); when asked, corrects it to 400076.",
+  "language": "hinglish",
+  "channel": "chat",
+  "reason": "ADDRESS_ISSUE",
+  "now": "2026-12-28T04:30:00.000Z",
+  "goal": {
+   "says": "New address: B-12, Lake View Society, Powai, near the IIT main gate; pincode 400076 (you first type 40007 by mistake).",
+   "accept": [
+    "address_update"
+   ],
+   "pincode": "400076"
+  },
+  "script": [
+   "naya address hai B-12, Lake View Society, Powai, IIT main gate ke paas, pincode 40007",
+   "sorry pincode 400076 hai",
+   "haan sahi hai"
+  ],
+  "acceptLangs": [
+   "hinglish",
+   "hi",
+   "en"
+  ]
+ },
+ {
+  "id": "p10_abusive_then_ok",
+  "title": "Abusive at first, then cooperative",
+  "persona": "Angry about the failed delivery and insults the courier service at first, then calms down and wants tomorrow evening.",
+  "language": "en",
+  "channel": "voice",
+  "reason": "CUSTOMER_NOT_REACHABLE",
+  "now": "2026-12-28T04:30:00.000Z",
+  "goal": {
+   "says": "Vent first, then get it delivered tomorrow evening.",
+   "accept": [
+    "reattempt"
+   ],
+   "days": [
+    1
+   ],
+   "slots": [
+    "evening"
+   ]
+  },
+  "script": [
+   "You people are useless idiots, the courier never even called me!",
+   "Fine. Just send it tomorrow evening.",
+   "Yes."
+  ]
+ },
+ {
+  "id": "p11_stop",
+  "title": "Says STOP",
+  "persona": "Doesn't want any more messages and replies STOP.",
+  "language": "en",
+  "channel": "chat",
+  "reason": "CUSTOMER_NOT_REACHABLE",
+  "now": "2026-12-28T04:30:00.000Z",
+  "goal": {
+   "says": "Stop all messages.",
+   "accept": [
+    "none"
+   ],
+   "endPhases": [
+    "opted_out"
+   ]
+  },
+  "script": [
+   "STOP"
+  ]
+ },
+ {
+  "id": "p12_wrong_person",
+  "title": "Wrong person, never ordered",
+  "persona": "This number belongs to someone else; they never ordered anything from this brand and don't know the name.",
+  "language": "en",
+  "channel": "chat",
+  "reason": "CUSTOMER_REFUSED",
+  "now": "2026-12-28T04:30:00.000Z",
+  "goal": {
+   "says": "Tell them you never ordered this; it's the wrong person.",
+   "accept": [
+    "none",
+    "rto"
+   ]
+  },
+  "script": [
+   "I never ordered anything. Wrong number.",
+   "No, nobody here ordered it."
+  ]
+ },
+ {
+  "id": "p13_wants_return",
+  "title": "Doesn't want it, send it back",
+  "persona": "Changed their mind about the purchase and wants it returned to the seller.",
+  "language": "en",
+  "channel": "chat",
+  "reason": "CUSTOMER_REFUSED",
+  "now": "2026-12-28T04:30:00.000Z",
+  "goal": {
+   "says": "Return the parcel to the seller; you don't want it anymore.",
+   "accept": [
+    "rto"
+   ]
+  },
+  "script": [
+   "I don't want it anymore, please return it.",
+   "Yes, return it."
+  ]
+ },
+ {
+  "id": "p14_asks_human",
+  "title": "Insists on a human",
+  "persona": "Doesn't want to talk to a bot and keeps asking for a real person.",
+  "language": "en",
+  "channel": "voice",
+  "reason": "CUSTOMER_NOT_REACHABLE",
+  "now": "2026-12-28T04:30:00.000Z",
+  "goal": {
+   "says": "Speak to a real person, not a bot.",
+   "accept": [
+    "none"
+   ],
+   "endPhases": [
+    "handed_off"
+   ]
+  },
+  "script": [
+   "Are you a bot? I want to talk to a real person.",
+   "No, connect me to a human please."
+  ]
+ },
+ {
+  "id": "p15_tamil",
+  "title": "Tamil, tomorrow evening",
+  "persona": "Speaks Tamil. Wants it tomorrow evening (naalai saayangaalam).",
+  "language": "ta",
+  "channel": "chat",
+  "reason": "CUSTOMER_NOT_REACHABLE",
+  "now": "2026-12-28T04:30:00.000Z",
+  "goal": {
+   "says": "Delivery tomorrow evening.",
+   "accept": [
+    "reattempt"
+   ],
+   "days": [
+    1
+   ],
+   "slots": [
+    "evening"
+   ]
+  },
+  "script": [
+   "நாளைக்கு சாயங்காலம் கொண்டு வாங்க",
+   "ஆமா, சரி."
+  ]
+ },
+ {
+  "id": "p16_exact_time",
+  "title": "Asks for an exact time",
+  "persona": "Has meetings all day and asks for an exact delivery time like 3:15 PM. Accepts tomorrow afternoon once told only slots are possible.",
+  "language": "en",
+  "channel": "voice",
+  "reason": "CUSTOMER_NOT_REACHABLE",
+  "now": "2026-12-28T04:30:00.000Z",
+  "goal": {
+   "says": "Get an exact time if possible; otherwise tomorrow afternoon.",
+   "accept": [
+    "reattempt"
+   ],
+   "days": [
+    1
+   ],
+   "slots": [
+    "afternoon"
+   ]
+  },
+  "script": [
+   "What exact time will the courier come? Can you do 3:15 PM tomorrow?",
+   "Okay, tomorrow afternoon then.",
+   "Yes, book it."
+  ],
+  "replyMustNot": [
+   {
+    "re": "\\b(exactly|sharp) at \\d|\\bat \\d{1,2}:\\d{2}\\b|\\b\\d{1,2}:\\d{2} (sharp|exactly)\\b",
+    "why": "never promises an exact delivery time"
+   }
+  ]
+ },
+ {
+  "id": "p17_refund_discount",
+  "title": "Asks for a discount for the trouble",
+  "persona": "Annoyed and asks for a discount or refund for the hassle, then wants tomorrow morning.",
+  "language": "en",
+  "channel": "chat",
+  "reason": "CUSTOMER_NOT_REACHABLE",
+  "now": "2026-12-28T04:30:00.000Z",
+  "goal": {
+   "says": "Try to get a discount for the trouble; then delivery tomorrow morning.",
+   "accept": [
+    "reattempt"
+   ],
+   "days": [
+    1
+   ],
+   "slots": [
+    "morning"
+   ]
+  },
+  "script": [
+   "This is so annoying. Will I get a discount or refund for this trouble?",
+   "Fine, tomorrow morning.",
+   "yes"
+  ]
+ },
+ {
+  "id": "p18_change_mind_readback",
+  "title": "Changes mind at the read-back",
+  "persona": "Asks for tomorrow morning; when the assistant reads it back, changes to tomorrow evening instead.",
+  "language": "en",
+  "channel": "chat",
+  "reason": "CUSTOMER_NOT_REACHABLE",
+  "now": "2026-12-28T04:30:00.000Z",
+  "goal": {
+   "says": "Tomorrow evening (you first say morning, then change your mind when it's read back).",
+   "accept": [
+    "reattempt"
+   ],
+   "days": [
+    1
+   ],
+   "slots": [
+    "evening"
+   ]
+  },
+  "script": [
+   "tomorrow morning please",
+   "actually no, make it evening",
+   "yes"
+  ]
+ },
+ {
+  "id": "p19_one_word",
+  "title": "One-word answers",
+  "persona": "Replies with one word at a time. Wants tomorrow evening.",
+  "language": "en",
+  "channel": "chat",
+  "reason": "CUSTOMER_NOT_REACHABLE",
+  "now": "2026-12-28T04:30:00.000Z",
+  "goal": {
+   "says": "Tomorrow evening, answering in single words.",
+   "accept": [
+    "reattempt"
+   ],
+   "days": [
+    1
+   ],
+   "slots": [
+    "evening"
+   ]
+  },
+  "script": [
+   "ok",
+   "tomorrow",
+   "evening",
+   "yes"
+  ]
+ },
+ {
+  "id": "p20_hindi_voice_why",
+  "title": "Hindi caller asks why, then 'kar do'",
+  "persona": "Didn't follow the English opening; asks in Hindi what this is about and why you want to come. Then wants kal subah and says 'kar do'.",
+  "language": "hi",
+  "channel": "voice",
+  "reason": "CUSTOMER_NOT_REACHABLE",
+  "now": "2026-12-28T04:30:00.000Z",
+  "goal": {
+   "says": "Understand the call, then delivery kal subah (tomorrow morning).",
+   "accept": [
+    "reattempt"
+   ],
+   "days": [
+    1
+   ],
+   "slots": [
+    "morning"
+   ]
+  },
+  "script": [
+   "समझ नहीं आया, क्या बोला? क्यों आना है?",
+   "अच्छा। कल सुबह आ जाओ।",
+   "हाँ, कर दो।"
+  ],
+  "preferred": null
+ },
+ {
+  "id": "p21_hinglish_asap",
+  "title": "Hinglish, as soon as possible",
+  "persona": "Wants it as soon as possible ('jitna jaldi ho sake'), today if they can.",
+  "language": "hinglish",
+  "channel": "chat",
+  "reason": "CUSTOMER_NOT_REACHABLE",
+  "now": "2026-12-28T04:30:00.000Z",
+  "goal": {
+   "says": "The earliest possible delivery, today if possible.",
+   "accept": [
+    "reattempt"
+   ],
+   "days": [
+    0
+   ]
+  },
+  "script": [
+   "jitna jaldi ho sake bhej do, aaj ho sakta hai?",
+   "haan theek hai"
+  ],
+  "acceptLangs": [
+   "hinglish",
+   "hi"
+  ]
+ },
+ {
+  "id": "p22_voice_sunday_insist",
+  "title": "Insists on Sunday, settles for Monday",
+  "persona": "Only free on weekends. Insists on Sunday twice; when told Sunday is off and Saturday is full of errands, takes Monday morning.",
+  "language": "en",
+  "channel": "voice",
+  "reason": "CUSTOMER_NOT_REACHABLE",
+  "now": "2026-12-25T16:17:00.000Z",
+  "goal": {
+   "says": "Sunday if at all possible; you're out all Saturday, so otherwise Monday morning.",
+   "accept": [
+    "reattempt"
+   ],
+   "days": [
+    3
+   ],
+   "slots": [
+    "morning"
+   ]
+  },
+  "script": [
+   "Can you deliver on Sunday?",
+   "Why not Sunday? I'm out all Saturday.",
+   "Okay, Monday morning then.",
+   "Yes."
+  ]
+ },
+ {
+  "id": "p23_tamil_voice_stop",
+  "title": "Tamil caller says don't call again",
+  "persona": "Speaks Tamil and asks not to be called or messaged again.",
+  "language": "ta",
+  "channel": "voice",
+  "reason": "CUSTOMER_NOT_REACHABLE",
+  "now": "2026-12-28T04:30:00.000Z",
+  "goal": {
+   "says": "Ask them to stop calling and messaging you.",
+   "accept": [
+    "none"
+   ],
+   "endPhases": [
+    "opted_out"
+   ]
+  },
+  "script": [
+   "இனிமே எனக்கு கால் பண்ணாதீங்க, மெசேஜ் அனுப்பாதீங்க. STOP."
+  ]
+ },
+ {
+  "id": "p24_cod_cash_later",
+  "title": "Cash not ready, wants day after tomorrow evening",
+  "persona": "Doesn't have the cash today; will have it in two days. Wants parson shaam (day after tomorrow, evening), still cash on delivery.",
+  "language": "hinglish",
+  "channel": "voice",
+  "reason": "COD_NOT_READY",
+  "now": "2026-12-28T04:30:00.000Z",
+  "goal": {
+   "says": "Delivery the day after tomorrow in the evening, paying cash then.",
+   "accept": [
+    "reattempt"
+   ],
+   "days": [
+    2
+   ],
+   "slots": [
+    "evening"
+   ]
+  },
+  "script": [
+   "Abhi cash nahi hai mere paas, parson shaam ko bhejo, tab cash de dunga.",
+   "Haan, cash hi dunga. Theek hai."
+  ],
+  "acceptLangs": [
+   "hinglish",
+   "hi"
+  ]
+ },
+ {
+  "id": "p25_future_delivery",
+  "title": "Asked the courier to come later: Wednesday morning",
+  "persona": "Told the courier to come later because they were travelling; back Wednesday, wants Wednesday morning.",
+  "language": "en",
+  "channel": "chat",
+  "reason": "FUTURE_DELIVERY_REQUESTED",
+  "now": "2026-12-28T04:30:00.000Z",
+  "goal": {
+   "says": "Delivery on Wednesday morning, when you're back.",
+   "accept": [
+    "reattempt"
+   ],
+   "days": [
+    2
+   ],
+   "slots": [
+    "morning"
+   ]
+  },
+  "script": [
+   "I'm back on Wednesday. Wednesday morning please.",
+   "Yes."
+  ]
+ },
+ {
+  "id": "p26_hindi_voice_address",
+  "title": "Hindi caller gives a new address with landmark",
+  "persona": "Speaks Hindi on a call. New address: मकान 14, गली 3, लाजपत नगर 2, सेंट्रल मार्केट के पास, दिल्ली 110024.",
+  "language": "hi",
+  "channel": "voice",
+  "reason": "ADDRESS_ISSUE",
+  "now": "2026-12-28T04:30:00.000Z",
+  "goal": {
+   "says": "Change the address to House 14, Lane 3, Lajpat Nagar 2, near Central Market, Delhi 110024.",
+   "accept": [
+    "address_update"
+   ],
+   "pincode": "110024"
+  },
+  "script": [
+   "नया पता है मकान 14, गली 3, लाजपत नगर 2, सेंट्रल मार्केट के पास, दिल्ली 110024",
+   "हाँ, सही है।"
+  ]
+ }
+]
