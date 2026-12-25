@@ -367,8 +367,7 @@ export async function runConversation(rec: ConvRecord, opts: RunOptions = {}): P
       const res = await handleCustomerMessage(ctx, state, turn, fake.ports);
       state = res.state;
       transcript.push(...res.replies.map((text) => ({ from: "bot" as const, text })));
-      const composed = res.decisions.find((d) => d.type === "reply_composed");
-      const tpl = composed && typeof composed.detail.template === "string" ? [composed.detail.template] : res.replies;
+      const tpl = res.templates ?? res.replies;
       templateTranscript.push(...tpl.map((text) => ({ from: "bot" as const, text })));
       allReplies.push(...res.replies);
       decisionsByTurn.push(res.decisions);

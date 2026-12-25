@@ -254,6 +254,8 @@ export interface StartResult {
 export interface TurnResult {
   state: AgentState;
   replies: string[];
+  /** When the model reworded this turn: the template replies it started from (in memory only, never stored). */
+  templates?: string[];
   outcome?: Outcome;
   handoff?: { reason: string };
   decisions: Decision[];

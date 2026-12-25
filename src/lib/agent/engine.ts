@@ -152,6 +152,8 @@ const TERMINAL = new Set(["done", "handed_off", "opted_out", "closed"]);
 
 class Turn {
   replies: string[] = [];
+  /** The template replies, kept when the model rewords them. */
+  templates?: string[];
   decisions: Decision[] = [];
   outcome?: Outcome;
   handoff?: { reason: string };
@@ -212,6 +214,7 @@ class Turn {
 
   result(): TurnResult {
     const r: TurnResult = { state: this.s, replies: this.replies, decisions: this.decisions };
+    if (this.templates) r.templates = this.templates;
     if (this.outcome) r.outcome = this.outcome;
     if (this.handoff) r.handoff = this.handoff;
     return r;
@@ -954,6 +957,7 @@ async function composeReplies(t: Turn, ports: AgentPorts): Promise<void> {
     t.decide("reply_template_kept", { reason: problem });
     return;
   }
+  t.templates = t.replies;
   t.replies = [unmaskDraft(out, map)];
   // The masked template stays on the record, so the desk (and the eval) can compare the two wordings.
   t.decide("reply_composed", { ms: Date.now() - started, parts: draftText.split("\n\n").length, template: draft });
