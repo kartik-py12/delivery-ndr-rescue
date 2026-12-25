@@ -49,3 +49,24 @@ describe("conductor: address read-back written with placeholders", () => {
     expect(r.replies.join(" ")).not.toMatch(/<[A-Z]+_\d+>/);
   });
 });
+
+describe("conductor: a wrong-length pincode", () => {
+  it("is recorded as rejected when the model asks for it again (held-out CONV156)", async () => {
+    const ctx = { ...makeCtx("ADDRESS_ISSUE"), currentAddress: { line1: "12 Old Road", city: "Mumbai", pincode: "400001" } };
+    const st = { ...startConversation(ctx).state, engine: "conductor" as const };
+    const ports = makePorts();
+    ports.converse = scripted([say("Hmm, that pincode has only 5 digits. Could you send the 6-digit one?", { kind: "none" })]);
+    const r = await conductorTurn({ ...ctx, history: [] }, st, "Flat 302, Shanti Apartments, Sector 21, landmark Reliance Fresh, 40002", ports);
+    expect(r.decisions).toContainEqual(expect.objectContaining({ type: "pincode_rejected", detail: expect.objectContaining({ pincode: "40002" }) }));
+    expect(ports.writes).toHaveLength(0);
+  });
+
+  it("is not recorded for a valid six-digit pincode", async () => {
+    const ctx = { ...makeCtx("ADDRESS_ISSUE"), currentAddress: { line1: "12 Old Road", city: "Mumbai", pincode: "400001" } };
+    const st = { ...startConversation(ctx).state, engine: "conductor" as const };
+    const ports = makePorts();
+    ports.converse = scripted([say("Which landmark is near you?", { kind: "none" })]);
+    const r = await conductorTurn({ ...ctx, history: [] }, st, "Flat 302, Shanti Apartments, Sector 21, 400021", ports);
+    expect(r.decisions.some((d) => d.type === "pincode_rejected")).toBe(false);
+  });
+});

@@ -16,6 +16,7 @@ import { turnLanguage } from "./language";
 import type { Lang } from "@/lib/brands/config";
 import { maskPii, unmask, type PiiMap } from "@/lib/pii/mask";
 import { handleCustomerMessage } from "../engine";
+import { extractPincode } from "../nlu/address";
 import * as T from "../templates";
 import { allowedOffsets, dayRulesFor, windowHasSunday } from "../time";
 import type { AgentContext, AgentPorts, AgentState, Decision, Goal, Outcome, PendingAction, TurnResult } from "../types";
@@ -215,6 +216,7 @@ class ConductorTurn {
   }
 
   result(): TurnResult {
+    this.noteBadPincode();
     const r: TurnResult = { state: this.s, replies: this.replies, decisions: this.decisions };
     if (this.outcome) r.outcome = this.outcome;
     if (this.handoff) r.handoff = this.handoff;
@@ -223,6 +225,21 @@ class ConductorTurn {
 
   get p(): T.Persona {
     return persona(this.ctx, this.s.lang);
+  }
+
+  /**
+   * A wrong-length pincode in an address reply ("40002") is never proposed or written (the guard
+   * refuses it); the model asks again in its own words. Code records that for the timeline and eval.
+   */
+  noteBadPincode(): void {
+    const { s, ctx } = this;
+    if (this.decisions.some((d) => d.type === "pincode_rejected")) return;
+    const addressTalk = s.goal === "address_update" || ctx.reason === "ADDRESS_ISSUE" || /pincode|address/.test(s.openQuestion ?? "");
+    if (!addressTalk) return;
+    const hit = extractPincode(this.raw, { short: true });
+    if (!hit || /^\d{6}$/.test(hit.value) || hit.value.length < 4) return;
+    if (s.pending?.type === "address_update" && s.pending.pincode === hit.value) return;
+    this.decide("pincode_rejected", { pincode: hit.value, reason: "invalid", source: "conductor" });
   }
 
   /** What the model said it did (declined a promise, steered an off-topic ask back): timeline and eval labels only. */
