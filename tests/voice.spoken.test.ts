@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { openQuestionText, startConversation } from "@/lib/agent/engine";
 import * as T from "@/lib/agent/templates";
 import type { Lang } from "@/lib/brands/config";
-import { callName, openingLine, spokenReason } from "@/lib/voice/lines";
+import { callName, openingLine, spokenReason, voiceLines } from "@/lib/voice/lines";
 import { slotPhrase } from "@/lib/voice/phrasebook";
 import { toSpeakable } from "@/lib/voice/speakable";
 import { makeCtx, MON_10, run } from "./agent.helpers";
@@ -156,5 +156,13 @@ describe("the call opening", () => {
     expect(callName("Asha Verma")).toBe("Asha");
     expect(openingLine("en", { ...p, name: "Guest" })).toMatch(/^Hi, this is Dellivery/);
     expect(openingLine("hi", { ...p, name: "Guest" })).toMatch(/^नमस्ते, Dellivery/);
+  });
+});
+
+describe("the filler that covers a slow turn", () => {
+  it("is a quick human 'one second', not an IVR 'One moment, please'", () => {
+    expect(voiceLines("en").filler).toBe("Okay, one second.");
+    expect(voiceLines("hinglish").filler).toBe("Ji, ek second.");
+    expect(voiceLines("hi").filler).toBe("जी, एक सेकंड।");
   });
 });

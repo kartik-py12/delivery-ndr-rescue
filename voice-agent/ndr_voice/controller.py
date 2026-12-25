@@ -28,7 +28,7 @@ FALLBACK_API_DOWN = {
 }
 # Spoken in English with the English voice, when the worker has no voice for the caller's language.
 VOICE_UNAVAILABLE = "Sorry, voice calls in your language aren't available right now. Please continue on chat. Goodbye!"
-FALLBACK_FILLER = {"en": "One moment, please.", "hinglish": "Ek second.", "hi": "एक पल रुकिए।", "ta": "ஒரு நிமிடம்."}
+FALLBACK_FILLER = {"en": "Okay, one second.", "hinglish": "Ji, ek second.", "hi": "जी, एक सेकंड।", "ta": "ஒரு நிமிடம்."}
 
 
 # How long the agent's own words stay "recent" for the echo check, and how soon after the agent stops

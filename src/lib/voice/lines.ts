@@ -85,7 +85,7 @@ export function openingLine(lang: Lang, p: { name: string; item: string; brand: 
 
 const LINES: Record<Lang, VoiceLines> = {
   en: {
-    filler: "One moment, please.",
+    filler: "Okay, one second.",
     apiDown: "Sorry, I'm having trouble on my side. Our team will follow up with you on chat.",
     stillThere: "Are you still there?",
     goodbyeSilence: "I'll let you go for now. You can reply on chat any time. Goodbye!",
@@ -94,7 +94,7 @@ const LINES: Record<Lang, VoiceLines> = {
     withTeam: "A member of our team is handling this now and will reach you on chat. Goodbye!",
   },
   hinglish: {
-    filler: "Ek second.",
+    filler: "Ji, ek second.",
     apiDown: "Sorry, abhi hamare system mein dikkat hai. Hamari team aapse chat par baat karegi.",
     stillThere: "Kya aap line par hain?",
     goodbyeSilence: "Abhi ke liye call rakhte hain. Aap kabhi bhi chat par reply kar sakte hain. Dhanyavaad!",
@@ -103,7 +103,7 @@ const LINES: Record<Lang, VoiceLines> = {
     withTeam: "Hamari team ab ise dekh rahi hai aur aapse chat par baat karegi. Namaste!",
   },
   hi: {
-    filler: "एक पल रुकिए।",
+    filler: "जी, एक सेकंड।",
     apiDown: "माफ़ कीजिए, अभी हमारे सिस्टम में दिक्कत है। हमारी टीम आपसे चैट पर संपर्क करेगी।",
     stillThere: "क्या आप लाइन पर हैं?",
     goodbyeSilence: "अभी के लिए कॉल रखते हैं। आप कभी भी चैट पर जवाब दे सकते हैं। धन्यवाद!",
