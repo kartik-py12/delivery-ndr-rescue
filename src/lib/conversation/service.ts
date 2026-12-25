@@ -144,35 +144,49 @@ interface ShipmentRow {
 }
 
 async function upsertShipment(tmsKeyId: string, n: NdrEvent): Promise<void> {
+  await upsertShipments(tmsKeyId, [n]);
+}
+
+/**
+ * Upserts many NDRs in one round trip (the poller sees up to 50 a page) and skips rows whose raw
+ * NDR is unchanged, so a quiet feed costs one query instead of one write per shipment.
+ */
+async function upsertShipments(tmsKeyId: string, ndrs: NdrEvent[]): Promise<void> {
+  if (!ndrs.length) return;
+  const rows = ndrs.map((n) => ({
+    awb: n.awb,
+    ndr_id: n.ndr_id,
+    brand: n.brand,
+    reason_code: n.reason_code,
+    courier_remark: n.courier_remark,
+    attempt_no: n.attempt_no,
+    attempted_at: n.attempted_at,
+    payment_mode: n.payment_mode,
+    cod_amount: n.cod_amount,
+    customer_name: n.customer?.name ?? null,
+    phone: n.customer?.phone ?? null,
+    phone_hash: n.customer?.phone ? phoneHash(n.customer.phone) : null,
+    preferred_language: n.customer?.preferred_language ?? null,
+    address: n.address ?? null,
+    items: n.items ?? [],
+    tms_status: n.status ?? "open",
+    // Raw NDR is kept for the desk; the model and the logs only ever get masked text.
+    raw: n,
+  }));
   await sql(
     `INSERT INTO shipments (awb, tms_key_id, ndr_id, brand, reason_code, courier_remark, attempt_no, attempted_at,
        payment_mode, cod_amount, customer_name, phone, phone_hash, preferred_language, address, items, tms_status, raw)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16::jsonb,$17,$18::jsonb)
+     SELECT r.awb, $1, r.ndr_id, r.brand, r.reason_code, r.courier_remark, r.attempt_no, r.attempted_at,
+       r.payment_mode, r.cod_amount, r.customer_name, r.phone, r.phone_hash, r.preferred_language, r.address, r.items, r.tms_status, r.raw
+     FROM jsonb_to_recordset($2::jsonb) AS r(awb text, ndr_id text, brand text, reason_code text, courier_remark text,
+       attempt_no int, attempted_at timestamptz, payment_mode text, cod_amount numeric, customer_name text, phone text,
+       phone_hash text, preferred_language text, address jsonb, items jsonb, tms_status text, raw jsonb)
      ON CONFLICT (tms_key_id, awb) DO UPDATE SET
        ndr_id = EXCLUDED.ndr_id, reason_code = EXCLUDED.reason_code, courier_remark = EXCLUDED.courier_remark,
        attempt_no = EXCLUDED.attempt_no, attempted_at = EXCLUDED.attempted_at, tms_status = EXCLUDED.tms_status,
-       raw = EXCLUDED.raw, updated_at = now()`,
-    [
-      n.awb,
-      tmsKeyId,
-      n.ndr_id,
-      n.brand,
-      n.reason_code,
-      n.courier_remark,
-      n.attempt_no,
-      n.attempted_at,
-      n.payment_mode,
-      n.cod_amount,
-      n.customer?.name ?? null,
-      n.customer?.phone ?? null,
-      n.customer?.phone ? phoneHash(n.customer.phone) : null,
-      n.customer?.preferred_language ?? null,
-      JSON.stringify(n.address ?? null),
-      JSON.stringify(n.items ?? []),
-      n.status ?? "open",
-      // Raw NDR is kept for the desk; the timeline only ever gets masked payloads.
-      JSON.stringify(n),
-    ],
+       raw = EXCLUDED.raw, updated_at = now()
+     WHERE shipments.raw IS DISTINCT FROM EXCLUDED.raw`,
+    [tmsKeyId, JSON.stringify(rows)],
   );
 }
 
@@ -700,16 +714,18 @@ export async function runTick(opts: { pollPages?: number; maxNewConversations?: 
     const tmsKeyId = await upsertTmsKey(liveKey, "live");
     const client = createTmsClient(liveKey);
     const fresh: NdrEvent[] = [];
+    const seen: NdrEvent[] = [];
     await pollOpenNdrs(client, {
       maxPages: opts.pollPages ?? 1,
       deadlineMs: 20_000,
       onNdr: async (n) => {
-        await upsertShipment(tmsKeyId, n);
+        seen.push(n);
         out.ndrsIngested++;
         // The brief's SLA: reach the customer within 30 minutes of the failed attempt.
         if (Date.now() - new Date(n.attempted_at).getTime() < 30 * 60_000) fresh.push(n);
       },
     });
+    await upsertShipments(tmsKeyId, seen);
     for (const n of fresh.slice(0, opts.maxNewConversations ?? 5)) {
       const exists = await sql(`SELECT 1 FROM conversations WHERE tms_key_id = $1 AND ndr_id = $2`, [tmsKeyId, n.ndr_id]);
       if (exists.rowCount) continue;
