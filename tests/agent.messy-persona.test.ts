@@ -373,3 +373,15 @@ describe("negation and self-correction around a day or time", () => {
     expect(nlu("kal nahi, parso subah").day).toMatchObject({ kind: "offset", offset: 2 });
   });
 });
+describe("'Haan kar do... arey nahi ruko' / 'no wait' at the read-back pause; they don't drop the choice", () => {
+  it.each(["Haan kar do... arey nahi ruko", "no wait"])("%s", async (t) => {
+    const r = await run(makeCtx("CUSTOMER_NOT_REACHABLE", { now: MON_10 }), ["Tomorrow evening", t]);
+    expect(r.ports.writes).toHaveLength(0);
+    expect(r.state.pending).toMatchObject({ type: "reattempt", dayOffset: 1, slot: "evening" });
+    expect(r.state.phase).toBe("awaiting_confirmation");
+  });
+  it("'no, make it morning' still changes the slot", async () => {
+    const r = await run(makeCtx("CUSTOMER_NOT_REACHABLE", { now: MON_10 }), ["Tomorrow evening", "no wait, make it morning"]);
+    expect(r.state.pending).toMatchObject({ type: "reattempt", dayOffset: 1, slot: "morning" });
+  });
+});

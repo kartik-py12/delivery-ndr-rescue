@@ -1460,7 +1460,11 @@ async function runTurn(ctx: AgentContext, state: AgentState, text: string, ports
   // "Thursday shayad, baad mein bataunga": a day said in passing with "I'll tell you later" is not a choice yet.
   const defers = isStrongHedge(msg);
   const decided = !!(u.prepaid || u.refusal?.strong || usefulAddress(u, s) || (!defers && (u.day || u.slot || u.addressChange)));
-  if (u.hedge && !decided) {
+  // "No wait", "haan kar do... arey nahi ruko" at the read-back with nothing new in it: a pause, not a
+  // change. The choice stays and is said again (below), nothing is written.
+  // (A muddled yes, "okay... wait... continue", is left to the write guard, which records why it held.)
+  const pausedAtReadBack = s.phase === "awaiting_confirmation" && !!s.pending && HESITATION.test(msg) && !u.yes && !u.day && !u.slot && !u.refusal && !u.prepaid && !u.address && !u.asap;
+  if ((u.hedge || pausedAtReadBack) && !decided) {
     t.decide("hedge_wait", { pending: s.pending?.type ?? null, openQuestion: s.openQuestion });
     for (const x of prefix) t.say(x);
     // A pause at the read-back ("hmm", "ok?", "hold on... yes go ahead", "ek sec... haan") gets the read-back
