@@ -145,6 +145,8 @@ export interface ConvResult {
   llmCalls: number;
   llmInputTokens: number;
   llm: LlmStats;
+  /** Decisions each customer turn produced (types and structured details only). */
+  decisionsByTurn?: Decision[][];
   transcript: TranscriptLine[];
   /** The same chat with the fixed templates the model reworded (Guided mode's wording); equals transcript when nothing was reworded. */
   templateTranscript?: TranscriptLine[];
@@ -650,6 +652,7 @@ export async function runConversation(rec: ConvRecord, opts: RunOptions = {}): P
     llm: llmStats,
     transcript,
     templateTranscript,
+    decisionsByTurn,
     finalPhase: state.phase,
     arbitration,
     ...(rec.expect ? { reason: rec.reason_code, split: rec.split, script: rec.script ?? "native", apologyOk } : {}),

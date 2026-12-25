@@ -282,6 +282,8 @@ async function runBatch(body: z.infer<typeof Body>, summary: boolean, apiKey: st
           ...(r.checkFails?.length ? { checkFails: r.checkFails } : {}),
           ...(r.apologyOk !== undefined ? { reason: r.reason, split: r.split, script: r.script, apologyOk: r.apologyOk } : {}),
           ...(body.tx ? { transcript: r.transcript.map((l) => `${l.from === "bot" ? "B" : "C"}: ${l.text}`) } : {}),
+          // Decision types per customer turn (no free text): why a turn went the way it did.
+          ...(body.tx && r.decisionsByTurn ? { decisions: r.decisionsByTurn.map((ds) => ds.map((d) => (d.type === "conductor_turn" ? `${d.type}:${String(d.detail.action)}:${String(d.detail.verdict)}` : d.type))) } : {}),
           ...(grades.has(r.id) ? { grade: compactVerdict(grades.get(r.id)!) } : {}),
           ...(gradesGuided.has(r.id) ? { gradeGuided: compactVerdict(gradesGuided.get(r.id)!) } : {}),
         }))
