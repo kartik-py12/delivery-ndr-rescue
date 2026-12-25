@@ -113,9 +113,11 @@ describe("POST /api/voice/turn", () => {
     expect(handleInbound.mock.calls[0]).toContainEqual(expect.objectContaining({ channel: "voice" }));
     expect(body.ended).toBe(true);
     expect(body.status).toBe("resolved");
+    // One utterance per turn: the booked line and the goodbye with no gap between them.
+    expect(body.replies).toHaveLength(1);
     expect(body.replies[0]).toContain("649 rupees");
     expect(body.replies[0]).not.toMatch(/[✅₹]/);
-    expect(body.replies.at(-1)).toBe("Thank you for your time. Goodbye!");
+    expect(body.replies[0]).toMatch(/ Thank you for your time\. Goodbye!$/);
     expect(body.written[0]).toContain("₹649");
   });
 

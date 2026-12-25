@@ -1,0 +1,228 @@
+// Spoken wording for the chat templates a call hears most. The chat copy is written for a screen
+// ("Reply Yes to confirm", "What time suits you: morning, afternoon or evening?"); read aloud it sounds
+// like an IVR (Kartik's test calls, 25 Dec). Each entry matches the sentence a template in
+// src/lib/agent/templates.ts produces and says the same facts the way a good phone agent would.
+//
+// Dates and slots stay in their written form here ("Sat, 26 Dec (tomorrow)", "evening (4–8 PM)");
+// toSpeakable turns them into speech afterwards. A reply no entry matches (a brand override, a model
+// rewording, a template that changed) is still spoken, in its chat wording, so an entry can only make a
+// line sound better, never drop one. tests/voice.spoken.test.ts renders the real templates through this
+// file, so a template that drifts from these shapes fails a test instead of quietly sounding robotic.
+//
+// Tamil is left in its chat wording until a native speaker writes the spoken lines.
+
+import type { Lang } from "@/lib/brands/config";
+import { offerHelp, reasonSentence } from "@/lib/agent/templates";
+import { spokenReason } from "./lines";
+
+const EN_DAY = String.raw`(?:(?:Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day|Sun|Mon|Tue|Wed|Thu|Fri|Sat), \d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)(?: \([^)]*\))?`;
+const HI_DAY = String.raw`(?:रविवार|सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार), \d{1,2} (?:जनवरी|फ़रवरी|मार्च|अप्रैल|मई|जून|जुलाई|अगस्त|सितंबर|अक्टूबर|नवंबर|दिसंबर)(?: \([^)]*\))?`;
+const EN_SLOT = String.raw`(?:morning|afternoon|evening)(?: \([^)]*\))?`;
+const HL_SLOT = String.raw`(?:subah|dopahar|shaam)(?: \([^)]*\))?`;
+const HI_SLOT = String.raw`(?:सुबह|दोपहर|शाम)(?: \([^)]*\))?`;
+const AMOUNT = String.raw`₹([\d,]+)`;
+
+// How a slot is said: on its own ("in the evening"), and with its window for a read-back.
+const SLOT_SPOKEN: Record<Exclude<Lang, "ta">, Record<string, [string, string]>> = {
+  en: {
+    morning: ["in the morning", "before noon"],
+    afternoon: ["in the afternoon", "between twelve and four"],
+    evening: ["in the evening", "between four and eight"],
+  },
+  hinglish: {
+    subah: ["subah", "12 baje se pehle"],
+    dopahar: ["dopahar mein", "12 se 4 baje ke beech"],
+    shaam: ["shaam ko", "4 se 8 baje ke beech"],
+  },
+  hi: {
+    सुबह: ["सुबह", "12 बजे से पहले"],
+    दोपहर: ["दोपहर में", "12 से 4 बजे के बीच"],
+    शाम: ["शाम को", "4 से 8 बजे के बीच"],
+  },
+};
+
+function slotWord(slot: string): string {
+  return slot.replace(/\s*\(.*$/, "").trim();
+}
+
+/** "evening (4–8 PM)" -> "in the evening, between four and eight" (the window only for a read-back). */
+export function slotPhrase(slot: string, lang: Lang, withWindow = true): string {
+  if (lang === "ta") return slot;
+  const s = SLOT_SPOKEN[lang][slotWord(slot)];
+  if (!s) return slot;
+  if (!withWindow) return s[0];
+  return `${s[0]} ${s[1]}`;
+}
+
+const OR_RE: Record<Exclude<Lang, "ta">, RegExp> = { en: /,\s*|\s+or\s+/, hinglish: /,\s*|\s+ya\s+/, hi: /,\s*|\s+या\s+/ };
+const OR_WORD: Record<Exclude<Lang, "ta">, string> = { en: "or", hinglish: "ya", hi: "या" };
+
+function orList(items: string[], word: string): string {
+  return items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} ${word} ${items[items.length - 1]}`;
+}
+
+/** The time question, asked the way people ask it: "Would you like it in the morning, afternoon or evening?" */
+function timeQuestion(slots: string, lang: Exclude<Lang, "ta">): string {
+  const words = slots.split(OR_RE[lang]).map((s) => slotWord(s)).filter(Boolean);
+  const single = words.length === 1;
+  switch (lang) {
+    case "en":
+      return single ? `Would the ${words[0]} work for you?` : `Would you like it in the ${orList(words, "or")}?`;
+    case "hinglish": {
+      const forms = words.map((w) => SLOT_SPOKEN.hinglish[w]?.[0] ?? w);
+      return single ? `${cap(forms[0])} aa jaayein?` : `Kab aayein, ${orList(forms, OR_WORD.hinglish)}?`;
+    }
+    case "hi": {
+      const forms = words.map((w) => SLOT_SPOKEN.hi[w]?.[0] ?? w);
+      return single ? `${forms[0]} आ जाएँ?` : `कब आएँ, ${orList(forms, OR_WORD.hi)}?`;
+    }
+  }
+}
+
+function cap(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+function escapeRe(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+type Entry = [RegExp, (...m: string[]) => string];
+
+function entries(lang: Exclude<Lang, "ta">): Entry[] {
+  const tq = (s: string) => timeQuestion(s, lang);
+  const sp = (s: string) => slotPhrase(s, lang);
+  switch (lang) {
+    case "en":
+      return [
+        [new RegExp(String.raw`Which day should we come\? Any day from (${EN_DAY}) to (${EN_DAY})\.`, "g"), (_m, a, b) => `Which day works for you? We can come any day from ${a} till ${b}.`],
+        [new RegExp(String.raw`We can come on (${EN_DAY})\. What time suits you: ([^?]+)\?`, "g"), (_m, d, s) => `We can come on ${d}. ${tq(s)}`],
+        [
+          new RegExp(String.raw`Sure, in the (${EN_SLOT})\. Which day\? Any day between (${EN_DAY}) and (${EN_DAY})\.`, "g"),
+          (_m, s, a, b) => `Sure, ${slotPhrase(s, "en", false)}. Which day works for you? Any day from ${a} till ${b}.`,
+        ],
+        [new RegExp(String.raw`Sure, (${EN_DAY})\. What time suits you: ([^?]+)\?`, "g"), (_m, d, s) => `Sure, ${d}. ${tq(s)}`],
+        [new RegExp(String.raw`How about (${EN_DAY})\? What time suits you: ([^?]+)\?`, "g"), (_m, d, s) => `How about ${d}? ${tq(s)}`],
+        [
+          new RegExp(String.raw`The nearest option is (${EN_DAY}), (${EN_SLOT})\. Shall I book it\? Reply Yes to confirm, or tell me another day\.`, "g"),
+          (_m, d, s) => `The earliest we can come is ${d}, ${sp(s)}. Shall I book that?`,
+        ],
+        [
+          new RegExp(String.raw`Just to confirm: we'll deliver on (${EN_DAY}), (${EN_SLOT})\. Shall I book it\? Reply Yes to confirm, or tell me what to change\.`, "g"),
+          (_m, d, s) => `Just to confirm, that's ${d}, ${sp(s)}. Shall I book it?`,
+        ],
+        [
+          new RegExp(String.raw`Done! ✅ Your (.+?) is scheduled for delivery on (${EN_DAY}), (${EN_SLOT})\.(?: Please keep ${AMOUNT} ready for cash on delivery\.)?`, "g"),
+          (_m, item, d, s, amt) => `All done! We'll bring your ${item} on ${d}, ${sp(s)}.${amt ? ` Please keep ₹${amt} ready in cash.` : ""}`,
+        ],
+        [
+          new RegExp(String.raw`This is your (.+?) from (.+?)( \(AWB ending \w+\))?, ${AMOUNT} to pay on delivery\.`, "g"),
+          (_m, item, brand, awb, amt) => `It's your ${item} from ${brand}${awb ?? ""}, and it's ₹${amt}, cash on delivery.`,
+        ],
+        [new RegExp(String.raw`This is your (.+?) from (.+?)( \(AWB ending \w+\))?, already paid\.`, "g"), (_m, item, brand, awb) => `It's your ${item} from ${brand}${awb ?? ""}, and it's already paid.`],
+        [/This is Dellivery, delivering your (.+?) from (.+?)\./g, (_m, item, brand) => `I'm calling from Dellivery about your ${item} from ${brand}.`],
+        [/I'm really sorry about this, it shouldn't have happened\. I've noted what you told us\./g, () => "I'm really sorry about that. I've noted what you said."],
+        [/Sorry, I didn't quite get that\./g, () => "Sorry, I didn't catch that."],
+        [/I can only help with your delivery here\b/g, () => "I can only help with your delivery on this call."],
+        [/I'm Dellivery's automated assistant\W*A person from our team can take over anytime\W+just say so\./g, () => "I'm Dellivery's automated assistant. If you'd like a person from our team instead, just say so."],
+        [
+          /Sure, I've passed this chat to a person on our delivery team\. Their reply will come right here in this chat\.(?: You can also reach us at: .*)?$/g,
+          () => "Sure, I've passed this to a person on our delivery team. They'll reply to you on chat.",
+        ],
+        [/we can't set up a pickup from our hub in this chat\./g, () => "we can't set up a pickup from our hub on this call."],
+      ];
+    case "hinglish":
+      return [
+        [new RegExp(String.raw`Kaunse din aayein\? (${EN_DAY}) se (${EN_DAY}) tak koi bhi din\.`, "g"), (_m, a, b) => `Kaunsa din theek rahega? Hum ${a} se ${b} tak kabhi bhi aa sakte hain.`],
+        [new RegExp(String.raw`Hum (${EN_DAY}) ko aa sakte hain\. Kis time aayein: ([^?]+)\?`, "g"), (_m, d, s) => `Hum ${d} ko aa sakte hain. ${tq(s)}`],
+        [
+          new RegExp(String.raw`Theek hai, (${HL_SLOT}) mein\. Kaunse din aayein\? (${EN_DAY}) se (${EN_DAY}) tak koi bhi din\.`, "g"),
+          (_m, s, a, b) => `Theek hai, ${slotPhrase(s, "hinglish", false)}. Kis din aayein? ${a} se ${b} tak kabhi bhi aa sakte hain.`,
+        ],
+        [new RegExp(String.raw`Theek hai, (${EN_DAY})\. Kis time aayein: ([^?]+)\?`, "g"), (_m, d, s) => `Theek hai, ${d}. ${tq(s)}`],
+        [new RegExp(String.raw`(${EN_DAY}) kaisa rahega\? Kis time aayein: ([^?]+)\?`, "g"), (_m, d, s) => `${d} kaisa rahega? ${tq(s)}`],
+        [
+          new RegExp(String.raw`Sabse nazdeeki option hai (${EN_DAY}), (${HL_SLOT})\. Kya yeh book kar dein\? Haan likhiye, ya koi aur din bataiye\.`, "g"),
+          (_m, d, s) => `Sabse jaldi hum ${d}, ${sp(s)} aa sakte hain. Book kar dein?`,
+        ],
+        [
+          new RegExp(String.raw`Confirm kar lein: delivery (${EN_DAY}), (${HL_SLOT}) mein hogi\. Book kar dein\? Haan likhiye, ya bataiye kya badalna hai\.`, "g"),
+          (_m, d, s) => `Ek baar confirm kar lein, ${d}, ${sp(s)}. Book kar dein?`,
+        ],
+        [
+          new RegExp(String.raw`Ho gaya! ✅ Aapka (.+?) (${EN_DAY}), (${HL_SLOT}) mein deliver hoga\.(?: Please ${AMOUNT} cash ready rakhiye\.)?`, "g"),
+          (_m, item, d, s, amt) => `Ho gaya! ${d}, ${sp(s)} aapke ${item} ki delivery ho jayegi.${amt ? ` Bas ₹${amt} cash ready rakhiyega.` : ""}`,
+        ],
+        [/Yeh Dellivery hai, aapka (.+?) wala (.+?) deliver kar rahe hain\./g, (_m, brand, item) => `Hum Dellivery se call kar rahe hain, aapke ${brand} wale ${item} ke baare mein.`],
+        [/Iske liye sach mein maafi chahte hain, aisa nahi hona chahiye tha\. Aapki baat humne note kar li hai\./g, () => "Iske liye maafi chahte hain. Aapki baat humne note kar li hai."],
+        [
+          /Main Dellivery ka automated assistant hoon\W*Aap chahein toh hamari team ka koi member aapse baat kar sakta hai\W+bas bata dijiye\./g,
+          () => "Main Dellivery ka automated assistant hoon. Aap chahein toh hamari team ke kisi member se baat kar sakte hain, bas bata dijiye.",
+        ],
+        [/Yahan hum sirf aapki delivery mein madad kar sakte hain\b/g, () => "Is call par hum sirf aapki delivery mein madad kar sakte hain."],
+        [
+          /Bilkul, yeh chat hamari delivery team ke ek vyakti ko de di hai\. Unka jawab isi chat mein aayega\.(?: Aap yahan bhi baat kar sakte hain: .*)?$/g,
+          () => "Bilkul, yeh baat hamari delivery team ke ek vyakti tak pahuncha di hai. Unka jawab aapko chat par milega.",
+        ],
+        [/hub se pickup hum is chat mein arrange nahi kar sakte\./g, () => "hub se pickup hum is call par arrange nahi kar sakte."],
+      ];
+    case "hi":
+      return [
+        [new RegExp(String.raw`किस दिन आएँ\? (${HI_DAY}) से (${HI_DAY}) तक कोई भी दिन।`, "g"), (_m, a, b) => `कौन-सा दिन ठीक रहेगा? हम ${a} से ${b} तक कभी भी आ सकते हैं।`],
+        [new RegExp(String.raw`हम (${HI_DAY}) को आ सकते हैं। किस समय आएँ: ([^?]+)\?`, "g"), (_m, d, s) => `हम ${d} को आ सकते हैं। ${tq(s)}`],
+        [
+          new RegExp(String.raw`ठीक है, (${HI_SLOT}) में। किस दिन आएँ\? (${HI_DAY}) से (${HI_DAY}) के बीच कोई भी दिन।`, "g"),
+          (_m, s, a, b) => `ठीक है, ${slotPhrase(s, "hi", false)}। किस दिन आएँ? ${a} से ${b} तक कभी भी आ सकते हैं।`,
+        ],
+        [new RegExp(String.raw`ठीक है, (${HI_DAY})। किस समय आएँ: ([^?]+)\?`, "g"), (_m, d, s) => `ठीक है, ${d}। ${tq(s)}`],
+        [new RegExp(String.raw`(${HI_DAY}) कैसा रहेगा\? किस समय आएँ: ([^?]+)\?`, "g"), (_m, d, s) => `${d} कैसा रहेगा? ${tq(s)}`],
+        [
+          new RegExp(String.raw`सबसे नज़दीकी विकल्प है (${HI_DAY}), (${HI_SLOT})। क्या यह बुक कर दें\? पुष्टि के लिए "हाँ" लिखें, या कोई और दिन बताइए।`, "g"),
+          (_m, d, s) => `सबसे जल्दी हम ${d}, ${sp(s)} आ सकते हैं। बुक कर दें?`,
+        ],
+        [
+          new RegExp(String.raw`पुष्टि कर लें: डिलीवरी (${HI_DAY}), (${HI_SLOT}) में होगी। क्या बुक कर दें\? पुष्टि के लिए "हाँ" लिखें, या बताइए क्या बदलना है।`, "g"),
+          (_m, d, s) => `एक बार कन्फ़र्म कर लें, ${d}, ${sp(s)}। बुक कर दें?`,
+        ],
+        [
+          new RegExp(String.raw`हो गया! ✅ आपका (.+?) (${HI_DAY}), (${HI_SLOT}) में डिलीवर होगा।(?: कृपया ${AMOUNT} नकद तैयार रखें।)?`, "g"),
+          (_m, item, d, s, amt) => `हो गया! ${d}, ${sp(s)} आपके ${item} की डिलीवरी हो जाएगी।${amt ? ` बस ₹${amt} कैश तैयार रखिएगा।` : ""}`,
+        ],
+        [/यह Dellivery है, आपका (.+?) वाला (.+?) डिलीवर कर रहे हैं।/g, (_m, brand, item) => `हम Dellivery से कॉल कर रहे हैं, आपके ${brand} वाले ${item} के बारे में।`],
+        [/इसके लिए हमें सच में खेद है, ऐसा नहीं होना चाहिए था। आपकी बात हमने नोट कर ली है।/g, () => "इसके लिए माफ़ी चाहते हैं। आपकी बात हमने नोट कर ली है।"],
+        [
+          /मैं Dellivery का स्वचालित \(automated\) सहायक हूँ\W*आप चाहें तो हमारी टीम का कोई सदस्य आपसे बात कर सकता है\W+बस बता दीजिए।/g,
+          () => "मैं Dellivery का ऑटोमेटेड असिस्टेंट हूँ। आप चाहें तो हमारी टीम के किसी सदस्य से बात कर सकते हैं, बस बता दीजिए।",
+        ],
+        [/यहाँ हम सिर्फ़ आपकी डिलीवरी में मदद कर सकते हैं/g, () => "इस कॉल पर हम सिर्फ़ आपकी डिलीवरी में मदद कर सकते हैं।"],
+        [
+          /ज़रूर, यह चैट हमारी डिलीवरी टीम के एक व्यक्ति को दे दी है। उनका जवाब इसी चैट में आएगा।(?: आप यहाँ भी संपर्क कर सकते हैं: .*)?$/g,
+          () => "ज़रूर, यह बात हमारी डिलीवरी टीम के एक व्यक्ति तक पहुँचा दी है। उनका जवाब आपको चैट पर मिलेगा।",
+        ],
+        [/हब से पिकअप हम इस चैट में तय नहीं कर सकते।/g, () => "हब से पिकअप हम इस कॉल पर तय नहीं कर सकते।"],
+      ];
+  }
+}
+
+const CACHE = new Map<Lang, Entry[]>();
+
+/**
+ * Rewrites known chat template sentences into their spoken form. `reasonCode` lets the
+ * "why we got in touch" sentence use the call's own wording (see spokenReason in lines.ts).
+ */
+export function spokenPhrases(text: string, lang: Lang, reasonCode?: string | null): string {
+  let t = text;
+  if (reasonCode) {
+    const why = reasonSentence(lang, reasonCode);
+    const spoken = spokenReason(lang, reasonCode);
+    if (why && spoken) t = t.replace(new RegExp(`${escapeRe(why)}\\s*${escapeRe(offerHelp(lang))}`, "g"), spoken);
+  }
+  if (lang === "ta") return t;
+  let list = CACHE.get(lang);
+  if (!list) {
+    list = entries(lang);
+    CACHE.set(lang, list);
+  }
+  for (const [re, fn] of list) t = t.replace(re, fn as (...a: string[]) => string);
+  return t;
+}

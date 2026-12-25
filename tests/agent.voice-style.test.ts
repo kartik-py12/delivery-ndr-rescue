@@ -13,7 +13,7 @@ const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
 describe("the question a call opens with", () => {
   it.each(["en", "hinglish", "hi", "ta"] as const)("asks only for the day, with no clock times (%s)", (lang) => {
     const ctx = voice("CUSTOMER_NOT_REACHABLE", lang);
-    const q = toSpeakable(openQuestionText(ctx, startConversation(ctx).state), lang);
+    const q = toSpeakable(openQuestionText(ctx, startConversation(ctx).state), lang, { now: ctx.now });
     expect(q).not.toMatch(/\d\s*(to|se|से|முதல்)\s*\d/); // no "4 to 8"
     expect(q).not.toMatch(/morning|subah|सुबह|காலை/i); // the time comes next
     expect(words(q)).toBeLessThanOrEqual(16);

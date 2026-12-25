@@ -8,19 +8,27 @@ describe("toSpeakable: English", () => {
     expect(toSpeakable("Only ₹1 left", "en")).toBe("Only 1 rupee left");
   });
 
-  it("reads dates, slots and ranges naturally", () => {
+  it("reads dates with the relative day first and the day of the month as an ordinal word", () => {
+    // "28 Dec" came out as "two eight December" on Kartik's test call (25 Dec).
     expect(toSpeakable("We'll deliver on Tuesday, 29 Dec (tomorrow), evening (4–8 PM). Shall I book it? Reply Yes to confirm, or tell me what to change.", "en")).toBe(
-      "We'll deliver on Tuesday, 29 December, tomorrow, evening. Shall I book it? Say yes to confirm, or tell me what to change.",
+      "We'll deliver tomorrow, Tuesday the twenty-ninth, evening. Shall I book it? Say yes to confirm, or tell me what to change.",
     );
-    expect(toSpeakable("Pick a day between Mon, 28 Dec and Wed, 30 Dec.", "en")).toBe("Pick a day between Monday, 28 December and Wednesday, 30 December.");
+    expect(toSpeakable("Pick a day between Mon, 28 Dec and Wed, 30 Dec.", "en")).toBe("Pick a day between Monday the twenty-eighth and Wednesday the thirtieth.");
   });
 
-  it("reads pincodes, phone numbers and the AWB tail digit by digit", () => {
+  it("drops the AWB on a call unless the customer asked for it, then reads it digit by digit", () => {
+    expect(toSpeakable("your Tee from Snitch (AWB ending 4821)", "en")).toBe("your Tee from Snitch");
+    expect(toSpeakable("Aapka order (Plum, AWB ...4E0B) aa gaya", "hinglish")).toBe("Aapka order, Plum, aa gaya");
+    expect(toSpeakable("यह आपका Wakefit का Kurta है (AWB ...1011), डिलीवरी पर ₹399 देने हैं।", "hi")).toBe("यह आपका Wakefit का Kurta है, डिलीवरी पर 399 रुपये देने हैं।");
+    const asked = { keepAwb: true };
+    expect(toSpeakable("your Tee from Snitch (AWB ending 4821)", "en", asked)).toBe("your Tee from Snitch, A W B ending 4 8 2 1");
+    expect(toSpeakable("your order from Plum (AWB ending 55D3), but", "en", asked)).toBe("your order from Plum, A W B ending 5 5 D 3, but");
+    expect(toSpeakable("Aapka order (Plum, AWB ...4E0B)", "hinglish", asked)).toBe("Aapka order, Plum, A W B 4 E 0 B");
+  });
+
+  it("reads pincodes and phone numbers digit by digit", () => {
     expect(toSpeakable("Sorry, we don't deliver to pincode 560001 yet.", "en")).toBe("Sorry, we don't deliver to pincode 5 6 0 0 0 1 yet.");
     expect(toSpeakable("Call Dellivery support, 1800-123-4567.", "en")).toBe("Call Dellivery support, 1 8 0 0, 1 2 3, 4 5 6 7.");
-    expect(toSpeakable("your Tee from Snitch (AWB ending 4821)", "en")).toBe("your Tee from Snitch, A W B ending 4 8 2 1");
-    expect(toSpeakable("your order from Plum (AWB ending 55D3), but", "en")).toBe("your order from Plum, A W B ending 5 5 D 3, but");
-    expect(toSpeakable("Aapka order (Plum, AWB ...4E0B)", "hinglish")).toBe("Aapka order, Plum, A W B 4 E 0 B");
   });
 
   it("does not spell out a six-digit amount", () => {
@@ -53,7 +61,7 @@ describe("toSpeakable: English", () => {
 
 describe("toSpeakable: Hindi, Hinglish, Tamil", () => {
   it("keeps Devanagari and uses Hindi number words", () => {
-    expect(toSpeakable("नमस्ते Priya जी! 🙏 आपके Tee (AWB …4821) के लिए ₹649 का नकद भुगतान नहीं हो पाया।", "hi")).toBe(
+    expect(toSpeakable("नमस्ते Priya जी! 🙏 आपके Tee (AWB …4821) के लिए ₹649 का नकद भुगतान नहीं हो पाया।", "hi", { keepAwb: true })).toBe(
       "नमस्ते Priya जी! आपके Tee, A W B 4 8 2 1, के लिए 649 रुपये का नकद भुगतान नहीं हो पाया।",
     );
     expect(toSpeakable('क्या यह सही है? पुष्टि के लिए "हाँ" लिखें, या बताइए क्या बदलना है।', "hi")).toBe("क्या यह सही है? पुष्टि के लिए हाँ बोलें, या बताइए क्या बदलना है।");
