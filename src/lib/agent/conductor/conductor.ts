@@ -17,6 +17,7 @@ import type { Lang } from "@/lib/brands/config";
 import { maskPii, unmask, type PiiMap } from "@/lib/pii/mask";
 import { handleCustomerMessage } from "../engine";
 import { extractPincode } from "../nlu/address";
+import { isCompleteLine1 } from "../nlu";
 import * as T from "../templates";
 import { allowedOffsets, dayRulesFor, windowHasSunday } from "../time";
 import type { AgentContext, AgentPorts, AgentState, Decision, Goal, Outcome, PendingAction, TurnResult } from "../types";
@@ -418,7 +419,16 @@ class ConductorTurn {
       return r.ok && "reply" in r ? { ok: true, plan: { kind: "say", reply: r.reply } } : (r as Evaluation);
     }
     const verdict = await this.guard.checkAction(g, action, this.ports);
-    if (!verdict.ok) return { ok: false, verdict };
+    if (!verdict.ok) {
+      // A full address with a bad pincode: keep what was given, so the next turn ("sorry, 400021")
+      // completes it even if the model is down and the rules engine takes that turn (held-out CONV183).
+      if (action.kind === "propose_address" && verdict.code === "pincode_invalid" && isCompleteLine1(action.line1.trim())) {
+        this.s.draft = { ...this.s.draft, line1: action.line1.trim(), landmark: action.landmark?.trim() || null, landmarkAsked: true, ...(action.city.trim() ? { city: action.city.trim() } : {}) };
+        this.s.goal = "address_update";
+        this.s.openQuestion = "pincode";
+      }
+      return { ok: false, verdict };
+    }
     switch (action.kind) {
       case "propose_reattempt":
       case "propose_address":

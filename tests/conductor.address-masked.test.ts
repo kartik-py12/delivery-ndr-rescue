@@ -153,3 +153,20 @@ describe("conductor: STOP in Hinglish", () => {
     expect(r.replies.join(" ")).not.toMatch(/unsubscribed/);
   });
 });
+
+describe("conductor: a bad pincode, then the model is down", () => {
+  it("keeps the address given, so the rules engine completes it with the corrected pincode (held-out CONV183)", async () => {
+    const { handleTurn } = await import("@/lib/agent/turn");
+    const ctx = { ...makeCtx("ADDRESS_ISSUE"), currentAddress: { line1: "12 Old Road", city: "Mumbai", pincode: "400001" } };
+    const st = { ...startConversation(ctx).state, engine: "conductor" as const };
+    const ports = makePorts();
+    const bad = { kind: "propose_address" as const, line1: "<ADDR_1>, <ADDR_2>, <ADDR_3>", landmark: "Hanuman temple", city: "Mumbai", pincode: "40002" };
+    ports.converse = scripted([say("Updating.", bad), say("Updating.", bad), null]);
+    const first = "Address galat hai. Flat 302, Shanti Apartments, Sector 21, Hanuman temple ke paas, pincode 40002";
+    const r1 = await handleTurn({ ...ctx, history: [] }, st, first, ports);
+    expect(r1.state.draft).toMatchObject({ line1: "Flat 302, Shanti Apartments, Sector 21", landmark: "Hanuman temple" });
+    const history = [{ from: "customer" as const, text: first }, ...r1.replies.map((text) => ({ from: "agent" as const, text }))];
+    const r2 = await handleTurn({ ...ctx, history }, r1.state, "Sorry, 400021 hai", ports);
+    expect(r2.state.pending).toMatchObject({ type: "address_update", line1: "Flat 302, Shanti Apartments, Sector 21", pincode: "400021" });
+  });
+});
