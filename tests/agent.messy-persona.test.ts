@@ -3,7 +3,7 @@
 // before its fix. Offline: fixed clocks, fake TMS, no network.
 import { describe, expect, it } from "vitest";
 import { understand } from "@/lib/agent/nlu";
-import { MON_10, makeCtx, makePorts, run } from "./agent.helpers";
+import { MON_10, makeCtx, run } from "./agent.helpers";
 
 const types = (r: { decisions: { type: string }[] }) => r.decisions.map((d) => d.type);
 
