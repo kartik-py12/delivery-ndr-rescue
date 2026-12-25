@@ -42,5 +42,5 @@ async function CallLoader({ params }: { params: Params }) {
       block = { code: e.code, message: e.message };
     }
   }
-  return <IncomingCall token={token} brand={info.brand} item={info.item} language={info.language} block={block} />;
+  return <IncomingCall token={token} brand={info.brand} item={info.item} demo={info.demo} block={block} />;
 }

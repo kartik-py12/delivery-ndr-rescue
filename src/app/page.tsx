@@ -3,6 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { ArrowUpRight, Ban, CheckCheck, EyeOff, Hand, Languages, Repeat } from "lucide-react";
 import { Logo } from "@/components/brand/Logo";
+import { QuickStart } from "@/components/demo/QuickStart";
 import { SimulateForm } from "@/components/demo/SimulateForm";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { publicStats } from "@/lib/ops/queries";
@@ -64,6 +65,7 @@ export default function Home() {
             About 18% of cash-on-delivery attempts fail. Within minutes, the agent chats with the customer in English, Hindi, Hinglish or Tamil, agrees a fix (a new slot, a corrected address, a
             switch to prepaid or a clean return), reads it back, and writes it to Dellivery&apos;s TMS exactly once.
           </p>
+          <QuickStart />
           <Suspense fallback={<StatsSkeleton />}>
             <LiveStats />
           </Suspense>

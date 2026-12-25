@@ -35,6 +35,8 @@ export interface CallInfo {
   brand: string;
   language: Lang;
   item: string;
+  /** A judge-mode demo chat: the call screen links back to the split view and the ops console. */
+  demo: boolean;
 }
 
 export interface SessionResult extends CallInfo {
@@ -53,11 +55,12 @@ interface CallRow {
   takeover_by: string | null;
   phone_hash: string | null;
   items: { name: string }[] | null;
+  source?: string | null;
 }
 
 export async function loadCallByToken(token: string): Promise<CallRow | null> {
   const { rows } = await sql<CallRow>(
-    `SELECT c.id, CASE WHEN c.status = 'handed_off' AND c.handoff_reason = 'no_reply' THEN 'active' ELSE c.status END AS status, c.language, c.brand, c.tms_key_id, c.awb, c.takeover_by, s.phone_hash, s.items
+    `SELECT c.id, CASE WHEN c.status = 'handed_off' AND c.handoff_reason = 'no_reply' THEN 'active' ELSE c.status END AS status, c.language, c.brand, c.tms_key_id, c.awb, c.takeover_by, c.source, s.phone_hash, s.items
        FROM conversations c
        LEFT JOIN shipments s ON s.tms_key_id = c.tms_key_id AND s.awb = c.awb
       WHERE c.channel_token = $1`,
@@ -84,7 +87,7 @@ export async function assertCallable(row: CallRow | null): Promise<CallRow> {
 }
 
 export function callInfo(row: CallRow): CallInfo {
-  return { conversationId: row.id, brand: row.brand, language: normalizeLang(row.language), item: row.items?.[0]?.name ?? "order" };
+  return { conversationId: row.id, brand: row.brand, language: normalizeLang(row.language), item: row.items?.[0]?.name ?? "order", demo: row.source === "demo" };
 }
 
 export function roomNameFor(conversationId: string, rand = randomBytes(4).toString("hex")): string {

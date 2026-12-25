@@ -42,43 +42,16 @@ const CHIPS: Record<string, string[]> = {
 // Resolved, handed to the desk, opted out or gone quiet: nothing left for a quick reply to answer.
 const FINISHED_STATUSES = new Set(["resolved", "closed", "opted_out", "handed_off", "no_reply"]);
 
-const COPY: Record<string, { placeholder: string; notice: string; optedOut: string; closed: string; call: string; online: string; typing: string }> = {
-  en: {
-    placeholder: "Message",
-    notice: "Automated assistant for Dellivery. A person can take over anytime. This chat is recorded.",
-    optedOut: "You've opted out. We won't message you about this order again.",
-    closed: "This chat has ended. Thank you!",
-    call: "Call me instead",
-    online: "Delivery help · online",
-    typing: "typing…",
-  },
-  hinglish: {
-    placeholder: "Message likhiye",
-    notice: "Dellivery ka automated assistant. Koi bhi samay ek insaan baat sambhal sakta hai. Yeh chat record hoti hai.",
-    optedOut: "Aapne opt out kar liya hai. Is order ke liye hum dobara message nahi karenge.",
-    closed: "Yeh chat khatam ho gayi. Shukriya!",
-    call: "Call kar lijiye",
-    online: "Delivery help · online",
-    typing: "typing…",
-  },
-  hi: {
-    placeholder: "संदेश लिखें",
-    notice: "Dellivery का स्वचालित सहायक। कोई व्यक्ति कभी भी बातचीत संभाल सकता है। यह चैट रिकॉर्ड होती है।",
-    optedOut: "आपने ऑप्ट आउट कर लिया है। इस ऑर्डर के लिए हम दोबारा संदेश नहीं भेजेंगे।",
-    closed: "यह चैट समाप्त हो गई है। धन्यवाद!",
-    call: "मुझे कॉल करें",
-    online: "डिलीवरी सहायता · ऑनलाइन",
-    typing: "लिख रहे हैं…",
-  },
-  ta: {
-    placeholder: "செய்தி",
-    notice: "Dellivery-யின் தானியங்கி உதவியாளர். எப்போது வேண்டுமானாலும் ஒருவர் உரையாடலை ஏற்கலாம். இந்த உரையாடல் பதிவு செய்யப்படுகிறது.",
-    optedOut: "நீங்கள் விலகிவிட்டீர்கள். இந்த ஆர்டர் குறித்து மீண்டும் செய்தி அனுப்ப மாட்டோம்.",
-    closed: "இந்த உரையாடல் முடிந்தது. நன்றி!",
-    call: "அழையுங்கள்",
-    online: "டெலிவரி உதவி · ஆன்லைன்",
-    typing: "தட்டச்சு செய்கிறது…",
-  },
+// Chat chrome (placeholder, notices, buttons) is always English; only the messages follow the
+// customer's language. The quick-reply chips above are things the customer says, so they follow it.
+const COPY = {
+  placeholder: "Message",
+  notice: "Automated assistant for Dellivery. A person can take over anytime. This chat is recorded.",
+  optedOut: "You've opted out. We won't message you about this order again.",
+  closed: "This chat has ended. Thank you!",
+  call: "Call me instead",
+  online: "Delivery help · online",
+  typing: "typing…",
 };
 
 export function CustomerChat({
@@ -186,7 +159,7 @@ export function CustomerChat({
   }
 
   const lang = convo.language ?? "en";
-  const copy = COPY[lang] ?? COPY.en;
+  const copy = COPY;
   const closed = convo.status === "closed";
   const optedOut = convo.status === "opted_out";
   const disabled = closed || optedOut;
@@ -230,7 +203,7 @@ export function CustomerChat({
 
       {/* Messages */}
       <div ref={scroller} className="wa-wallpaper scrollbar-thin flex-1 overflow-y-auto px-3 py-3" role="log" aria-label="Chat messages" aria-live="polite">
-        <p className={clsx("mx-auto mb-3 flex max-w-[94%] items-start gap-1.5 rounded-lg bg-[#fff3c2] px-3 py-2 text-[11.5px] leading-snug text-zinc-700 shadow-sm", lang !== "en" && lang !== "hinglish" && "indic")}>
+        <p className="mx-auto mb-3 flex max-w-[94%] items-start gap-1.5 rounded-lg bg-[#fff3c2] px-3 py-2 text-[11.5px] leading-snug text-zinc-700 shadow-sm">
           <Info className="mt-px size-3.5 shrink-0" aria-hidden />
           <span>{copy.notice}</span>
         </p>
@@ -277,7 +250,7 @@ export function CustomerChat({
       <div className="bg-[#f0f2f5] px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         {error && <p className="mb-1.5 rounded-md bg-rose-50 px-3 py-1.5 text-center text-xs text-rose-700">{error}</p>}
         {disabled ? (
-          <p className={clsx("rounded-lg bg-white px-3 py-3 text-center text-[13px] text-zinc-600", lang !== "en" && lang !== "hinglish" && "indic")}>{optedOut ? copy.optedOut : copy.closed}</p>
+          <p className="rounded-lg bg-white px-3 py-3 text-center text-[13px] text-zinc-600">{optedOut ? copy.optedOut : copy.closed}</p>
         ) : (
           <>
             {showChips && (
