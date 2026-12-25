@@ -1,11 +1,14 @@
 // npm run eval [-- --split dev|heldout|all] [--mode rules|hybrid|llm_first] [--variant skills|combined]
-//                [--understander stub|none|null] [--set sample|extra|messy|all]
+//                [--understander stub|none|null] [--set sample|extra|messy|all|kartik]
 // Replays data/sample_conversations.jsonl (split-filtered via data/splits.json) and
 // data/extra_conversations.jsonl through the engine, offline, and writes eval/report.json +
 // eval/report.md. The real LLM never runs here (no key on this machine): use scripts/eval-remote.ts.
 // data/messy_conversations.jsonl (--set messy, also part of all) is reported as two sections, dev and
 // hidden (--split dev = messy dev only, heldout = messy hidden only), with slices per language,
 // reason and write/no-write. It is a measurement: its failures never change the exit code.
+// --set kartik (not part of all): replays of the founder's real calls with outcome checks
+// (data/kartik_calls.jsonl), a measurement like messy. Conductor runs need the real model: use
+// GET /api/admin/eval?split=kartik&engine=conductor on the deployment.
 // Exits non-zero if a rules-mode run fails any sample conversation.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -27,7 +30,7 @@ async function main() {
   const mode = arg("mode", ["rules", "hybrid", "llm_first"], "rules") as NluMode;
   const variant = arg("variant", ["skills", "combined"], "skills") as PromptVariant;
   const understander = arg("understander", ["stub", "none", "null"], mode === "rules" ? "none" : "stub") as UnderstanderKind;
-  const which = arg("set", ["sample", "extra", "messy", "all"], "all");
+  const which = arg("set", ["sample", "extra", "messy", "all", "kartik"], "all");
   const out = process.argv.includes("--out") ? process.argv[process.argv.indexOf("--out") + 1] : null;
 
   const splits = JSON.parse(readFileSync(path.join(root, "data/splits.json"), "utf8")) as SplitsFile;
@@ -61,9 +64,15 @@ async function main() {
     }
   }
 
+  const kartikPath = path.join(root, "data/kartik_calls.jsonl");
+  if (which === "kartik" && existsSync(kartikPath)) {
+    const recs = loadJsonl(kartikPath);
+    sets.push({ title: `Kartik's real calls, replayed (${recs.length})`, key: "kartik", report: await runEval(recs, { ...opts, split: "kartik" }) });
+  }
+
   const outDir = path.join(root, "eval");
   mkdirSync(outDir, { recursive: true });
-  const base = out ?? (mode === "rules" && split === "all" && which === "all" ? "report" : `report-${which === "messy" ? "messy-" : ""}${mode}-${understander}-${variant}-${split}`);
+  const base = out ?? (mode === "rules" && split === "all" && which === "all" ? "report" : `report-${which === "messy" || which === "kartik" ? `${which}-` : ""}${mode}-${understander}-${variant}-${split}`);
   const first = sets[0]?.report;
   const json: Record<string, unknown> = Object.fromEntries(sets.map((s) => [s.key, s.messy ? { ...s.report, slices: s.messy } : s.report]));
   // Top-level summary in the shape the ops console reads (overall / byAction / byLanguage / failures).

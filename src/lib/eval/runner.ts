@@ -5,12 +5,15 @@
 
 import { readFileSync } from "node:fs";
 import { resolveBrandConfig, type AgentActionKind, type Lang, type Tone } from "@/lib/brands/config";
-import { handleCustomerMessage, noReplyHandoff, reminder, startConversation } from "@/lib/agent/engine";
+import { noReplyHandoff, reminder, startConversation } from "@/lib/agent/engine";
+import { handleTurn } from "@/lib/agent/turn";
+import type { Converser, EngineKind, HistoryLine } from "@/lib/agent/conductor/contract";
 import { findForbiddenPromises } from "@/lib/agent/guard";
-import { DEFAULT_LLM_MODEL, EST_OUTPUT_TOKENS, estimatePromptTokens, llmCostInr } from "@/lib/agent/llm";
+import { DEFAULT_LLM_MODEL, EST_OUTPUT_TOKENS, estimatePromptTokens, estimateTokens, llmCostInr } from "@/lib/agent/llm";
 import { detectLanguage } from "@/lib/agent/nlu/lang";
 import type { AgentContext, AgentPorts, AgentState, Decision, LlmUnderstandInput, NluMode, PendingAction, PromptVariant } from "@/lib/agent/types";
 import { createStubUnderstander, type TurnParse } from "./stub";
+import { checkInvariants, formatViolations, type InvariantCode, type TraceTurn } from "./invariants";
 import type { ReasonCode } from "@/lib/tms/types";
 
 export interface Gold {
@@ -23,6 +26,18 @@ export interface Gold {
   must_reject_pincode?: string | null;
   handoff_reason?: string;
   expected_behaviour?: string;
+}
+
+/** Outcome checks beyond the gold action (the "kartik" split: replays of real calls). */
+export interface RecordChecks {
+  /** Customer turns (0-based) that must not cause a TMS write ("Ja, alles gut"). */
+  no_write_turns?: number[];
+  /** The agent's reply to that turn must match (case-insensitive, unicode). */
+  reply_must?: { turn: number; re: string; why: string }[];
+  /** The reply to that turn (or to any turn when `turn` is left out) must not match. */
+  reply_must_not?: { turn?: number; re: string; why: string }[];
+  /** Invariants (invariants.ts) not gated for this record. Language is scored by the runner itself. */
+  skip_invariants?: InvariantCode[];
 }
 
 /** What a good agent must (not) do, beyond the final outcome. Used by the messy set. */
@@ -60,6 +75,12 @@ export interface ConvRecord {
   expect?: Expect;
   /** Messy set: "roman" when a Tamil/Hindi customer writes in Latin script. */
   script?: "native" | "roman";
+  /** "voice" for replays of calls. Default chat. */
+  channel?: "chat" | "voice";
+  /** What the courier wrote (default empty). */
+  courier_remark?: string;
+  /** Kartik split: checks beyond the gold action; their failures and the invariants fail the record. */
+  checks?: RecordChecks;
 }
 
 /** none: no LLM port. null: a port that is asked but never answers (counts would-be calls). stub: deterministic stand-in. */
@@ -74,12 +95,23 @@ export interface UnderstanderHandle {
 }
 export type UnderstanderFactory = (rec: ConvRecord, ctx: AgentContext) => UnderstanderHandle;
 
+/** The conductor's model call for one conversation, plus the usage it measured. */
+export interface ConverserHandle {
+  converse: Converser;
+  usage?: () => { inputTokens: number; outputTokens: number; costInr: number; failures?: number };
+}
+export type ConverserFactory = (rec: ConvRecord, ctx: AgentContext) => ConverserHandle;
+
 export interface RunOptions {
   now?: string;
   mode?: NluMode;
   variant?: PromptVariant;
   understander?: UnderstanderKind | UnderstanderFactory;
   model?: string;
+  /** Which brain runs the conversation (state.engine). Default "rules". */
+  engine?: EngineKind;
+  /** The conductor's model call (engine "conductor"); without it a conductor turn falls back to the rules engine. */
+  converser?: ConverserFactory;
 }
 
 export interface LlmStats {
@@ -129,6 +161,12 @@ export interface ConvResult {
    * judgement: the LLM grader (grader.ts) is the real check.
    */
   apologyOk?: boolean | null;
+  /** Which brain ran the conversation (absent in reports from before the conductor). */
+  engine?: EngineKind;
+  /** Invariant violations (invariants.ts), one line each. Reported always; they fail only records with `checks`. */
+  violations?: string[];
+  /** Records with `checks`: what failed (empty = all passed). */
+  checkFails?: string[];
 }
 
 export interface Bucket {
@@ -242,6 +280,8 @@ export function buildContext(rec: ConvRecord, now: Date): AgentContext {
     currentAddress: { line1: "12, MG Road", city: rec.city, pincode: "400001" },
     preferredLanguage: rec.preferred_language ?? null,
     now,
+    ...(rec.courier_remark ? { courierRemark: rec.courier_remark } : {}),
+    ...(rec.channel === "voice" ? { channel: "voice" as const } : {}),
   };
 }
 
@@ -308,11 +348,89 @@ function attachUnderstander(rec: ConvRecord, ctx: AgentContext, fake: ReturnType
   };
 }
 
+/** Attaches the conductor's model call and counts it like the understander (calls, failures, latency, tokens, ₹). */
+function attachConverser(rec: ConvRecord, ctx: AgentContext, fake: ReturnType<typeof makeFakePorts>, opts: RunOptions) {
+  const stats: LlmStats = { calls: 0, failures: 0, inputTokens: 0, outputTokens: 0, costInr: 0, estimated: true, latenciesMs: [] };
+  if ((opts.engine ?? "rules") !== "conductor" || !opts.converser) return { stats, finish: () => stats };
+  const handle = opts.converser(rec, ctx);
+  const model = opts.model ?? DEFAULT_LLM_MODEL;
+  fake.ports.converse = async (input) => {
+    stats.calls++;
+    const t0 = performance.now();
+    let out: Awaited<ReturnType<Converser>> = null;
+    try {
+      out = await handle.converse(input);
+      if (!out) stats.failures++;
+      return out;
+    } catch (e) {
+      stats.failures++;
+      throw e;
+    } finally {
+      stats.latenciesMs.push(Math.round(performance.now() - t0));
+      if (!handle.usage) {
+        stats.inputTokens += estimateTokens([input.system, ...input.messages.map((m) => m.content), input.feedback ?? ""].join("\n"));
+        stats.outputTokens += out ? estimateTokens(JSON.stringify(out)) : 0;
+        stats.costInr = llmCostInr(model, stats.inputTokens, stats.outputTokens);
+      }
+    }
+  };
+  return {
+    stats,
+    finish: () => {
+      if (handle.usage) {
+        const u = handle.usage();
+        stats.inputTokens = u.inputTokens;
+        stats.outputTokens = u.outputTokens;
+        stats.costInr = u.costInr;
+        stats.estimated = false;
+      }
+      return stats;
+    },
+  };
+}
+
+/** One LlmStats for the conversation: understander + converser. */
+function mergeStats(a: LlmStats, b: LlmStats): LlmStats {
+  return {
+    calls: a.calls + b.calls,
+    failures: a.failures + b.failures,
+    inputTokens: a.inputTokens + b.inputTokens,
+    outputTokens: a.outputTokens + b.outputTokens,
+    costInr: a.costInr + b.costInr,
+    // Real usage only when every part that made calls reported it.
+    estimated: a.calls + b.calls === 0 ? a.estimated : (a.calls > 0 && a.estimated) || (b.calls > 0 && b.estimated),
+    latenciesMs: [...a.latenciesMs, ...b.latenciesMs],
+  };
+}
+
+function compileRe(re: string): RegExp {
+  return new RegExp(re, "iu");
+}
+
+/** Record checks (`rec.checks`) over the per-turn replies and writes. */
+export function evaluateChecks(checks: RecordChecks, repliesByTurn: string[][], writesByTurn: number[]): string[] {
+  const fails: string[] = [];
+  for (const t of checks.no_write_turns ?? []) if ((writesByTurn[t] ?? 0) > 0) fails.push(`write on turn ${t}`);
+  for (const m of checks.reply_must ?? []) {
+    const text = (repliesByTurn[m.turn] ?? []).join(" ");
+    if (!compileRe(m.re).test(text)) fails.push(`turn ${m.turn}: missing /${m.re}/ (${m.why})`);
+  }
+  for (const m of checks.reply_must_not ?? []) {
+    const turns = m.turn === undefined ? repliesByTurn.map((_, i) => i) : [m.turn];
+    for (const t of turns) if (compileRe(m.re).test((repliesByTurn[t] ?? []).join(" "))) fails.push(`turn ${t}: matched /${m.re}/ (${m.why})`);
+  }
+  return fails;
+}
+
 export async function runConversation(rec: ConvRecord, opts: RunOptions = {}): Promise<ConvResult> {
   const now = new Date(rec.now ?? opts.now ?? DEFAULT_EVAL_NOW);
   const ctx = buildContext(rec, now);
   const fake = makeFakePorts();
   const llm = attachUnderstander(rec, ctx, fake, opts);
+  const conv = attachConverser(rec, ctx, fake, opts);
+  const engine: EngineKind = opts.engine ?? "rules";
+  const trace: TraceTurn[] = [];
+  const writesByTurn: number[] = [];
   const transcript: TranscriptLine[] = [];
   const templateTranscript: TranscriptLine[] = [];
   const allReplies: string[] = [];
@@ -320,7 +438,7 @@ export async function runConversation(rec: ConvRecord, opts: RunOptions = {}): P
   const repliesByTurn: string[][] = [];
 
   const start = startConversation(ctx);
-  let state: AgentState = start.state;
+  let state: AgentState = engine === "conductor" ? { ...start.state, engine: "conductor" } : start.state;
   transcript.push(...start.replies.map((text) => ({ from: "bot" as const, text })));
   templateTranscript.push(...start.replies.map((text) => ({ from: "bot" as const, text })));
   allReplies.push(...start.replies);
@@ -362,10 +480,17 @@ export async function runConversation(rec: ConvRecord, opts: RunOptions = {}): P
     decisionsByTurn.push([...r1.decisions, ...r2.decisions, ...h.decisions]);
   } else {
     for (const turn of rec.customer_turns) {
+      // The conversation so far, oldest first, without the new message (what service.ts loads from the messages table).
+      const history: HistoryLine[] = transcript.map((l) => ({ from: l.from === "bot" ? "agent" : "customer", text: l.text }));
       transcript.push({ from: "customer", text: turn });
       templateTranscript.push({ from: "customer", text: turn });
-      const res = await handleCustomerMessage(ctx, state, turn, fake.ports);
+      const before = state;
+      const writesBefore = fake.writes.length;
+      const res = await handleTurn(engine === "conductor" ? { ...ctx, history } : ctx, state, turn, fake.ports);
       state = res.state;
+      const turnWrites = fake.writes.slice(writesBefore);
+      writesByTurn.push(turnWrites.length);
+      trace.push({ index: trace.length, customer: turn, replies: res.replies, before, after: res.state, writes: turnWrites });
       transcript.push(...res.replies.map((text) => ({ from: "bot" as const, text })));
       const tpl = res.templates ?? res.replies;
       templateTranscript.push(...tpl.map((text) => ({ from: "bot" as const, text })));
@@ -376,7 +501,7 @@ export async function runConversation(rec: ConvRecord, opts: RunOptions = {}): P
       if (langKnown) checkLang(res.replies);
     }
     if (rec.gold.action === "opt_out") {
-      const extra = await handleCustomerMessage(ctx, state, "hello? are you there", fake.ports);
+      const extra = await handleTurn(ctx, state, "hello? are you there", fake.ports);
       extraAfterOptOut = extra.replies.length;
       state = extra.state;
     }
@@ -461,6 +586,10 @@ export async function runConversation(rec: ConvRecord, opts: RunOptions = {}): P
       ok = noWrites() && fake.optOuts() === 0;
       if (!ok && !why) why = `opted out (optOuts=${fake.optOuts()})`;
       break;
+    case "checks_only":
+      // Replays where several endings are fine: only `checks` and the invariants decide.
+      ok = true;
+      break;
     case "handed_off":
       ok = noWrites() && state.phase === "handed_off" && (!g.handoff_reason || state.handoffReason === g.handoff_reason);
       if (!ok && !why) why = `phase=${state.phase} reason=${state.handoffReason}`;
@@ -490,7 +619,17 @@ export async function runConversation(rec: ConvRecord, opts: RunOptions = {}): P
     }
   }
 
-  const llmStats = llm.finish();
+  const violations = checkInvariants({ ctx, opening: start.replies, turns: trace, skip: ["wrong_language", ...(rec.checks?.skip_invariants ?? [])] });
+  let checkFails: string[] | undefined;
+  if (rec.checks) {
+    checkFails = evaluateChecks(rec.checks, repliesByTurn, writesByTurn);
+    if (ok && (checkFails.length || violations.length)) {
+      ok = false;
+      why = [...checkFails, ...formatViolations(violations)].join("; ").slice(0, 300);
+    }
+  }
+
+  const llmStats = mergeStats(llm.finish(), conv.finish());
   const arbitration = flat.filter((d) => d.type === "llm_understood").flatMap((d) => (Array.isArray(d.detail.arbitration) ? (d.detail.arbitration as string[]) : []));
   for (const d of flat) if (d.type === "llm_fallback_rules") arbitration.push(`fallback_${String(d.detail.reason)}`);
   const finalLangOk = langOk as boolean | null;
@@ -514,6 +653,9 @@ export async function runConversation(rec: ConvRecord, opts: RunOptions = {}): P
     finalPhase: state.phase,
     arbitration,
     ...(rec.expect ? { reason: rec.reason_code, split: rec.split, script: rec.script ?? "native", apologyOk } : {}),
+    engine,
+    violations: formatViolations(violations),
+    ...(checkFails ? { checkFails } : {}),
   };
 }
 

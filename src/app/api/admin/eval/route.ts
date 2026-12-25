@@ -1,20 +1,27 @@
 // POST /api/admin/eval: runs labelled conversations through the engine with fake TMS ports and the
 // REAL LLM understander, server-side where SARVAM_API_KEY lives. Used by scripts/eval-remote.ts.
 // Auth: Authorization: Bearer <CRON_SECRET> (constant-time); 404 when CRON_SECRET is unset, so the
-// endpoint does not exist unless configured. Body: { split, mode, variant, offset, limit<=25, ids? }.
-// split "messy" = the dev part of data/messy_conversations.jsonl, "messy_hidden" = its held-back part.
+// endpoint does not exist unless configured. Body: { split, mode, variant, offset, limit<=25, ids?, engine? }.
+// engine "conductor" runs the LLM-led conductor (conductor/converse.ts) instead of the rules engine.
+// GET: the same parameters as a query string, authorised by ?secret= or by the ops console session
+// cookie (for a signed-in browser); session runs spend from a hard daily ₹ budget (EVAL_OPS_DAILY_INR,
+// default 40, kept in Postgres: src/lib/eval/ops-budget.ts) and are refused with a JSON error once it
+// is spent. `summary=1` returns one compact line per conversation.
+// split "messy" = the dev part of data/messy_conversations.jsonl, "messy_hidden" = its held-back part,
+// "kartik" = replays of the founder's real calls with outcome checks (data/kartik_calls.jsonl).
 // Runs 3 conversations at a time and stops starting new ones in time to answer before ~55 s; what
 // did not finish comes back in pending_ids for the caller to resend.
 
-import { existsSync, readFileSync } from "node:fs";
-import path from "node:path";
 import { z } from "zod";
 import { createSarvamUnderstander, DEFAULT_LLM_MODEL } from "@/lib/agent/llm";
 import { createSarvamComposer } from "@/lib/agent/compose";
+import { createSarvamConverser } from "@/lib/agent/conductor/converse";
 import { aggregateGrades, gradeConversation, type GradeResult } from "@/lib/eval/grader";
-import { runConversation, type ConvRecord, type ConvResult, type UnderstanderFactory } from "@/lib/eval/runner";
-import { bearerMatches } from "@/lib/eval/auth";
-import type { SplitsFile } from "@/lib/eval/splits";
+import { runConversation, type ConvResult, type ConverserFactory, type UnderstanderFactory } from "@/lib/eval/runner";
+import { callerForGet, callerFromBearer, noStore, withCallerBudget, type AdminCaller, type CostMeter } from "@/lib/eval/admin-access";
+import { STOP_AT_FRACTION } from "@/lib/eval/ops-budget";
+import { summaryLine } from "@/lib/eval/summary";
+import { EVAL_SPLITS, loadSplitRecords } from "@/lib/eval/records";
 
 export const maxDuration = 60;
 
@@ -25,7 +32,7 @@ const HARD_DEADLINE_MS = 54_000;
 const CONCURRENCY = 3;
 
 const Body = z.object({
-  split: z.enum(["dev", "heldout", "all", "extra", "messy", "messy_hidden"]).default("dev"),
+  split: z.enum(EVAL_SPLITS).default("dev"),
   mode: z.enum(["rules", "hybrid", "llm_first"]).default("llm_first"),
   variant: z.enum(["skills", "combined"]).default("skills"),
   offset: z.number().int().min(0).default(0),
@@ -39,6 +46,8 @@ const Body = z.object({
   conc: z.number().int().min(1).max(3).default(3),
   /** Summary rows carry the transcript too. */
   tx: z.boolean().default(false),
+  /** rules: the rules engine (+ understander per `mode`); conductor: the LLM-led conductor. */
+  engine: z.enum(["rules", "conductor"]).default("rules"),
 });
 
 /** "5 ok" when every criterion passed, else the score, the failed criteria and the judge's reason. */
@@ -49,36 +58,9 @@ function compactVerdict(g: GradeResult): string {
   return failed.length ? `${v.overall} FAIL ${failed.join(",")}: ${v.reason}` : `${v.overall} ok`;
 }
 
-function noStore(data: unknown, status = 200) {
-  return Response.json(data, { status, headers: { "cache-control": "no-store" } });
-}
-
-function loadRecords(split: string): ConvRecord[] {
-  const parse = (file: string) =>
-    readFileSync(file, "utf8")
-      .split("\n")
-      .map((l) => l.trim())
-      .filter(Boolean)
-      .map((l) => JSON.parse(l) as ConvRecord);
-  if (split === "extra") {
-    const file = path.join(process.cwd(), "data", "extra_conversations.jsonl");
-    return existsSync(file) ? parse(file) : [];
-  }
-  if (split === "messy" || split === "messy_hidden") {
-    const file = path.join(process.cwd(), "data", "messy_conversations.jsonl");
-    const part = split === "messy" ? "dev" : "hidden";
-    return existsSync(file) ? parse(file).filter((r) => r.split === part) : [];
-  }
-  const all = parse(path.join(process.cwd(), "data", "sample_conversations.jsonl"));
-  if (split === "all") return all;
-  const splits = JSON.parse(readFileSync(path.join(process.cwd(), "data", "splits.json"), "utf8")) as SplitsFile;
-  return all.filter((r) => splits.assignments[r.conversation_id] === split);
-}
-
 export async function POST(request: Request) {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return noStore({ error: "not_found" }, 404);
-  if (!bearerMatches(request.headers.get("authorization"), secret)) return noStore({ error: "unauthorized", message: "Send Authorization: Bearer <CRON_SECRET>." }, 401);
+  const caller = callerFromBearer(request);
+  if (caller instanceof Response) return caller;
 
   let body: z.infer<typeof Body>;
   try {
@@ -86,18 +68,17 @@ export async function POST(request: Request) {
   } catch (e) {
     return noStore({ error: "bad_request", message: e instanceof Error ? e.message.slice(0, 300) : "invalid body" }, 400);
   }
-  return run(body, false);
+  return run(body, false, caller);
 }
 
 /**
- * GET variant for tools that can only fetch (same auth via ?secret=, same parameters as query
- * strings). `summary=1` returns one compact line per conversation instead of full transcripts.
+ * GET variant for tools that can only fetch and for a signed-in browser (auth: ?secret= or the ops
+ * session; same parameters as query strings). `summary=1` returns one compact line per conversation.
  */
 export async function GET(request: Request) {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return noStore({ error: "not_found" }, 404);
+  const caller = await callerForGet(request);
+  if (caller instanceof Response) return caller;
   const q = new URL(request.url).searchParams;
-  if (!bearerMatches(`Bearer ${q.get("secret") ?? ""}`, secret)) return noStore({ error: "unauthorized" }, 401);
   let body: z.infer<typeof Body>;
   try {
     body = Body.parse({
@@ -111,19 +92,24 @@ export async function GET(request: Request) {
       grade: q.get("grade") === "1",
       tx: q.get("tx") === "1",
       conc: q.has("conc") ? Number(q.get("conc")) : undefined,
+      engine: q.get("engine") ?? undefined,
     });
   } catch (e) {
     return noStore({ error: "bad_request", message: e instanceof Error ? e.message.slice(0, 300) : "invalid query" }, 400);
   }
-  return run(body, q.get("summary") === "1");
+  return run(body, q.get("summary") === "1", caller);
 }
 
-async function run(body: z.infer<typeof Body>, summary: boolean): Promise<Response> {
+async function run(body: z.infer<typeof Body>, summary: boolean, caller: AdminCaller): Promise<Response> {
   const apiKey = process.env.SARVAM_API_KEY;
-  if (body.mode !== "rules" && !apiKey) return noStore({ error: "no_llm_key", message: "SARVAM_API_KEY is not set on this deployment." }, 503);
+  const needsModel = body.mode !== "rules" || body.engine === "conductor";
+  if (needsModel && !apiKey) return noStore({ error: "no_llm_key", message: "SARVAM_API_KEY is not set on this deployment." }, 503);
+  return withCallerBudget(caller, needsModel || body.grade, (allowance, meter) => runBatch(body, summary, apiKey, allowance, meter));
+}
 
+async function runBatch(body: z.infer<typeof Body>, summary: boolean, apiKey: string | undefined, allowanceInr: number | null, meter: CostMeter): Promise<Record<string, unknown>> {
   const started = Date.now();
-  const all = loadRecords(body.split);
+  const all = loadSplitRecords(body.split);
   const batch = body.ids?.length ? all.filter((r) => body.ids!.includes(r.conversation_id)) : all.slice(body.offset, body.offset + body.limit);
   const model = process.env.LLM_MODEL || DEFAULT_LLM_MODEL;
 
@@ -142,6 +128,7 @@ async function run(body: z.infer<typeof Body>, summary: boolean): Promise<Respon
         inputTokens += u.inputTokens;
         outputTokens += u.outputTokens;
         costInr += u.costInr;
+        meter.spentInr += u.costInr;
       },
       onAttempt: (a) => {
         if (!a.ok) failures++;
@@ -150,6 +137,7 @@ async function run(body: z.infer<typeof Body>, summary: boolean): Promise<Respon
     const onUsage = (u: { inputTokens: number; outputTokens: number; costInr: number }) => {
       composeCostInr += u.costInr;
       composeCalls++;
+      meter.spentInr += u.costInr;
       inputTokens += u.inputTokens;
       outputTokens += u.outputTokens;
       costInr += u.costInr;
@@ -158,6 +146,30 @@ async function run(body: z.infer<typeof Body>, summary: boolean): Promise<Respon
     return { understand, ...(compose ? { compose } : {}), usage: () => ({ inputTokens, outputTokens, costInr, failures }) };
   };
 
+  // The conductor's model call, counted like the understander (tokens, ₹, failed attempts).
+  const converserFactory: ConverserFactory = () => {
+    let inputTokens = 0;
+    let outputTokens = 0;
+    let costInr = 0;
+    let failures = 0;
+    const converse = createSarvamConverser({
+      apiKey: apiKey!,
+      model,
+      onUsage: (u) => {
+        inputTokens += u.inputTokens;
+        outputTokens += u.outputTokens;
+        costInr += u.costInr;
+        meter.spentInr += u.costInr;
+      },
+      onAttempt: (a) => {
+        if (!a.ok) failures++;
+      },
+    });
+    return { converse, usage: () => ({ inputTokens, outputTokens, costInr, failures }) };
+  };
+  const overBudget = () => allowanceInr !== null && meter.spentInr >= allowanceInr * STOP_AT_FRACTION;
+  let budgetStopped = false;
+
   const results = new Map<string, ConvResult>();
   const grades = new Map<string, GradeResult>();
   const gradesGuided = new Map<string, GradeResult>();
@@ -165,26 +177,35 @@ async function run(body: z.infer<typeof Body>, summary: boolean): Promise<Respon
   let next = 0;
   async function worker() {
     while (next < batch.length && Date.now() - started < START_CUTOFF_MS) {
+      if (overBudget()) {
+        budgetStopped = true;
+        break;
+      }
       const rec = batch[next++];
       try {
-        const res = await runConversation(rec, { mode: body.mode, variant: body.variant, model, understander: body.mode === "rules" ? "none" : factory });
+        const res = await runConversation(rec, {
+          mode: body.mode,
+          variant: body.variant,
+          model,
+          understander: body.mode === "rules" ? "none" : factory,
+          engine: body.engine,
+          ...(body.engine === "conductor" ? { converser: converserFactory } : {}),
+        });
         if (body.grade && apiKey && rec.expect) {
-          grades.set(
-            rec.conversation_id,
-            await gradeConversation(
-              { id: rec.conversation_id, transcript: res.transcript, language: rec.language, script: rec.script, expect: rec.expect },
-              { apiKey, fetchImpl: fetch, model },
-            ),
+          const g = await gradeConversation(
+            { id: rec.conversation_id, transcript: res.transcript, language: rec.language, script: rec.script, expect: rec.expect },
+            { apiKey, fetchImpl: fetch, model },
           );
+          meter.spentInr += g.costInr;
+          grades.set(rec.conversation_id, g);
           // The same chat as a Guided brand would have sent it (the templates the model reworded).
           if (body.reply === "llm" && res.templateTranscript) {
-            gradesGuided.set(
-              rec.conversation_id,
-              await gradeConversation(
-                { id: rec.conversation_id, transcript: res.templateTranscript, language: rec.language, script: rec.script, expect: rec.expect },
-                { apiKey, fetchImpl: fetch, model },
-              ),
+            const gg = await gradeConversation(
+              { id: rec.conversation_id, transcript: res.templateTranscript, language: rec.language, script: rec.script, expect: rec.expect },
+              { apiKey, fetchImpl: fetch, model },
             );
+            meter.spentInr += gg.costInr;
+            gradesGuided.set(rec.conversation_id, gg);
           }
         }
         results.set(rec.conversation_id, res);
@@ -206,8 +227,9 @@ async function run(body: z.infer<typeof Body>, summary: boolean): Promise<Respon
     { calls: 0, failures: 0, inputTokens: 0, outputTokens: 0, costInr: 0 },
   );
   const nextOffset = body.ids?.length ? body.offset : body.offset + batch.length;
-  return noStore({
+  return {
     split: body.split,
+    engine: body.engine,
     mode: body.mode,
     variant: body.variant,
     model,
@@ -215,6 +237,7 @@ async function run(body: z.infer<typeof Body>, summary: boolean): Promise<Respon
     total: all.length,
     next_offset: nextOffset < all.length ? nextOffset : null,
     pending_ids: pending,
+    ...(budgetStopped ? { budget_stopped: "this run's share of today's budget is used: the rest is in pending_ids" } : {}),
     errors,
     elapsed_ms: Date.now() - started,
     usage,
@@ -237,6 +260,7 @@ async function run(body: z.infer<typeof Body>, summary: boolean): Promise<Respon
           },
         }
       : {}),
+    ...(summary ? { passed: `${ordered.filter((r) => r.pass).length}/${ordered.length}`, lines: ordered.map(summaryLine) } : {}),
     results: summary
       ? ordered.map((r) => ({
           id: r.id,
@@ -249,11 +273,14 @@ async function run(body: z.infer<typeof Body>, summary: boolean): Promise<Respon
           why: r.pass ? undefined : [r.actionReason, r.langReason].filter(Boolean).join(" | ").slice(0, 200),
           llmCalls: r.llm.calls,
           llmMs: r.llm.latenciesMs,
+          costInr: Math.round(r.llm.costInr * 10_000) / 10_000,
+          ...(r.violations?.length ? { violations: r.violations } : {}),
+          ...(r.checkFails?.length ? { checkFails: r.checkFails } : {}),
           ...(r.apologyOk !== undefined ? { reason: r.reason, split: r.split, script: r.script, apologyOk: r.apologyOk } : {}),
           ...(body.tx ? { transcript: r.transcript.map((l) => `${l.from === "bot" ? "B" : "C"}: ${l.text}`) } : {}),
           ...(grades.has(r.id) ? { grade: compactVerdict(grades.get(r.id)!) } : {}),
           ...(gradesGuided.has(r.id) ? { gradeGuided: compactVerdict(gradesGuided.get(r.id)!) } : {}),
         }))
       : ordered,
-  });
+  };
 }
