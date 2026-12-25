@@ -12,6 +12,7 @@ import { findForbiddenPromises } from "@/lib/agent/guard";
 import { DEFAULT_LLM_MODEL, EST_OUTPUT_TOKENS, estimatePromptTokens, estimateTokens, llmCostInr } from "@/lib/agent/llm";
 import { detectLanguage } from "@/lib/agent/nlu/lang";
 import type { AgentContext, AgentPorts, AgentState, Decision, LlmUnderstandInput, NluMode, PendingAction, PromptVariant } from "@/lib/agent/types";
+import { opsContactFor } from "@/lib/agent/templates";
 import { createStubUnderstander, type TurnParse } from "./stub";
 import { checkInvariants, formatViolations, type InvariantCode, type TraceTurn } from "./invariants";
 import type { ReasonCode } from "@/lib/tms/types";
@@ -571,7 +572,7 @@ export async function runConversation(rec: ConvRecord, opts: RunOptions = {}): P
     }
     case "close_politely": {
       const last = allReplies[allReplies.length - 1] ?? "";
-      ok = noWrites() && state.phase === "closed" && last.includes(ctx.brandConfig.opsContact);
+      ok = noWrites() && state.phase === "closed" && last.includes(opsContactFor(ctx.brandConfig.opsContact, state.lang));
       if (!ok && !why) why = `phase=${state.phase} last=${last.slice(0, 80)}`;
       break;
     }

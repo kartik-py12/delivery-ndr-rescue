@@ -758,6 +758,22 @@ export function optOutConfirm(lang: Lang): string {
   }
 }
 
+/** The platform's default desk contact, said in the customer's language (a brand's own contact stays as written). */
+export const DEFAULT_OPS_CONTACT = "Dellivery support, right here in this chat";
+export function opsContactFor(ops: string, lang: Lang): string {
+  if (ops !== DEFAULT_OPS_CONTACT) return ops;
+  switch (lang) {
+    case "hinglish":
+      return "Dellivery support, isi chat mein";
+    case "hi":
+      return "Dellivery सपोर्ट, इसी चैट में";
+    case "ta":
+      return "Dellivery சப்போர்ட், இதே சாட்டில்";
+    default:
+      return ops;
+  }
+}
+
 /** One line that leaves a way back to a person (added to a close the model worded). */
 export function contactLine(lang: Lang, ops: string): string {
   switch (lang) {

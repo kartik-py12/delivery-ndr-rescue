@@ -46,7 +46,7 @@ function persona(ctx: AgentContext, lang: Lang): T.Persona {
     brand: ctx.brandConfig.displayName || ctx.brand,
     awb4: (ctx.awb || "").slice(-4),
     amount: ctx.codAmount,
-    ops: ctx.brandConfig.opsContact,
+    ops: T.opsContactFor(ctx.brandConfig.opsContact, lang),
   };
 }
 
