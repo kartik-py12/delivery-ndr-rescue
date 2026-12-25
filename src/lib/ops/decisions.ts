@@ -113,6 +113,8 @@ export function conductorLine(p: P): DecisionLine | null {
       };
     case "conductor_retry_failed":
       return { title: "Model retry failed: said the guard's safe reply", tone: "neutral" };
+    case "conductor_retry_skipped":
+      return { title: "No time for a second model round on the call: said the guard's safe reply", tone: "neutral" };
     default:
       return null;
   }

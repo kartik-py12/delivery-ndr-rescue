@@ -24,6 +24,7 @@ describe("conductor decisions on the timeline", () => {
     expect(describeStep(ev({ kind: "conductor_turn", attempt: 1, action: "confirm", verdict: "readback_not_live" }))?.title).toBe("Guard refused the model's confirm: readback not live");
     expect(describeStep(ev({ kind: "conductor_fallback_rules", reason: "conductor_error" }))?.title).toBe("Conductor failed: the rules engine answered this turn");
     expect(describeStep(ev({ kind: "conductor_retry_failed" }))?.title).toMatch(/retry failed/);
+    expect(describeStep(ev({ kind: "conductor_retry_skipped", ms: 2600 }))?.title).toMatch(/No time for a second model round/);
     expect(describeStep(ev({ kind: "readback_restated", action: { type: "reattempt", date: "2026-12-26", slot: "evening" } }))?.title).toBe("Read the same change back again");
   });
 });

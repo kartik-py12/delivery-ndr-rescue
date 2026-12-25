@@ -29,9 +29,11 @@ export interface ConductorDeps {
   guard: ConductorGuard;
   /** The rules engine, used for a turn when the model or the conductor fails. */
   rulesTurn: typeof handleCustomerMessage;
+  /** Milliseconds clock for the turn's own time limits (the agent's calendar clock is ctx.now). */
+  clock: () => number;
 }
 
-const DEFAULT_DEPS: ConductorDeps = { guard: Guard, rulesTurn: handleCustomerMessage };
+const DEFAULT_DEPS: ConductorDeps = { guard: Guard, rulesTurn: handleCustomerMessage, clock: () => Date.now() };
 let depsOverride: Partial<ConductorDeps> | null = null;
 
 /** Test seam for code paths that call conductorTurn indirectly (the service): replaces the deps everywhere. */
@@ -41,6 +43,13 @@ export function setConductorDepsForTests(d: Partial<ConductorDeps> | null): void
 
 /** Customer turns without a resolution after which the desk takes over. */
 export const TURN_CAP = 14;
+
+/**
+ * A refused answer is sent back to the model only if the first call was quicker than this: on a call
+ * a second model round after a slow first one leaves the caller in silence, so the guard's safe
+ * fallback is said at once instead.
+ */
+export const RETRY_IF_FIRST_UNDER_MS = { chat: 6000, voice: 2500 } as const;
 
 const LANGS: Lang[] = ["en", "hi", "hinglish", "ta"];
 const OUTCOME_OF: Record<PendingAction["type"], Outcome> = { reattempt: "reattempt", address_update: "address_update", prepaid: "prepaid", rto: "rto" };
@@ -509,14 +518,14 @@ async function runTurn(t: ConductorTurn, ctx: AgentContext, ports: AgentPorts, d
   const system = buildSystemPrompt({ ctx, state: s, bookable, remark, pendingText: pendingText(s.pending, bookable, m) });
   const input: ConverseInput = { channel: ctx.channel === "voice" ? "voice" : "chat", system, messages: buildConverseMessages(history, current) };
 
-  const started = Date.now();
+  const started = d.clock();
   let turn = await converse(ports, input);
   if (!turn) throw new FallbackToRules("model_unavailable");
 
   let firstRefusal: Extract<GuardVerdict, { ok: false }> | null = null;
   for (let attempt = 1; attempt <= 2; attempt++) {
     const ev = await t.evaluate(turn, g, m);
-    t.decide("conductor_turn", { attempt, ...actionDetail(turn.action), verdict: ev.ok ? "ok" : ev.verdict.code, lang: s.lang, ms: Date.now() - started });
+    t.decide("conductor_turn", { attempt, ...actionDetail(turn.action), verdict: ev.ok ? "ok" : ev.verdict.code, lang: s.lang, ms: Math.round(d.clock() - started) });
     if (ev.ok) {
       await t.apply(ev.plan, m);
       return t.result();
@@ -529,6 +538,11 @@ async function runTurn(t: ConductorTurn, ctx: AgentContext, ports: AgentPorts, d
     }
     firstRefusal ??= v;
     if (attempt === 2) {
+      t.sayFallback(v, g);
+      return t.result();
+    }
+    if (d.clock() - started >= RETRY_IF_FIRST_UNDER_MS[input.channel]) {
+      t.decide("conductor_retry_skipped", { ms: Math.round(d.clock() - started) });
       t.sayFallback(v, g);
       return t.result();
     }

@@ -167,6 +167,34 @@ describe("conductor: refusals and fallbacks", () => {
     expect(r.replies).toEqual(["We don't deliver on Sundays. Monday the 28th in the morning then?"]);
   });
 
+  it("on a call, a slow first answer is not retried: the guard's fallback is said at once", async () => {
+    let now = 0;
+    const model = scripted([
+      () => {
+        now += 2600; // the first answer took 2.6 s
+        return say("Sunday!", { kind: "propose_reattempt", date: "2026-12-27", slot: "morning" });
+      },
+    ]);
+    const c = new Convo(wakefitCtx({ channel: "voice" }), model);
+    const r = await conductorTurn({ ...c.ctx, history: c.history }, c.state, "Sunday", c.ports, { guard: c.guard, clock: () => now });
+    expect(model.inputs).toHaveLength(1);
+    expect(r.replies).toEqual(["FALLBACK(not_bookable)"]);
+    expect(r.decisions.map((d) => d.type)).toContain("conductor_retry_skipped");
+    // In chat the same delay still gets its one retry.
+    now = 0;
+    const chatModel = scripted([
+      () => {
+        now += 2600;
+        return say("Sunday!", { kind: "propose_reattempt", date: "2026-12-27", slot: "morning" });
+      },
+      say("Monday morning then?", { kind: "propose_reattempt", date: "2026-12-28", slot: "morning" }),
+    ]);
+    const chat = new Convo(wakefitCtx(), chatModel);
+    const r2 = await conductorTurn({ ...chat.ctx, history: chat.history }, chat.state, "Sunday", chat.ports, { guard: chat.guard, clock: () => now });
+    expect(chatModel.inputs).toHaveLength(2);
+    expect(r2.state.pending).toMatchObject({ date: "2026-12-28" });
+  });
+
   it("a reply that promises something is refused and retried like an action", async () => {
     const model = scripted([say("You'll get a discount next time!"), say("Sorry about that. Which day suits you, tomorrow or Monday?")]);
     const r = await new Convo(wakefitCtx(), model).send("this is the second time!");

@@ -234,6 +234,7 @@ const ORDER: Record<string, number> = {
   conductor_fallback_rules: 3,
   conductor_turn: 4,
   conductor_retry_failed: 5,
+  conductor_retry_skipped: 5,
   blocked_phrase: 4,
   prepaid_deferred: 6,
   template_override_used: 8,
@@ -303,7 +304,8 @@ export function describeStep(e: TimelineEvent, lang?: string | null): ReasoningS
     }
     case "conductor_turn":
     case "conductor_fallback_rules":
-    case "conductor_retry_failed": {
+    case "conductor_retry_failed":
+    case "conductor_retry_skipped": {
       const line = conductorLine({ ...p, kind });
       return line ? { ...base, ...line, ...(kind === "conductor_turn" ? { source: "LLM" as const } : {}) } : null;
     }
