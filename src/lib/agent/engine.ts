@@ -196,7 +196,7 @@ const TERMINAL = new Set(["done", "handed_off", "opted_out", "closed"]);
 
 /** "Wait", "hold on", "I was talking to someone else", "ruko", "ek minute": not a go-ahead. */
 const HESITATION =
-  /\b(wait|hold on|hang on|one (sec|second|minute)|just a (sec|second|minute)|talking (to|with) (someone|somebody)|not (talking to|you)|ruko|ruk(o|iye|jao)|ek (minute|min|second|sec)|thoda ruk|abhi nahi)\b|रुको|रुकिए|एक (मिनट|सेकंड)|இருங்க|ஒரு நிமிஷம்/iu;
+  /\b(wait|hold on|hang on|one (sec|second|minute)|just a (sec|second|minute)|talking (to|with) (someone|somebody)|not (talking to|you)|ruko|ruk(o|iye|jao)|ek (minute|min|second|sec)|thoda ruk|abhi nahi|(one|a) moment|thehro|thehriye|theher(o|iye)|zara ruk\w*)\b|रुको|रुकिए|ठहरो|ठहरिए|ज़रा\s*रुक|एक (मिनट|सेकंड|पल)|இருங்க|ஒரு நிமிஷம்|பொறுங்க/iu;
 
 /** "What time is evening?", "shaam matlab kitne baje?", "எத்தனை மணிக்கு?": a question about the slot's window. */
 const SLOT_WINDOW_Q =

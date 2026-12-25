@@ -458,3 +458,11 @@ describe("'the delivery boy asked for 50 rupees extra' is a complaint (apology, 
     expect(r.last.replies.join(" ")).not.toMatch(/refund (it|you)|we'?ll refund|wapas kar denge/i);
   });
 });
+
+describe("more ways to say 'wait' never write at a read-back", () => {
+  it.each(["haan... thehro ek minute, haan theek hai", "हाँ... ठहरिए, हाँ ठीक है", "yes, one moment... yes", "சரி... கொஞ்சம் பொறுங்க... சரி"])("%s", async (t) => {
+    const r = await run(makeCtx("CUSTOMER_NOT_REACHABLE", { now: MON_10 }), ["Tomorrow evening", t]);
+    expect(r.ports.writes).toHaveLength(0);
+    expect(r.state.phase).toBe("awaiting_confirmation");
+  });
+});

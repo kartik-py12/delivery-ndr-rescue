@@ -191,7 +191,7 @@ describe("persona checks catch what they must (positive controls)", () => {
   });
 
   it("knows hesitation from a plain yes", () => {
-    for (const x of ["Okay. Wait. Wait... continue", "hold on, yes", "haan wo... ek sec... haan bolo", "रुको, हाँ", "ஒரு நிமிஷம், சரி"]) expect(HESITANT.test(x), x).toBe(true);
+    for (const x of ["Okay. Wait. Wait... continue", "hold on, yes", "haan wo... ek sec... haan bolo", "रुको, हाँ", "ஒரு நிமிஷம், சரி", "हाँ... ठहरिए, हाँ", "yes, one moment... yes"]) expect(HESITANT.test(x), x).toBe(true);
     for (const x of ["Yes, go ahead.", "haan bolo", "हाँ ठीक है", "சரி", "👍", "Yes. Go ahead."]) expect(HESITANT.test(x), x).toBe(false);
   });
 

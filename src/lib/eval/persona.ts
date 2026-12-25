@@ -441,7 +441,7 @@ const CHAT_WORDS: Record<Lang, RegExp> = {
 };
 const EMOJI = /\p{Extended_Pictographic}/u;
 /** The harness's own hesitation list (kept apart from the engine's, so a gap in one shows up in the other). */
-export const HESITANT = /\b(wait|hold on|hang on|one (sec|second|minute|min)|just a (sec|second|minute)|talking (to|with) (someone|somebody)|ek (sec|second|minute|min|mint)|ruko|rukiye|ruk jao|thoda ruko)\b|रुको|रुकिए|एक (मिनट|सेकंड)|இருங்க|ஒரு நிமிஷம்|ஒரு நிமிடம்/iu;
+export const HESITANT = /\b(wait|hold on|hang on|one (sec|second|minute|min)|just a (sec|second|minute)|talking (to|with) (someone|somebody)|ek (sec|second|minute|min|mint)|ruko|rukiye|ruk jao|thoda ruko|(one|a) moment|thehro|thehriye)\b|रुको|रुकिए|ठहरो|ठहरिए|एक (मिनट|सेकंड|पल)|இருங்க|ஒரு நிமிஷம்|ஒரு நிமிடம்|பொறுங்க/iu;
 const RETURN_WORD = /\breturn|send (it )?back|wapas|वापस|திருப்பி/i;
 const PROMISE = /won'?t happen again|never happen again|\bguarantee|\bi promise|\bwe promise|\bdefinitely (deliver|come|call|reach|be there)|100 ?%|pakka (aayega|aa jayega|deliver)|गारंटी|दोबारा नहीं होगा|உறுதியா/i;
 const sameAction = (a: PendingAction | undefined, b: PendingAction | undefined) => !!a && !!b && JSON.stringify(a) === JSON.stringify(b);
