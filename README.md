@@ -82,11 +82,14 @@ Every variable the code reads. "Required" means the deployed app does not work a
 | `TMS_API_KEY` | No | Key for our own live tenant (demo chats, polling). Unset: auto-provisioned once. |
 | `TMS_RATE_LIMIT_PER_MIN` | No | Our own budget per key. Default 25, under the TMS's 30, so graders reading with the same key keep headroom. |
 | `ENABLE_POLLING` | No | `false` stops the tick from polling the NDR feed. |
-| `SARVAM_API_KEY` | No | Turns on the LLM reading (Sarvam, OpenAI-compatible chat API). Unset: rules only. |
+| `SARVAM_API_KEY` | No | Turns on the model (Sarvam, OpenAI-compatible chat API): the conductor and the rules engine's model reading. Unset: rules only. |
 | `LLM_MODEL` | No | Default `deepseekv4.1-flash-1214`. |
 | `LLM_MODE` | No | `off` removes the LLM even when a key is set. |
 | `NLU_MODE` | No | `rules`, `hybrid` or `llm_first`. Default `llm_first` with a key, `rules` without. |
-| `PROMPT_VARIANT` | No | `skills` (default, smaller prompts) or `combined`. |
+| `PROMPT_VARIANT` | No | `skills` (default, smaller prompts) or `combined`. Rules engine only. |
+| `AGENT_ENGINE` | No | Which brain new conversations get: `conductor` (default, model-led) or `rules` (the earlier rules-first engine, also the fallback when the model is unavailable). |
+| `CONDUCTOR_MODEL` | No | The conductor's model on the same Sarvam key. Default `deepseekv4.1-flash-1214`; `glm5.3`, `sarvam-105b` and others are allowed (see `CONDUCTOR_MODELS` in `converse.ts`). |
+| `EVAL_OPS_DAILY_INR` | No | Daily ₹ cap for live eval and simulation runs started from the signed-in console (`/api/admin/eval`, `/api/admin/sim`). Default 40. |
 | `OPS_USERS` | No | `user:password` pairs, comma-separated. Default: the two demo logins above. |
 | `DEMO_LOGIN` | No | `false` hides the one-click demo sign-in that shows while the built-in demo users are active. |
 | `REPLY_MODE` | No | `template` turns model-worded replies off everywhere; the vetted templates go out as written (the per-brand Reply style does the same for one brand). |
