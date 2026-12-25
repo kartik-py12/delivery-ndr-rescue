@@ -10,6 +10,7 @@ import {
   acceptsDelivery,
   isAbuse,
   isAsap,
+  saysAnyDay,
   isExcuse,
   isAskBot,
   isAskHuman,
@@ -136,7 +137,9 @@ export function understand(text: string, ctx: NluContext): Understanding {
   const complaint = isComplaint(t);
   const excuse = !complaint && isExcuse(t);
   // An address flow has no use for "ASAP" ("nearest landmark"), and a hedge ("I'll tell you asap") is not a choice.
-  const asap = !addressy && !inAddressFlow && !hedge && (isAsap(t) || (justDeliver(t) && !yn.yes));
+  // "Whenever / jab bhi aao" with no day or time, and no day chosen yet, is the same: the earliest slot.
+  const anyDay = !slots.day && !slots.slot && ctx.openQuestion !== "time_for_day" && saysAnyDay(t);
+  const asap = !addressy && !inAddressFlow && !hedge && (isAsap(t) || (justDeliver(t) && !yn.yes) || anyDay);
   // A complaint is a story, not an answer: the "nahi" in "phone hi nahi aya" is not a no, and a
   // "kya baat hui?" is not small talk. A short "no" next to a complaint still counts.
   const storyWords = latinTokens(t).length + (t.match(/[\u0900-\u0BFF]+/gu) ?? []).length;

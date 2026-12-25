@@ -2,6 +2,7 @@
 // real-world callers", 25 Dec 2026): how real Indian customers talk, not happy paths. Each test failed
 // before its fix. Offline: fixed clocks, fake TMS, no network.
 import { describe, expect, it } from "vitest";
+import { understand } from "@/lib/agent/nlu";
 import { MON_10, makeCtx, makePorts, run } from "./agent.helpers";
 
 const types = (r: { decisions: { type: string }[] }) => r.decisions.map((d) => d.type);
@@ -13,5 +14,30 @@ describe("the read-back a yes answers is on the record", () => {
     const d = r.last.decisions.find((x) => x.type === "readback_restated");
     expect(d?.detail.action).toEqual(r.state.pending);
     expect(types(r.last)).not.toContain("confirmation_requested");
+  });
+});
+
+describe("'whenever / jab bhi / kabhi bhi / eppo venaalum' with no day is a choice of the earliest slot", () => {
+  const nlu = (t: string, openQuestion: "slot" | "time_for_day" = "slot") => understand(t, { openQuestion, goal: null });
+  it.each([
+    "Whenever, any day is fine. I'm mostly at home.",
+    "any day works for me",
+    "Jab bhi aao, kabhi bhi aa jao, ghar pe hi rehta hoon.",
+    "koi bhi din chalega",
+    "जब भी आना हो आ जाइए",
+    "எப்போ வேணாலும் வாங்க, வீட்டுல தான் இருப்பேன்.",
+  ])("%s", (t) => expect(nlu(t).asap).toBe(true));
+
+  it("not when a day or time is given, when the day is already chosen, or in a hedge", () => {
+    expect(nlu("tomorrow, any time").asap).toBeFalsy();
+    expect(nlu("kabhi bhi", "time_for_day").asap).toBeFalsy();
+    expect(nlu("I'll tell you whenever I know").asap).toBeFalsy();
+  });
+
+  it("the engine proposes the earliest slot as a read-back (no write yet)", async () => {
+    const r = await run(makeCtx("CUSTOMER_NOT_REACHABLE", { now: MON_10 }), ["Whenever, any day is fine."]);
+    expect(r.state.phase).toBe("awaiting_confirmation");
+    expect(r.state.pending).toMatchObject({ type: "reattempt", dayOffset: 0, slot: "morning" });
+    expect(r.ports.writes).toHaveLength(0);
   });
 });

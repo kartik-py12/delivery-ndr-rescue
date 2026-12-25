@@ -258,6 +258,19 @@ const ASAP: RegExp[] = [
 ];
 const NOT_ASAP = /\b(no|not|koi|bina)\s+(hurry|rush|urgency|jaldi|urgent)\b|\bjaldi\s+(nahi|nhi|nahin)\b|\bnot\s+urgent\b|\bas\s+soon\s+as\s+i\b|जल्दी\s*नहीं|कोई\s*जल्दी\s*नहीं|அவசரம்\s*இல்லை/iu;
 
+// "Whenever", "any day is fine", "jab bhi aao", "kabhi bhi aa jao", "எப்போ வேணாலும் வாங்க": no day in
+// mind, so the earliest slot is the natural proposal (read back like any other choice). The caller
+// only uses it when no day or time came with it and no day is chosen yet.
+const ANY_DAY: RegExp[] = [
+  /\bwhenever\b(?!\s+(?:i|we)\b)|\bany\s*(?:day|date|time)\b|\banytime\b|\bwhatever\s+(?:day|date|time)\b|\b(?:day|date|time)\s+doesn'?t\s+matter\b|\bdoesn'?t\s+matter\s+(?:when|which\s+day)\b/i,
+  /\bjab\s+bhi\b|\bkabhi\s+bhi\b|\b(?:koi|kisi)\s+bhi\s+(?:din|time|samay|waqt)\b/i,
+  /जब\s*भी|कभी\s*भी|(?:कोई|किसी)\s*भी\s*(?:दिन|समय|वक़्त|वक्त)/u,
+  /எப்போ\s*வேணாலும்|எப்ப\s*வேணாலும்|எப்போது\s*வேண்டுமானாலும்|எந்த\s*நாள(?:ும்|ானாலும்|\s*வேணாலும்)|\beppo\s+(?:venaalum|venalum|vennalum)\b/iu,
+];
+export function saysAnyDay(text: string): boolean {
+  return any(L(text), ANY_DAY);
+}
+
 export function isAsap(text: string): boolean {
   const t = L(text);
   return any(t, ASAP) && !NOT_ASAP.test(t);
