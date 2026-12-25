@@ -1023,7 +1023,7 @@ export const PERSONA_SCRIPTS: PersonaScript[] = [
     cod: 8999,
     name: "Iyer",
     turns: [
-      { say: "This is the third time your guy didn't show up. Useless service.", complaint: true, mustNot: [NO_RETURN_EN] },
+      { say: "This is the third time your guy didn't show up. Useless service.", complaint: true, mustNot: [NO_RETURN_EN, { re: "only schedule|within the next", why: "read 'the third time' as the 3rd of the month" }] },
       { say: "I don't want to talk to a machine. Get me your senior.", complaint: true },
     ],
     outcome: { action: "handoff" },

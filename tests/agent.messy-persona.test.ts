@@ -266,3 +266,18 @@ describe("a pincode spoken in words (as STT writes it on a call) is a pincode", 
     expect(normalizeDigits("I ordered two three things, come one day")).toBe("I ordered two three things, come one day");
   });
 });
+
+describe("'the third time' is a count, not the 3rd of the month", () => {
+  it.each(["This is the third time your guy didn't show up. Useless service.", "it's the 2nd time this happened", "for the second time"])("%s", (t) => {
+    expect(understand(t, { openQuestion: "slot", goal: null }).day).toBeNull();
+  });
+  it("'the third' and '26th December' are still dates", () => {
+    expect(understand("come on the third", { openQuestion: "slot", goal: null }).day).toMatchObject({ kind: "date", day: 3 });
+    expect(understand("26th December evening", { openQuestion: "slot", goal: null }).day).toMatchObject({ kind: "date", day: 26 });
+  });
+  it("the complaint gets an apology and the day question, not 'we can only schedule within 3 days'", async () => {
+    const r = await run(makeCtx("CUSTOMER_NOT_REACHABLE", { now: MON_10 }), ["This is the third time your guy didn't show up. Useless service."]);
+    expect(types(r.last)).not.toContain("slot_rejected");
+    expect(r.state.openQuestion).toBe("slot");
+  });
+});
