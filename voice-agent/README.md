@@ -105,6 +105,10 @@ worker can't get past the protection page.
   Setting `DEEPGRAM_TTS_VOICE_HI` / `_TA` switches that language to a Deepgram voice, for the day
   Deepgram ships one. `DEEPGRAM_STT_MODEL` and `DEEPGRAM_STT_LANGUAGE_<EN|HI|HINGLISH|TA>`
   override speech-to-text.
+- Speaking rate, also from Vercel: `DEEPGRAM_TTS_SPEED_EN` (Aura-2 `speed`, 0.7-1.5) and
+  `SARVAM_TTS_PACE_HI` / `SARVAM_TTS_PACE_TA` (Sarvam `pace`, 0.5-2.0). Default 1.1 each, a little
+  quicker than the providers' normal rate; out-of-range values are clamped. A worker built before
+  this setting existed ignores it: redeploy the worker once (`lk agent deploy` from `voice-agent/`).
 - If the worker has no `SARVAM_API_KEY`, Hindi and Tamil calls apologise in English and end.
   They don't read Devanagari with an English voice.
 

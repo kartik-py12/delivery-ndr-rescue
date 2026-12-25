@@ -29,6 +29,17 @@ def test_builds_deepgram_tts_for_english_and_sarvam_for_hindi_and_tamil():
     assert type(build_tts(default_profile("ta").tts)).__module__.startswith("livekit.plugins.sarvam")
 
 
+def test_tts_speed_and_pace_reach_the_plugins():
+    from dataclasses import replace
+
+    en = build_tts(replace(default_profile("en").tts, speed=1.1))
+    assert en._opts.speed == 1.1
+    assert build_tts(default_profile("en").tts)._opts.speed is None  # absent: Deepgram's own default
+    hi = build_tts(replace(default_profile("hi").tts, pace=1.1))
+    assert hi._opts.pace == 1.1
+    assert build_tts(default_profile("ta").tts)._opts.pace == 1.0
+
+
 def test_hindi_voice_without_a_sarvam_key_is_reported_not_faked(monkeypatch):
     monkeypatch.delenv("SARVAM_API_KEY")
     with pytest.raises(ProviderUnavailable):
