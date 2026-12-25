@@ -233,3 +233,23 @@ describe("'what time is evening exactly?' at the read-back is answered with the 
     expect(r.last.replies.join(" ")).toMatch(re);
   });
 });
+
+describe("an office address ('5th floor, Tower B, DLF Cyber City') is a full address", () => {
+  it("parses without the lead-in and reads back the office in one turn", async () => {
+    const t = "Please deliver to my office instead: 5th floor, Tower B, DLF Cyber City, Gurgaon 122002.";
+    const u = understand(t, { openQuestion: "address", goal: "address_update" });
+    expect(u.address?.line1).toBe("5th floor, Tower B, DLF Cyber City");
+    expect(u.address?.pincode).toBe("122002");
+    const r = await run(makeCtx("ADDRESS_ISSUE", { now: MON_10 }), [t]);
+    // Landmark is asked once at most; then the read-back.
+    const r2 = r.state.phase === "awaiting_confirmation" ? r : await run(makeCtx("ADDRESS_ISSUE", { now: MON_10 }), [t, "no landmark"]);
+    expect(r2.state.pending).toMatchObject({ type: "address_update", line1: "5th floor, Tower B, DLF Cyber City", pincode: "122002" });
+  });
+  it("'Sector 21' or '2nd Cross' alone is still not a house number", async () => {
+    const { hasHouseNumber } = await import("@/lib/agent/nlu");
+    expect(hasHouseNumber("Sector 21, Noida")).toBe(false);
+    expect(hasHouseNumber("5th floor, Tower B, DLF Cyber City")).toBe(true);
+    expect(hasHouseNumber("3rd floor, Wing C, Lodha Park")).toBe(true);
+    expect(hasHouseNumber("2nd floor")).toBe(false);
+  });
+});

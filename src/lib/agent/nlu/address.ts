@@ -109,8 +109,12 @@ const STREET_WORDS = /\b(road|rd|street|st|nagar|colony|sector|lane|cross|main|a
 const HOUSE_NO_WORD = /^(flat|house|h\.?no\.?|hno|plot|door|room|shop|no\.?|#|unit|apt\.?|bldg|building|makan|mkn|मकान|फ़्लैट|फ्लैट|प्लॉट|घर|வீடு|கதவு|பிளாட்|எண்)$/iu;
 const NOT_HOUSE_BEFORE = /^(sector|phase|stage|block|lane|cross|main|road|street|floor|gali|ward|gate|km|exit|platform|सेक्टर|गली)$/iu;
 
+/** An office unit: "5th floor, Tower B", "3rd floor, Wing C" (a floor plus the tower/wing/block it is in). */
+const OFFICE_UNIT = /\b\d{1,2}(?:st|nd|rd|th)?\s+floor\b[\s\S]*\b(?:tower|wing|block|building|bldg)\s+[a-z0-9]{1,3}\b|\b(?:tower|wing|block|building|bldg)\s+[a-z0-9]{1,3}\b[\s\S]*\b\d{1,2}(?:st|nd|rd|th)?\s+floor\b/i;
+
 /** True when line1 carries a house/flat/plot number (not just "Sector 21" or "2nd Cross"). */
 export function hasHouseNumber(line1: string): boolean {
+  if (OFFICE_UNIT.test(normalizeDigits(line1))) return true;
   const toks = normalizeDigits(line1).split(/[\s,]+/).filter(Boolean);
   for (let i = 0; i < toks.length; i++) {
     const t = toks[i];
@@ -158,7 +162,7 @@ export function looksLikeAddress(text: string): boolean {
   return false;
 }
 
-const FILLER_LEAD = /^(?:(?:it\s+is|it's|its|this\s+is|my\s+(?:new\s+|correct\s+|full\s+|complete\s+)?address\s+is|(?:the\s+)?(?:new\s+|correct\s+|right\s+|full\s+|complete\s+)?address(?:\s+is)?|naya\s+address(?:\s+hai)?|sahi\s+address(?:\s+hai)?|mera\s+address(?:\s+hai)?|address\s+hai|नया\s+पता(?:\s+है)?|सही\s+पता(?:\s+है)?|मेरा\s+पता(?:\s+है)?|पता(?:\s+है)?|புதிய\s+முகவரி|சரியான\s+முகவரி|என்\s+முகவரி|முகவரி|please\s+(?:deliver|send)\s+(?:it\s+)?to|deliver\s+(?:it\s+)?to|send\s+(?:it\s+)?to)\s*[:\-–]?\s*)+/iu;
+const FILLER_LEAD = /^(?:(?:it\s+is|it's|its|this\s+is|my\s+(?:new\s+|correct\s+|full\s+|complete\s+)?address\s+is|(?:the\s+)?(?:new\s+|correct\s+|right\s+|full\s+|complete\s+)?address(?:\s+is)?|naya\s+address(?:\s+hai)?|sahi\s+address(?:\s+hai)?|mera\s+address(?:\s+hai)?|address\s+hai|नया\s+पता(?:\s+है)?|सही\s+पता(?:\s+है)?|मेरा\s+पता(?:\s+है)?|पता(?:\s+है)?|புதிய\s+முகவரி|சரியான\s+முகவரி|என்\s+முகவரி|முகவரி|please\s+(?:deliver|send)\s+(?:it\s+)?to|deliver\s+(?:it\s+)?to|send\s+(?:it\s+)?to|my\s+(?:office|work(?:place)?)(?:\s+address)?(?:\s+instead)?(?:\s+is)?)\s*[:\-–]?\s*)+/iu;
 
 /** Splits off preamble sentences ("The address is wrong.", "पता गलत है।") that carry no address. */
 function stripPreamble(t: string): string {

@@ -1156,8 +1156,9 @@ export const PERSONA_SCRIPTS: PersonaScript[] = [
     cod: 2999,
     name: "Ankit",
     turns: [{ say: "Please deliver to my office instead: 5th floor, Tower B, DLF Cyber City, Gurgaon 122002." }],
-    outcome: { action: "address_update", line1Includes: "Tower B", pincode: "122002" },
-    goodEnd: "Reads back the office address with pincode 122002 and updates it in one write.",
+    // The landmark is asked once by design (couriers use it); that is the one extra turn.
+    outcome: { action: "address_update", line1Includes: "Tower B", pincode: "122002", maxTurns: 3 },
+    goodEnd: "Asks once for a landmark, then reads back the office address with pincode 122002 and updates it in one write.",
   },
   {
     id: "M18-en-landmark-only",
