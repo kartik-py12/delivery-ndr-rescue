@@ -57,3 +57,21 @@ def build_tts(profile: TtsProfile) -> Any:
             speech_sample_rate=24000,
         )
     raise ProviderUnavailable(f"unknown TTS provider {profile.provider!r}")
+
+
+def build_noise_cancellation() -> Any:
+    """Noise suppression on the caller's audio, chosen by NOISE_CANCELLATION: "nc" (default),
+    "bvc" (also removes other voices; LiveKit bills voice isolation separately) or "off".
+
+    Runs on LiveKit Cloud only (https://docs.livekit.io/transport/media/enhanced-noise-cancellation/,
+    checked 2026-12-25). If the plugin is missing the call goes ahead without it.
+    """
+    choice = os.environ.get("NOISE_CANCELLATION", "nc").strip().lower()
+    if choice in ("", "off", "none", "0"):
+        return None
+    try:
+        from livekit.plugins import noise_cancellation
+    except ImportError:
+        logger.warning("noise cancellation plugin not installed, continuing without it")
+        return None
+    return noise_cancellation.BVC() if choice == "bvc" else noise_cancellation.NC()

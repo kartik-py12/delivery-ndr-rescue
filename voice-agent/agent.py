@@ -19,6 +19,7 @@ from livekit.agents import (
     Agent,
     AgentServer,
     AgentSession,
+    AgentStateChangedEvent,
     JobContext,
     JobProcess,
     StopResponse,
@@ -33,7 +34,7 @@ from livekit.plugins import silero
 from ndr_voice.api import NdrApi
 from ndr_voice.controller import CallController
 from ndr_voice.metadata import CallMetadata, MetadataError, parse_metadata
-from ndr_voice.providers import ProviderUnavailable, build_stt, build_tts
+from ndr_voice.providers import ProviderUnavailable, build_noise_cancellation, build_stt, build_tts
 
 load_dotenv(".env.local")
 logger = logging.getLogger("ndr-voice")
@@ -170,7 +171,16 @@ async def entrypoint(ctx: JobContext) -> None:
             "turn_detection": inference.TurnDetector(),
             # Callers pause while reading out an address or pincode: don't cut them off.
             "endpointing": {"min_delay": 0.6, "max_delay": 3.0},
-            "interruption": {"enabled": True, "resume_false_interruption": True},
+            # On laptop speakers the mic hears the agent. A blip of echo must not cut the agent off:
+            # an interruption needs 0.8 s of speech and two words; if the caller then goes quiet,
+            # the agent picks up where it stopped. The controller also drops echo transcripts.
+            "interruption": {
+                "enabled": True,
+                "min_duration": 0.8,
+                "min_words": 2,
+                "resume_false_interruption": True,
+                "false_interruption_timeout": 1.5,
+            },
             # No LLM, so nothing to pre-generate; a pre-sent turn would also duplicate API side effects.
             "preemptive_generation": {"enabled": False},
         },
@@ -183,6 +193,10 @@ async def entrypoint(ctx: JobContext) -> None:
             controller.on_silence()
         elif ev.new_state == "speaking":
             controller.on_user_speaking()
+
+    @session.on("agent_state_changed")
+    def _on_agent_state(ev: AgentStateChangedEvent) -> None:
+        controller.on_agent_state(ev.new_state)
 
     @session.on("close")
     def _on_close(_ev: object) -> None:
@@ -207,6 +221,8 @@ async def entrypoint(ctx: JobContext) -> None:
             participant_identity=meta.customer_identity,
             close_on_disconnect=True,
             text_input=False,
+            # Noise suppression on the caller's audio before VAD and speech-to-text (LiveKit Cloud).
+            audio_input=room_io.AudioInputOptions(noise_cancellation=build_noise_cancellation()),
         ),
         # Transcripts live in our own database; customer audio is not uploaded anywhere.
         record=False,

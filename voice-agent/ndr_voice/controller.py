@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 import uuid
 from collections.abc import Awaitable, Callable
@@ -28,6 +29,37 @@ FALLBACK_API_DOWN = {
 # Spoken in English with the English voice, when the worker has no voice for the caller's language.
 VOICE_UNAVAILABLE = "Sorry, voice calls in your language aren't available right now. Please continue on chat. Goodbye!"
 FALLBACK_FILLER = {"en": "One moment, please.", "hinglish": "Ek second.", "hi": "एक पल रुकिए।", "ta": "ஒரு நிமிடம்."}
+
+
+# How long the agent's own words stay "recent" for the echo check, and how soon after the agent stops
+# a user's speech still counts as starting over it (the tail of the agent's audio in the room).
+ECHO_WINDOW_SEC = 12.0
+OVERLAP_TAIL_SEC = 0.3
+_WORD = re.compile(r"[\w\u0900-\u097F\u0B80-\u0BFF]+", re.UNICODE)
+
+
+def _words(text: str) -> list[str]:
+    return [w.lower() for w in _WORD.findall(text)]
+
+
+def is_echo(text: str, recent_agent_texts: list[str], *, over_agent: bool) -> bool:
+    """True when a transcript is most likely the agent's own voice coming back through the mic.
+
+    It must have started while the agent was talking, and then be either a blip of one or two words
+    or mostly words the agent just said (the speaker played them and the mic heard them). A real
+    barge-in ("no wait, make it Saturday") has more, new words and gets through.
+    """
+    words = _words(text)
+    if not words:
+        return True
+    # Echo can only start while the agent's audio is playing: a reply that begins after the agent
+    # stops is the customer, even when it repeats the agent's words ("Monday evening").
+    if not over_agent:
+        return False
+    if len(words) < 3:
+        return True
+    agent = {w for t in recent_agent_texts for w in _words(t)}
+    return bool(agent) and sum(1 for w in words if w in agent) / len(words) >= 0.6
 
 
 class SpeechHandle(Protocol):
@@ -68,6 +100,13 @@ class CallController:
         self._silences = 0
         self._tasks: set[asyncio.Task[Any]] = set()
         self.voice_unavailable = voice_unavailable
+        # Echo guard: what the agent said lately, whether it is speaking, and whether the user's
+        # current speech began over it.
+        self._recent: list[tuple[float, str]] = []
+        self._agent_speaking = False
+        self._agent_stopped_at: float | None = None
+        self._user_over_agent = False
+        self.echo_dropped = 0
 
     @property
     def closing(self) -> bool:
@@ -98,23 +137,45 @@ class CallController:
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
+    def _speak(self, text: str) -> Any:
+        self.on_spoken(text)
+        return self._say(text)
+
     def _speak_all(self, texts: list[str]) -> Any:
         last = None
         for t in texts:
             if t.strip():
-                last = self._say(t)
+                last = self._speak(t)
         return last
+
+    # ------------------------------------------------------------ echo guard
+
+    def on_spoken(self, text: str) -> None:
+        now = self._clock()
+        self._recent = [(t, x) for t, x in self._recent if now - t <= ECHO_WINDOW_SEC]
+        self._recent.append((now, text))
+
+    def on_agent_state(self, state: str) -> None:
+        speaking = state == "speaking"
+        if self._agent_speaking and not speaking:
+            self._agent_stopped_at = self._clock()
+        self._agent_speaking = speaking
+
+    def _agent_audible(self) -> bool:
+        if self._agent_speaking:
+            return True
+        return self._agent_stopped_at is not None and self._clock() - self._agent_stopped_at < OVERLAP_TAIL_SEC
 
     async def greet(self) -> None:
         """The customer picked up: opening line (AI + transcript notice), then the open question."""
         self.answered_at = self._clock()
         if self.voice_unavailable:
-            self._finish("tts_unavailable", self._say(VOICE_UNAVAILABLE))
+            self._finish("tts_unavailable", self._speak(VOICE_UNAVAILABLE))
             return
         try:
             r = await self.api.start(self.conversation_id)
         except ApiError:
-            self._finish("api_down", self._say(self._line("apiDown")))
+            self._finish("api_down", self._speak(self._line("apiDown")))
             return
         self.lines = r.lines
         self._set_language(r.language)
@@ -124,7 +185,15 @@ class CallController:
 
     async def on_user_text(self, text: str) -> None:
         text = text.strip()
+        over_agent, self._user_over_agent = self._user_over_agent, False
         if not text or self.closing:
+            return
+        now = self._clock()
+        recent = [x for t, x in self._recent if now - t <= ECHO_WINDOW_SEC]
+        if is_echo(text, recent, over_agent=over_agent):
+            # Never sent to the API, so the conversation never acts on the agent's own voice.
+            self.echo_dropped += 1
+            logger.info("dropped a transcript as echo", extra={"words": len(_words(text)), "over_agent": over_agent})
             return
         self._silences = 0
         self.turns += 1
@@ -134,10 +203,10 @@ class CallController:
             # A short filler covers a slow turn (a TMS write can take seconds); silence sounds broken.
             done, _ = await asyncio.wait({call}, timeout=self.filler_after)
             if not done:
-                self._say(self._line("filler"))
+                self._speak(self._line("filler"))
             reply = await call
         except ApiError:
-            self._finish("api_down", self._say(self._line("apiDown")))
+            self._finish("api_down", self._speak(self._line("apiDown")))
             return
         self._set_language(reply.language)
         last = self._speak_all(reply.replies)
@@ -146,6 +215,7 @@ class CallController:
 
     def on_user_speaking(self) -> None:
         self._silences = 0
+        self._user_over_agent = self._agent_audible()
 
     def on_silence(self) -> None:
         """Both sides have been quiet for a while: ask once, then say goodbye."""
@@ -153,10 +223,10 @@ class CallController:
             return
         self._silences += 1
         if self._silences == 1:
-            self._say(self.lines.get("stillThere", "Are you still there?"))
+            self._speak(self.lines.get("stillThere", "Are you still there?"))
         else:
-            self._finish("no_response", self._say(self.lines.get("goodbyeSilence", "Goodbye!")))
+            self._finish("no_response", self._speak(self.lines.get("goodbyeSilence", "Goodbye!")))
 
     def on_time_limit(self) -> None:
         if not self.closing:
-            self._finish("max_duration", self._say(self.lines.get("goodbye", "Thank you for your time. Goodbye!")))
+            self._finish("max_duration", self._speak(self.lines.get("goodbye", "Thank you for your time. Goodbye!")))

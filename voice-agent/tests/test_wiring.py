@@ -71,3 +71,14 @@ def test_session_accepts_our_turn_handling_options():
 
     s = asyncio.run(build())
     assert s.options.endpointing["min_delay"] == 0.6
+
+
+def test_noise_cancellation_defaults_to_nc_and_can_be_switched_off(monkeypatch):
+    from livekit.plugins import noise_cancellation
+
+    from ndr_voice.providers import build_noise_cancellation
+
+    monkeypatch.delenv("NOISE_CANCELLATION", raising=False)
+    assert type(build_noise_cancellation()) is type(noise_cancellation.NC())
+    monkeypatch.setenv("NOISE_CANCELLATION", "off")
+    assert build_noise_cancellation() is None
