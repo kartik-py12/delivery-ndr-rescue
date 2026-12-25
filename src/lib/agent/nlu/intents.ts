@@ -76,13 +76,17 @@ export function isAskBot(text: string): boolean {
 const ASK_HUMAN: RegExp[] = [
   /\b(talk|speak|chat|connect|transfer)\s*(me\s+)?(to|with)\s+(a |an |some |the |your )?(human|person|agent|executive|representative|rep|someone|somebody|customer care|customer service|support|manager|real person|team)\b/i,
   /\b(want|need)\s+(a |to talk to a |to speak to a )?(human|agent|executive|real person)\b/i,
-  /\b(call me|give me a call|call back|callback|call kar(o|do|iye)?|phone kar(o|do)?)\b/i,
+  /\b(call me|give me a call|call back|callback|call kar(o|do|iye|dijiye|wao|wa do)|phone kar(o|do|iye|dijiye))\b/i,
   /\b(insaan|insan|agent|executive|kisi|banda|aadmi)\s+se\s+baat\b/i,
   /(इंसान|एजेंट|किसी|आदमी|व्यक्ति)\s*से\s*बात|कॉल\s*(करो|कीजिए|करें)|फ़ोन\s*(करो|कीजिए)/u,
   /மனிதரிடம்|ஏஜென்ட்|யாரிடமாவது\s*பேச|கால்\s*(பண்ணுங்க|செய்யுங்கள்)|அழையுங்கள்/u,
 ];
 export function isAskHuman(text: string): boolean {
-  return any(L(text), ASK_HUMAN);
+  const t = L(text);
+  if (!any(t, ASK_HUMAN)) return false;
+  // "you didn't even call me": in a complaint, only an explicit ask for a person counts.
+  if (isComplaint(t)) return any(t, [ASK_HUMAN[0], ASK_HUMAN[1], ASK_HUMAN[3], ASK_HUMAN[4], ASK_HUMAN[5]]) && !/\b(didn'?t|did not|never|not even|nobody|no one)\s+(even\s+)?(call|phone)/i.test(t);
+  return true;
 }
 
 // ---------- greetings / thanks / status ----------
@@ -104,9 +108,11 @@ export function isStatusQuestion(text: string): boolean {
 const YES_PHRASES = /\b(no problem|no issues?|no worries|koi baat nahi|koi dikkat nahi)\b|कोई बात नहीं|பரவாயில்லை|பிரச்சனை இல்லை/giu;
 const YES: RegExp[] = [
   w("yes|yeah|yea|yep|yup|ya|yah|yess+|y|ok|okay|okk+|okie|k|kk|sure|correct|right|confirm|confirmed|done|fine|perfect|great|good|alright|absolutely|definitely|go ahead|proceed|book it|do it"),
-  w("haan|han|haa|ha|hn|hnn|hanji|haanji|haan ji|ha ji|ji haan|jee|ji|theek|thik|thikk|sahi|bilkul|kar do|kardo|chalega|chalo|hmm+|hm|bhej do|book karo|book kar do"),
+  w("haan|han|haa|ha|hn|hnn|hanji|haanji|haan ji|ha ji|ji haan|jee|ji|theek|thik|thikk|sahi|bilkul|kar do|kardo|chalega|chalo|bhej do|book karo|book kar do"),
   /हाँ|हां|(?<![\p{L}\p{M}])हा(?![\p{L}\p{M}])|(?<![\p{L}\p{M}])जी(?![\p{L}\p{M}])|सही|ठीक|बिल्कुल|बिलकुल|कर दो|कर दीजिए|चलेगा/u,
   /ஆம்|ஆமா|ஆமாம்|சரி|ஓகே|ஓக்கே|உறுதி|செய்யுங்கள்|சரியானது/u,
+  // Roman-script Tamil.
+  w("seri|sari|aama|aamaa|aamam|ama|okay da|pannunga|pannidunga|podunga"),
   /👍|✅|👌/u,
 ];
 const NO: RegExp[] = [
@@ -114,15 +120,46 @@ const NO: RegExp[] = [
   /\b(don'?t|do not|dont|isn'?t|is not|not correct|not right)\b/i,
   /नहीं|नही|(?<![\p{L}\p{M}])ना(?![\p{L}\p{M}])|गलत|ग़लत|(?<![\p{L}\p{M}])मत(?![\p{L}\p{M}])/u,
   /இல்லை|தவறு|வேண்டாம்|இல்ல(?![\p{L}\p{M}])/u,
+  w("illa|illai|venam|vendam|vendaam"),
   /👎|❌/u,
 ];
 export function yesNo(text: string): { yes: boolean; no: boolean } {
   const t = L(text).replace(YES_PHRASES, " okay ");
+  // "hmm sochta hu", "ok let me think": a hedge is never a yes, whatever yes-word it carries.
+  if (isHedge(text)) return { yes: false, no: false };
   const yes = any(t, YES);
   const no = any(t, NO);
   // "sahi nahi hai", "not correct": a negated yes is a no.
   if (yes && no) return { yes: false, no: true };
   return { yes, no };
+}
+
+// ---------- hedge: "I'll think about it" ----------
+// A hedge means "not yet". It never confirms anything and never counts as a no either: the agent
+// gives the customer time and keeps the question open. Writes are blocked in a turn with a hedge.
+const HEDGE: RegExp[] = [
+  /\b(i'?ll|i will|let me|lemme|will|need to|have to|gotta|want to)\s+(think|decide|check|confirm|see|ask|discuss|talk)\b/i,
+  /\bthink (about|over) it\b|\bnot sure\b|\bunsure\b|\bmaybe later\b|\bnot (right )?now\b|\b(get|come) back to you\b|\blet you know\b|\bgive me (some |a )?(time|minute|min|day|while)\b|\bhold on\b|\bconfused\b|\bdunno\b|\bidk\b|\bwill tell (you )?later\b|\blater\b.*\b(tell|decide|confirm|inform)\b/i,
+  /\bsoch\w*\b|\bdekh(ta|ti|te|unga|ungi|enge|na padega)\b|\bdekh ke\b|\bdekhte hai\w*\b|\bbaad\s*(mein|me|mai)\s+(bata|bol|confirm|decide|soch)\w*|\bbata(ta|ti|unga|ungi|denge|dunga|dungi|ta hoon|ta hu)\b|\b(pata|pta)\s+(nahi|nhi|nahin)\b|\bshayad\b|\babhi (nahi|nhi) (bata|keh|bol)\w*|\bek (min|minute|second)\b|\bruk(o|iye| jao)\b|\btime (do|dijiye|chahiye)\b|\bconfirm kar(ke|ta|ti|unga)\b|\bpuch(h)?\s*(ke|kar|ta|ti|unga|na)\b/i,
+  /सोच|देख(ता|ती|ते|ूँगा|ूंगा|ेंगे)|बाद\s*में\s*(बता|बोल|सोच)|बता(ता|ती|ऊँगा|ऊंगा|एंगे|ते)\s*(हूँ|हूं|हैं)?|पता\s*नहीं|शायद|रुको|रुकिए|पूछ\s*(के|कर|ता|ती|ूँगा)/u,
+  /\byosi\w*|\b(apram|aprom|appuram|apuram)\s+(solren|solran|sollren|soldren|paakalam|pakalam)\b|\bpaa(k|kk)u?ren\b|\btheriyala\b|யோசி|அப்புறம்\s*(சொல்|பார்)|பார்க்கிறேன்|தெரியல|தெரியவில்லை/iu,
+];
+export function isHedge(text: string): boolean {
+  return any(L(text), HEDGE);
+}
+
+// ---------- complaint about the delivery ----------
+// The customer blames the courier or the service ("your delivery guy never called", "I was home").
+// The agent apologises first, without blaming anyone or promising anything, then offers the fixes.
+const COMPLAINT: RegExp[] = [
+  /\b(didn'?t|did not|never|no one|nobody|not even|without)\s+(even\s+)?(call|called|calling|come|came|coming|ring|rang|show|showed|knock|knocked|contact|contacted|try|tried|attempt\w*|reach\w*)\b/i,
+  /\b(no|never got a|didn'?t get a|didn'?t receive a)\s+(call|phone call|missed call)\b|\bi was (at )?(home|there|available|in)\b|\b(was|were) home\b|\b(rude|lied|lying|liar|fake (attempt|remark|reason|update)|false (attempt|remark|update))\b|\b(had|kept) (the )?(cash|money)( ready)?\b|\bnot my fault\b|\bthird time\b|\bagain and again\b|\bevery time\b|\bso much trouble\b|\bvery (bad|poor) (service|experience)\b|\bterrible\b|\bfrustrat\w*|\bdisappoint\w*|\bupset\b|\bwhat (is this|nonsense)\b/i,
+  /\b(phone|call|fone|cal)\s+(hi\s+|tak\s+|bhi\s+)?(nahi|nhi|nahin|na)\s+(aya|aaya|kiya|kia|kara|lagaya|uthaya)\b|\b(koi|banda|delivery\s*(wala|vala|boy|guy))\s+(aaya|aya)\s+(hi\s+)?(nahi|nhi)\b|\b(aaya|aya)\s+(hi\s+)?(nahi|nhi)\b|\bghar\s+(par|pe|mein|me)\s+(hi\s+)?(tha|thi|the)\b|\b(cash|paise|paisa)\s+(to\s+)?(tha|the|thi|ready tha)\b|\bbina\s+(call|phone|bataye)\b|\bjh(o)?o?th\w*|\bjhuth\w*|\bbad?tameez\w*|\b(ye|yeh)\s+kya\s+(baat|tarika|hai)\b|\bkya\s+baat\s+hui\b|\bpareshan\w*\b|\bitni\s+(baar|dikkat)\b|\bbaar\s+baar\b|\bhad\s+hai\b/i,
+  /(फ़ोन|फोन|कॉल)\s*(ही\s*|तक\s*|भी\s*)?नहीं\s*(आया|किया|उठाया)|(कोई|डिलीवरी\s*वाला)\s*(आया\s*)?(ही\s*)?नहीं\s*आया|आया\s*(ही\s*)?नहीं|घर\s*(पर|पे|में)\s*(ही\s*)?(था|थी|थे)|(कैश|पैसे|नकद)\s*(तो\s*)?(था|थे|थी)|झूठ|बदतमीज़?|क्या\s*बात\s*हुई|परेशान|बार\s*बार|हद\s*है/u,
+  /\b(call|phone)\s+(pannala|pannale|varala|varale|panna\s*illa)\b|\b(yarum|yaarum)\s+(varala|varale)\b|\bveet(l|il)a\s*(than|dhaan|thaan)\b|கால்\s*(வரல|பண்ணல|வரவில்லை)|போன்\s*(வரல|பண்ணல|வரவில்லை)|யாரும்\s*(வரல|வரவில்லை)|வீட்டில்(தான்)?\s*இருந்தேன்|பொய்/iu,
+];
+export function isComplaint(text: string): boolean {
+  return any(L(text), COMPLAINT);
 }
 
 // ---------- change ----------
@@ -134,6 +171,7 @@ export function isChangeRequest(text: string): boolean {
 const PREPAID: RegExp[] = [
   /\b(pay|paying|payment|pay karna|pay kar)\b.*\b(online|upi|card|link|net ?banking|gpay|phonepe|paytm)\b/i,
   /\b(online|upi|card|link|net ?banking|gpay|google pay|phonepe|phone pe|paytm)\b.*\b(pay|payment|bhugtan)\b/i,
+  /\bonline\s+(kar|kardo|kar do|kar du|kar dunga|kar dungi|kar denge|de dunga|de denge|bhar\w*|pay\w*)\b/i,
   w("upi|gpay|google pay|phonepe|phone pe|paytm|net banking|netbanking|prepaid|pre-paid|payment link|pay link|pay online|online pay|online payment"),
   /\blink\s+(bhej|send|share|de)\w*|\b(send|share|bhej)\w*\s+(me\s+)?(the\s+|a\s+)?(payment\s+|pay\s+|upi\s+)?link\b/i,
   /ऑनलाइन|यूपीआई|पेमेंट\s*लिंक|लिंक\s*भेज|प्रीपेड/u,

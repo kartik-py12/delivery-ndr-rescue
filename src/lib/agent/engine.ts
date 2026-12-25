@@ -155,6 +155,8 @@ class Turn {
   handoff?: { reason: string };
   /** The customer's raw message this turn (server-side only; never sent to the LLM). */
   raw = "";
+  /** The customer hedged this turn ("hmm sochta hu"): no TMS write may happen in this turn. */
+  hedge = false;
 
   constructor(
     readonly ctx: AgentContext,
@@ -536,6 +538,11 @@ async function execute(t: Turn, ports: AgentPorts): Promise<void> {
   const { ctx, s, lang } = t;
   const p = s.pending;
   if (!p) return t.ask(s.openQuestion, questionText(t));
+  // Last line of defence: whatever path got here, a turn with a hedge never writes.
+  if (t.hedge) {
+    t.decide("write_blocked_hedge", { action: p });
+    return t.say(T.hedgeWait(lang, true));
+  }
   if (s.writeDone) return handOff(t, "change_after_write", T.handoffGeneric(lang, t.p.ops));
   t.decide("write_requested", { action: p });
   let r;
@@ -954,7 +961,10 @@ export async function handleCustomerMessage(ctx: AgentContext, state: AgentState
         t.decide("disclosed_automation", {});
         t.say(T.botAnswer(t.lang));
       }
-    } else if ((u.thanks || u.yes || u.greeting) && !actionable(u) && !u.askHuman) t.say(t.tpl("welcome", T.welcome(t.lang)));
+    } else if (u.complaint && !actionable(u) && !u.askHuman) {
+      t.decide("complaint_acknowledged", { phase: "done" });
+      t.say(T.apology(t.lang));
+    } else if ((u.thanks || u.yes || u.greeting || u.hedge) && !actionable(u) && !u.askHuman) t.say(t.tpl("welcome", T.welcome(t.lang)));
     else handOff(t, "change_after_write", T.handoffGeneric(t.lang, t.p.ops));
     return t.result();
   }
@@ -978,6 +988,7 @@ export async function handleCustomerMessage(ctx: AgentContext, state: AgentState
     u = await llmUnderstand(t, u, msg, mode, ports);
   }
   t.decide("understood", { intents: u.intents, lang: u.lang, mode });
+  t.hedge = u.hedge;
 
   // Global intents, in priority order.
   if (u.optOut) {
@@ -1017,8 +1028,23 @@ export async function handleCustomerMessage(ctx: AgentContext, state: AgentState
     t.decide("disclosed_automation", {});
     prefix.push(T.botAnswer(t.lang));
   }
+  // A complaint about the courier or the service: acknowledge it first, then carry on.
+  if (u.complaint) {
+    t.decide("complaint_acknowledged", {});
+    prefix.unshift(T.apology(t.lang));
+  }
   if (!u.offTopic || actionable(u)) s.counters.offTopic = 0;
   if (u.confidence >= 0.5 && !u.intents.includes("unclear")) s.counters.unclear = 0;
+
+  // "Hmm, I'll think about it": not a yes and not a no. Give them time and keep the question open;
+  // the one reminder still follows if they go quiet.
+  const decided = !!(u.day || u.slot || u.prepaid || u.refusal?.strong || u.addressChange || usefulAddress(u, s));
+  if (u.hedge && !decided) {
+    t.decide("hedge_wait", { pending: s.pending?.type ?? null, openQuestion: s.openQuestion });
+    for (const x of prefix) t.say(x);
+    t.say(T.hedgeWait(t.lang, s.phase === "awaiting_confirmation" && !!s.pending));
+    return t.result();
+  }
 
   if (s.phase === "awaiting_confirmation" && s.pending) await handleConfirmation(t, u, ports, prefix);
   else await handleCollecting(t, u, ports, prefix, msg);

@@ -216,6 +216,8 @@ export function toUnderstanding(r: RawParse): LlmUnderstanding {
     asksHuman: r.asks_human || intents.includes("ask_human"),
     optOut: r.opt_out || intents.includes("opt_out"),
     changeRequest: r.change_request,
+    hedge: intents.includes("hedge"),
+    complaint: intents.includes("complaint"),
     confidence: r.confidence,
   };
 }
@@ -234,7 +236,9 @@ const BASE = [
   "Return ONLY the JSON object of the schema. Never write a reply to the customer.",
   "",
   "Fields:",
-  "- intents: every intent present, main one first. provide_slot (a delivery day and/or time), provide_address, provide_pincode, confirm_yes, confirm_no, want_prepaid (pay online/UPI/link instead of cash), refuse (does not want the parcel), never_ordered, return (cancel / send back), accept_delivery (wants the parcel, no day yet), opt_out (stop all messages), abuse, off_topic, discount_or_refund_ask, ask_bot (is this a bot/human?), ask_human (wants a person / call back), status_question, greeting, thanks, unclear.",
+  "- intents: every intent present, main one first. provide_slot (a delivery day and/or time), provide_address, provide_pincode, confirm_yes, confirm_no, want_prepaid (pay online/UPI/link instead of cash), refuse (does not want the parcel), never_ordered, return (cancel / send back), accept_delivery (wants the parcel, no day yet), opt_out (stop all messages), abuse, off_topic, discount_or_refund_ask, ask_bot (is this a bot/human?), ask_human (wants a person / call back), status_question, greeting, thanks, hedge, complaint, unclear.",
+  "- hedge: the customer has NOT decided yet ('hmm sochta hu', 'soch ke batata hoon', 'baad mein bataunga', 'dekhta hoon', 'let me think', 'I'll check and tell you', 'not sure', 'யோசிச்சு சொல்றேன்'). A hedge is never confirmation yes, even with 'hmm' or 'ok' in it: confirmation none.",
+  "- complaint: the customer blames the courier or the service ('your delivery guy never called', 'I was home all day', 'mere paas cash tha, phone hi nahi aya', 'third time this happened', 'rude delivery boy'). The 'nahi' in such a story is NOT confirmation no and NOT a refusal. Add any request in the same message as its own intent.",
   "- confirmation: yes/no ONLY when the message answers the bot's last yes/no question or read-back (\"haan\", \"ok fine\", \"👍\", \"correct\" = yes; \"no\", \"galat\", \"no wait\" = no); otherwise none.",
   "- day: offset 0 = today/aaj/இன்று, 1 = tomorrow/kal/நாளை, 2 = day after tomorrow/parso/நாளை மறுநாள், N for 'in N days'. weekday for a named weekday (next_week true only for 'next Monday' meaning the following week). date_day/date_month for calendar dates ('30th', '2 Jan'). Do NOT do date maths beyond that. With a negation ('not tomorrow, day after') give the day they want.",
   "- slot: morning (before 12 noon), afternoon (12-4 PM), evening (4-8 PM; 'after 6', 'night', 'raat', 'shaam' are evening). any_slot true for 'any time'.",

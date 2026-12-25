@@ -11,8 +11,10 @@ import {
   isAskBot,
   isAskHuman,
   isChangeRequest,
+  isComplaint,
   isDiscountAsk,
   isGreeting,
+  isHedge,
   isOffTopic,
   isOptOut,
   isStatusQuestion,
@@ -60,6 +62,10 @@ export interface Understanding {
   anySlot: boolean;
   /** Address pieces, only when the message reads as an address or we asked for one. */
   address: ParsedAddress | null;
+  /** "I'll think about it": not a yes, not a no. No write may happen in this turn. */
+  hedge: boolean;
+  /** Blames the courier or the service ("delivery wale ka phone hi nahi aya"): apologise first. */
+  complaint: boolean;
   /** Wants to change the delivery address, whether or not the pieces came with it ("address change karna hai"). */
   addressChange: boolean;
   intents: Intent[];
@@ -101,6 +107,16 @@ export function understand(text: string, ctx: NluContext): Understanding {
   // Day/slot words inside an address ("Sun City Apartments", "2nd Cross") are not a delivery time.
   const slots = addressy ? { day: null, slot: null, anySlot: false } : extractSlot(t);
   const yn = yesNo(t);
+  const hedge = isHedge(t);
+  const complaint = isComplaint(t);
+  // A complaint is a story, not an answer: the "nahi" in "phone hi nahi aya" is not a no, and a
+  // "kya baat hui?" is not small talk. A short "no" next to a complaint still counts.
+  const storyWords = latinTokens(t).length + (t.match(/[\u0900-\u0BFF]+/gu) ?? []).length;
+  if (complaint && storyWords > 3) {
+    yn.yes = false;
+    yn.no = false;
+  }
+  if (hedge) yn.no = false;
   const u: Understanding = {
     lang,
     optOut: isOptOut(t),
@@ -123,10 +139,13 @@ export function understand(text: string, ctx: NluContext): Understanding {
     anySlot: slots.anySlot,
     address,
     addressChange: wantsAddressChange(t),
+    hedge,
+    complaint,
     intents: [],
     confidence: 0,
   };
   // Off-topic cues win over a lone "today" ("What is the cricket score today?"), not over a real slot.
+  if (complaint && u.offTopic && !isOffTopic(t)) u.offTopic = false;
   if (u.offTopic && !u.slot && !u.prepaid && !u.refusal && !address) u.day = null;
   // "Is it going to rain today?": a question with only a day word and nothing about the delivery is small talk.
   if (u.day && !u.slot && !u.anySlot && looksLikeQuestion(t) && !mentionsDelivery(t) && !u.prepaid && !u.refusal && !address) {
@@ -152,6 +171,8 @@ export function understand(text: string, ctx: NluContext): Understanding {
   if (u.greeting) intents.push("greeting");
   if (u.thanks) intents.push("thanks");
   if (u.offTopic) intents.push("off_topic");
+  if (u.hedge) intents.push("hedge");
+  if (u.complaint) intents.push("complaint");
   if (intents.length === 0 && looksLikeQuestion(t)) {
     u.offTopic = true;
     intents.push("off_topic");

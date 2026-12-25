@@ -1,0 +1,177 @@
+// "Hmm, I'll think about it" is never a yes: no TMS write of any kind, in any state, whoever read it.
+// A complaint about the courier gets an apology first, and its "nahi" is not a no.
+import { describe, expect, it } from "vitest";
+import { handleCustomerMessage, startConversation } from "@/lib/agent/engine";
+import { llmUnderstanding } from "@/lib/agent/llm";
+import { isComplaint, isHedge, yesNo } from "@/lib/agent/nlu/intents";
+import type { AgentPorts, AgentState } from "@/lib/agent/types";
+import { makeCtx, makePorts } from "./agent.helpers";
+import type { ReasonCode } from "@/lib/tms/types";
+
+const HEDGES = [
+  "hmm sochta hu",
+  "soch ke batata hoon",
+  "baad mein bataunga",
+  "dekhta hoon",
+  "let me think",
+  "hmm ok let me check with my wife",
+  "I'll think about it",
+  "not sure yet",
+  "pata nahi, sochna padega",
+  "सोच के बताता हूँ",
+  "बाद में बताऊँगा",
+  "yosichu solren",
+  "யோசிச்சு சொல்றேன்",
+];
+
+async function chat(reason: ReasonCode, turns: string[], ports: AgentPorts & { writes: unknown[] } = makePorts({ nluMode: "rules" }), lang?: "hinglish" | "en") {
+  const ctx = makeCtx(reason, lang ? { preferredLanguage: lang } : {});
+  let state: AgentState = startConversation(ctx).state;
+  const replies: string[][] = [];
+  const decisions: string[][] = [];
+  for (const t of turns) {
+    const r = await handleCustomerMessage(ctx, state, t, ports);
+    state = r.state;
+    replies.push(r.replies);
+    decisions.push(r.decisions.map((d) => d.type));
+  }
+  return { state, replies, decisions, ports };
+}
+
+describe("hedge detection", () => {
+  it.each(HEDGES)("'%s' is a hedge, never a yes and never a no", (text) => {
+    expect(isHedge(text)).toBe(true);
+    expect(yesNo(text)).toEqual({ yes: false, no: false });
+  });
+  it.each(["haan", "yes", "ok", "👍", "theek hai", "seri", "aama", "sahi hai", "हाँ"])("'%s' is still a yes and not a hedge", (text) => {
+    expect(isHedge(text)).toBe(false);
+    expect(yesNo(text).yes).toBe(true);
+  });
+  it("a bare 'hmm' is not a yes", () => {
+    expect(yesNo("hmm").yes).toBe(false);
+    expect(yesNo("hmmm").yes).toBe(false);
+  });
+});
+
+describe("a hedge never writes", () => {
+  const readBacks: [ReasonCode, string[]][] = [
+    ["COD_NOT_READY", ["online pay karunga"]],
+    ["COD_NOT_READY", ["kal shaam"]],
+    ["CUSTOMER_NOT_REACHABLE", ["tomorrow evening"]],
+    ["FUTURE_DELIVERY_REQUESTED", ["tomorrow morning"]],
+    ["CUSTOMER_REFUSED", ["cancel it"]],
+    ["ADDRESS_ISSUE", ["Flat 302, Sai Residency, MG Road, near SBI ATM, 400013"]],
+  ];
+  for (const [reason, setup] of readBacks) {
+    it.each(HEDGES)(`${reason} read-back, then '%s': no write, still waiting for a yes (rules)`, async (h) => {
+      const { state, ports, decisions } = await chat(reason, [...setup, h]);
+      expect(ports.writes).toHaveLength(0);
+      expect(state.phase).toBe("awaiting_confirmation");
+      expect(state.pending).toBeTruthy();
+      expect(decisions.at(-1)).toContain("hedge_wait");
+    });
+  }
+
+  it("the reported chat: complaint, kal shaam, online pay karunga, hmm sochta hu: nothing written", async () => {
+    const { ports, replies, state } = await chat(
+      "COD_NOT_READY",
+      ["ye kya baat hui mere pass to cash tha apke delivery vale ke phone hi nahi aya", "Kal shaam", "Online pay karunga", "hmm sochta hu"],
+      makePorts({ nluMode: "rules" }),
+      "hinglish",
+    );
+    expect(ports.writes).toHaveLength(0);
+    expect(state.pending?.type).toBe("prepaid");
+    // The first reply apologises and never says "pay cash on delivery".
+    expect(replies[0].join(" ")).toMatch(/maafi/i);
+    expect(replies[0].join(" ")).not.toMatch(/delivery par cash de sakte/i);
+    // Hinglish throughout.
+    expect(replies[2].join(" ")).toMatch(/Confirm kar lein/);
+  });
+
+  it("then a clear 'haan' writes the prepaid switch once", async () => {
+    const { ports } = await chat("COD_NOT_READY", ["Online pay karunga", "hmm sochta hu", "haan"], makePorts({ nluMode: "rules" }), "hinglish");
+    expect(ports.writes).toHaveLength(1);
+  });
+
+  it("even when the model says yes, a hedge blocks the write (llm_first)", async () => {
+    const ports = makePorts({
+      nluMode: "llm_first",
+      understand: (i) =>
+        i.maskedText.includes("soch")
+          ? llmUnderstanding({ intents: ["confirm_yes"], confirmation: "yes", confidence: 0.7 })
+          : llmUnderstanding({ intents: ["want_prepaid"], wants_prepaid: true, confidence: 0.9 }),
+    });
+    const { ports: p } = await chat("COD_NOT_READY", ["online pay karunga", "hmm sochta hu"], ports, "hinglish");
+    expect(p.writes).toHaveLength(0);
+  });
+
+  it("when only the model hears the hedge, there is still no write (llm_first)", async () => {
+    const ports = makePorts({
+      nluMode: "llm_first",
+      understand: (i) =>
+        i.maskedText.includes("wife")
+          ? llmUnderstanding({ intents: ["hedge"], confirmation: "none", confidence: 0.8 })
+          : llmUnderstanding({ intents: ["want_prepaid"], wants_prepaid: true, confidence: 0.9 }),
+    });
+    const { ports: p } = await chat("COD_NOT_READY", ["online pay karunga", "ok, wife se baat karni hai"], ports, "hinglish");
+    expect(p.writes).toHaveLength(0);
+  });
+
+  it("a hedge while collecting keeps the question open and is not counted as unclear", async () => {
+    const { state, decisions, ports } = await chat("CUSTOMER_NOT_REACHABLE", ["hmm sochta hu", "hmm sochta hu", "hmm sochta hu"]);
+    expect(state.phase).not.toBe("handed_off");
+    expect(decisions.flat()).not.toContain("unclear");
+    expect(ports.writes).toHaveLength(0);
+  });
+
+  it("a hedge with a real choice in it still moves forward to a read-back, never a write", async () => {
+    const { state, ports } = await chat("COD_NOT_READY", ["hmm sochta hu online kar du"], makePorts({ nluMode: "rules" }), "hinglish");
+    expect(ports.writes).toHaveLength(0);
+    expect(state.phase).toBe("awaiting_confirmation");
+  });
+});
+
+describe("complaints", () => {
+  it.each([
+    "ye kya baat hui mere pass to cash tha apke delivery vale ke phone hi nahi aya",
+    "यह क्या बात हुई? मेरे पास तो cash था. आपके delivery वाले का phone ही नहीं आया",
+    "Your delivery guy never called me, I was home all day",
+    "I had the cash ready and nobody came",
+    "delivery boy bahut badtameez tha",
+    "call pannala, veetla thaan irundhen",
+  ])("'%s' is a complaint", (text) => {
+    expect(isComplaint(text)).toBe(true);
+  });
+  it.each(["tomorrow evening", "haan", "online pay karunga", "no", "I have cash now, come tomorrow"])("'%s' is not a complaint", (text) => {
+    expect(isComplaint(text)).toBe(false);
+  });
+
+  for (const reason of ["COD_NOT_READY", "CUSTOMER_NOT_REACHABLE", "FUTURE_DELIVERY_REQUESTED", "ADDRESS_ISSUE", "CUSTOMER_REFUSED"] as ReasonCode[]) {
+    it(`${reason}: a complaint gets an apology first and the question again, with no write and no hand-off`, async () => {
+      const { replies, state, ports, decisions } = await chat(reason, ["Your delivery guy never called me, I was home all day"]);
+      expect(replies[0][0]).toMatch(/sorry/i);
+      expect(state.phase).not.toBe("handed_off");
+      expect(state.phase).not.toBe("closed");
+      expect(ports.writes).toHaveLength(0);
+      expect(decisions[0]).toContain("complaint_acknowledged");
+      expect(decisions[0]).not.toContain("unclear");
+    });
+  }
+
+  it("'you didn't even call me' is not an ask for a person", async () => {
+    const { state } = await chat("CUSTOMER_NOT_REACHABLE", ["aapne call bhi nahi kiya, main ghar par hi tha"], makePorts({ nluMode: "rules" }), "hinglish");
+    expect(state.phase).not.toBe("handed_off");
+  });
+
+  it("a complaint plus a day: apology, then the read-back", async () => {
+    const { replies, state } = await chat("CUSTOMER_NOT_REACHABLE", ["nobody called me! anyway come tomorrow evening"]);
+    expect(replies[0][0]).toMatch(/sorry/i);
+    expect(state.pending).toMatchObject({ type: "reattempt", slot: "evening" });
+  });
+
+  it("a complaint after the booking gets an apology, not a hand-off", async () => {
+    const { state, replies } = await chat("CUSTOMER_NOT_REACHABLE", ["tomorrow evening", "yes", "last time your guy never called"]);
+    expect(state.phase).toBe("done");
+    expect(replies.at(-1)!.join(" ")).toMatch(/sorry/i);
+  });
+});

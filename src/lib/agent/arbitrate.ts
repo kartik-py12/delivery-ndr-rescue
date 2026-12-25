@@ -196,6 +196,8 @@ function intentsOf(u: Understanding): Intent[] {
   if (u.greeting) out.push("greeting");
   if (u.thanks) out.push("thanks");
   if (u.offTopic) out.push("off_topic");
+  if (u.hedge) out.push("hedge");
+  if (u.complaint) out.push("complaint");
   return out.length ? out : ["unclear"];
 }
 
@@ -253,6 +255,10 @@ export function arbitrate(u: Understanding, r: LlmUnderstanding, ctx: Arbitratio
   // so the agent asks for the address instead of calling the message unclear.
   m.addressChange = pick(r.intents.includes("provide_address") || r.intents.includes("provide_pincode"), u.addressChange);
   m.accept = pick(r.acceptsDelivery, u.accept);
+  // Safety flags are OR-ed: a hedge from either reader blocks a yes (and any write this turn);
+  // a complaint from either reader gets an apology first.
+  m.hedge = u.hedge || !!r.hedge;
+  m.complaint = u.complaint || !!r.complaint;
   if (r.neverOrdered) m.refusal = { kind: "never_ordered", strong: true };
   else if (r.wantsReturn) m.refusal = { kind: "return", strong: true };
   else if (r.refuses) m.refusal = { kind: "no_longer", strong: false };
@@ -282,6 +288,11 @@ export function arbitrate(u: Understanding, r: LlmUnderstanding, ctx: Arbitratio
     if (u.yes || u.no) notes.push("confirmation_dropped_by_llm");
     m.yes = false;
     m.no = false;
+  }
+
+  if (m.hedge && m.yes) {
+    m.yes = false;
+    notes.push("yes_dropped_hedge");
   }
 
   // Day and slot.
@@ -347,6 +358,9 @@ export function mergeHybrid(u: Understanding, r: LlmUnderstanding): Understandin
   else if (r.wantsReturn) m.refusal = { kind: "return", strong: true };
   else if (r.refuses) m.refusal = { kind: "no_longer", strong: false };
   if (r.acceptsDelivery) m.accept = true;
+  if (r.hedge) m.hedge = true;
+  if (r.complaint) m.complaint = true;
+  if (m.hedge) m.yes = false;
   if (r.intents.includes("status_question")) m.statusQuestion = true;
   if (r.intents.includes("greeting")) m.greeting = true;
   if (r.intents.includes("thanks")) m.thanks = true;

@@ -128,6 +128,8 @@ export type Intent =
   | "status_question"
   | "greeting"
   | "thanks"
+  | "hedge"
+  | "complaint"
   | "unclear";
 
 export const INTENTS: Intent[] = [
@@ -150,6 +152,8 @@ export const INTENTS: Intent[] = [
   "status_question",
   "greeting",
   "thanks",
+  "hedge",
+  "complaint",
   "unclear",
 ];
 
@@ -211,6 +215,10 @@ export interface LlmUnderstanding {
   asksHuman: boolean;
   optOut: boolean;
   changeRequest: boolean;
+  /** "I'll think about it", "baad mein batata hu": not a decision yet. */
+  hedge?: boolean;
+  /** Blames the courier or the service. */
+  complaint?: boolean;
   /** 0..1, the model's own estimate. */
   confidence: number;
 }

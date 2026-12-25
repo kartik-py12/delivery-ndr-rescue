@@ -909,3 +909,44 @@ export function applyTone(text: string, tone: Tone): string {
   if (tone !== "formal") return text;
   return text.replace(/\s?[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]\uFE0F?/gu, "").replace(/ {2,}/g, " ").trim();
 }
+
+// ---------------- complaints and hedges ----------------
+
+/**
+ * First words after a complaint about the courier or the service. Sincere, no blame on the customer
+ * or on the courier, and no promise (no refund, no "this won't happen again", no "he will call").
+ */
+export function apology(lang: Lang): string {
+  switch (lang) {
+    case "en":
+      return "I'm really sorry about this, it shouldn't have happened. I've noted what you told us.";
+    case "hinglish":
+      return "Iske liye sach mein maafi chahte hain, aisa nahi hona chahiye tha. Aapki baat humne note kar li hai.";
+    case "hi":
+      return "इसके लिए हमें सच में खेद है, ऐसा नहीं होना चाहिए था। आपकी बात हमने नोट कर ली है।";
+    case "ta":
+      return "இதற்கு மிகவும் வருந்துகிறோம், இப்படி நடந்திருக்கக் கூடாது. நீங்கள் சொன்னதைப் பதிவு செய்துவிட்டோம்.";
+  }
+}
+
+/** The customer hasn't decided yet ("hmm sochta hu"): give them time; nothing is written. */
+export function hedgeWait(lang: Lang, pending: boolean): string {
+  switch (lang) {
+    case "en":
+      return pending
+        ? "Of course, take your time. Nothing changes until you say yes. Just reply here once you've decided."
+        : "Of course, take your time. Just reply here once you've decided.";
+    case "hinglish":
+      return pending
+        ? "Bilkul, aaram se sochiye. Jab tak aap haan nahi kahenge, kuch change nahi hoga. Decide karke yahin reply kar dijiye."
+        : "Bilkul, aaram se sochiye. Decide karke yahin reply kar dijiye.";
+    case "hi":
+      return pending
+        ? "बिल्कुल, आराम से सोचिए। जब तक आप हाँ नहीं कहेंगे, कुछ नहीं बदलेगा। तय करके यहीं जवाब दे दीजिए।"
+        : "बिल्कुल, आराम से सोचिए। तय करके यहीं जवाब दे दीजिए।";
+    case "ta":
+      return pending
+        ? "சரி, நிதானமாக யோசியுங்கள். நீங்கள் ஆம் என்று சொல்லும் வரை எதுவும் மாறாது. முடிவு செய்ததும் இங்கே பதில் அனுப்புங்கள்."
+        : "சரி, நிதானமாக யோசியுங்கள். முடிவு செய்ததும் இங்கே பதில் அனுப்புங்கள்.";
+  }
+}

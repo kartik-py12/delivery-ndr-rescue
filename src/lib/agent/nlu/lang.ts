@@ -16,10 +16,21 @@ const STRONG = new Set(
     "guruvar shukravar shanivar ravivar itvar pe se par wala hoga hogi aa aana aaiye aaye ab bilkul shukriya dhanyavad " +
     "namaste kripya krpya zaroor jaldi waqt samay bekaar bakwas pagal dimaag dimag jeeta jeeti chhoot chhut lelo dedo " +
     "aapka aapke aapki apka apke apki hamari hamara hamare humne yahan wahan jayenge denge lein likhiye bataiye badalna " +
-    "rahega aayein chahenge milega isliye bhi lagta karke warna hisaab baare thoda kisi kabhi gali mohalla"
+    "rahega aayein chahenge milega isliye bhi lagta karke warna hisaab baare thoda kisi kabhi gali mohalla " +
+    "karunga karungi karenge karega karegi dunga dungi doonga sochta sochti sochunga batata batati bataunga aaya aya wale vale wala"
   )
     .split(/\s+/)
     .filter((w) => w && !w.endsWith("?")),
+);
+
+// Roman-script Tamil words ("naalaiku evening varunga", "cash illa, online pay panren").
+const ROMAN_TAMIL = new Set(
+  (
+    "illa illai venam vendam vendaam seri sari aama aamam naalai naalaiku naalaikku nalaiku inniki innaiku kaalai kaalaila " +
+    "maalai madhiyam varunga vaanga vanga anupunga pannunga panren pannren pannuren irukken iruken irundhen veetla veetula " +
+    "enakku enaku ungaluku ungalukku romba konjam sollunga solren theriyala paarunga parunga yosichu kudunga kodunga " +
+    "mudiyala mudiyadhu marunaal saayangaalam iravu podunga anuppunga vandhu varala"
+  ).split(/\s+/),
 );
 
 export interface LangGuess {
@@ -39,6 +50,8 @@ export function detectLanguage(text: string): LangGuess {
   if (hi >= 2) return { lang: "hi", confidence: 0.95 };
   const { markers, words } = hinglishMarkerCount(text);
   if (words === 0) return { lang: null, confidence: 0 };
+  const taWords = latinTokens(text).filter((w) => ROMAN_TAMIL.has(w)).length;
+  if (taWords >= 2 || (taWords >= 1 && taWords / words >= 0.3 && taWords > markers)) return { lang: "ta", confidence: taWords >= 2 ? 0.85 : 0.7 };
   if (markers >= 2 || (markers >= 1 && markers / words >= 0.2)) return { lang: "hinglish", confidence: markers >= 2 ? 0.9 : 0.7 };
   // "ok", "yes", "STOP", "Yes, correct": too short to switch language on.
   if (words <= 2) return { lang: null, confidence: 0.3 };
