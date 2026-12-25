@@ -166,7 +166,7 @@ BOT : Done! ✅ Your Kurta is scheduled for delivery on Tuesday, 29 Dec (tomorro
 #### EXT209 (reattempt, ta)
 
 - action: ok
-- language: reply in en, expected ta: Just to confirm: we'll deliver on Monday, 28 Dec (today), evening (4–8 PM). Shal
+- language: reply in en, expected ta: Done! ✅ Your Kurta is scheduled for delivery on Monday, 28 Dec (today), evening 
 - guard: ok
 
 ```
@@ -175,7 +175,7 @@ BOT : (You can also reply in Hindi or Tamil.)
 CUST: inniki saayangalam vandhaal ok
 BOT : Just to confirm: we'll deliver on Monday, 28 Dec (today), evening (4–8 PM). Shall I book it? Reply Yes to confirm, or tell me what to change.
 CUST: aama
-BOT : முடிந்தது! ✅ உங்கள் Kurta 28 டிசம்பர், திங்கள் (இன்று), மாலை (4–8 மணி) டெலிவரி செய்யப்படும். தயவுசெய்து ₹549 பணத்தைத் தயாராக வைத்திருங்கள்.
+BOT : Done! ✅ Your Kurta is scheduled for delivery on Monday, 28 Dec (today), evening (4–8 PM). Please keep ₹549 ready for cash on delivery.
 ```
 
 #### EXT213 (reattempt, hi)
@@ -315,9 +315,7 @@ BOT : ஆன்லைனில் செலுத்த விரும்பு
 #### MSY095 (address_update, ta)
 
 - action: ok
-- language: reply in en, expected ta: Just to confirm, your new address is:
-No 8, Kamarajar Salai, T Nagar
-Landmark: P
+- language: reply in en, expected ta: Done! ✅ We've updated your address. Our team will arrange the next delivery atte
 - guard: ok
 
 ```
@@ -326,7 +324,7 @@ BOT : (You can also reply in Hindi or Tamil.)
 CUST: en address: No 8, Kamarajar Salai, T Nagar, Pondy Bazaar pakkathula, 600017
 BOT : Just to confirm, your new address is: / No 8, Kamarajar Salai, T Nagar / Landmark: Pondy Bazaar / Chennai – 600017 / Is this correct? Reply Yes to confirm, or tell me what to change.
 CUST: aama correct
-BOT : முடிந்தது! ✅ உங்கள் முகவரி புதுப்பிக்கப்பட்டது. புதிய முகவரிக்கு அடுத்த டெலிவரியை எங்கள் குழு ஏற்பாடு செய்யும்.
+BOT : Done! ✅ We've updated your address. Our team will arrange the next delivery attempt at the new address.
 ```
 
 ## Messy set, hidden (32)

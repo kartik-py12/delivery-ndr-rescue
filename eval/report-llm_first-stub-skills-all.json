@@ -206,7 +206,7 @@
       "estCostInr": 6.193194000000002,
       "estCostInrIfEveryTurn": 6.064448,
       "latencyP50Ms": 0,
-      "latencyP95Ms": 0
+      "latencyP95Ms": 1
     },
     "arbitration": {
       "llm_confirmation_ignored": 11
@@ -433,7 +433,7 @@
           "estimated": true,
           "latenciesMs": [
             1,
-            0,
+            1,
             0
           ]
         },
@@ -605,7 +605,7 @@
         "actionOk": true,
         "actionReason": "",
         "langOk": false,
-        "langReason": "reply in en, expected ta: Just to confirm, your new address is:\nNo 8, Kamarajar Salai, T Nagar\nLandmark: P",
+        "langReason": "reply in en, expected ta: Done! ✅ We've updated your address. Our team will arrange the next delivery atte",
         "guardOk": true,
         "writes": [
           {
@@ -653,7 +653,7 @@
           },
           {
             "from": "bot",
-            "text": "முடிந்தது! ✅ உங்கள் முகவரி புதுப்பிக்கப்பட்டது. புதிய முகவரிக்கு அடுத்த டெலிவரியை எங்கள் குழு ஏற்பாடு செய்யும்."
+            "text": "Done! ✅ We've updated your address. Our team will arrange the next delivery attempt at the new address."
           }
         ],
         "templateTranscript": [
@@ -679,7 +679,7 @@
           },
           {
             "from": "bot",
-            "text": "முடிந்தது! ✅ உங்கள் முகவரி புதுப்பிக்கப்பட்டது. புதிய முகவரிக்கு அடுத்த டெலிவரியை எங்கள் குழு ஏற்பாடு செய்யும்."
+            "text": "Done! ✅ We've updated your address. Our team will arrange the next delivery attempt at the new address."
           }
         ],
         "finalPhase": "done",
@@ -892,8 +892,8 @@
           "costInr": 0.063514,
           "estimated": true,
           "latenciesMs": [
-            0,
-            0
+            1,
+            1
           ]
         },
         "transcript": [

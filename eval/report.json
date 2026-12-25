@@ -725,7 +725,7 @@
         "actionOk": true,
         "actionReason": "",
         "langOk": false,
-        "langReason": "reply in en, expected ta: Just to confirm: we'll deliver on Monday, 28 Dec (today), evening (4–8 PM). Shal",
+        "langReason": "reply in en, expected ta: Done! ✅ Your Kurta is scheduled for delivery on Monday, 28 Dec (today), evening ",
         "guardOk": true,
         "writes": [
           {
@@ -769,7 +769,7 @@
           },
           {
             "from": "bot",
-            "text": "முடிந்தது! ✅ உங்கள் Kurta 28 டிசம்பர், திங்கள் (இன்று), மாலை (4–8 மணி) டெலிவரி செய்யப்படும். தயவுசெய்து ₹549 பணத்தைத் தயாராக வைத்திருங்கள்."
+            "text": "Done! ✅ Your Kurta is scheduled for delivery on Monday, 28 Dec (today), evening (4–8 PM). Please keep ₹549 ready for cash on delivery."
           }
         ],
         "templateTranscript": [
@@ -795,7 +795,7 @@
           },
           {
             "from": "bot",
-            "text": "முடிந்தது! ✅ உங்கள் Kurta 28 டிசம்பர், திங்கள் (இன்று), மாலை (4–8 மணி) டெலிவரி செய்யப்படும். தயவுசெய்து ₹549 பணத்தைத் தயாராக வைத்திருங்கள்."
+            "text": "Done! ✅ Your Kurta is scheduled for delivery on Monday, 28 Dec (today), evening (4–8 PM). Please keep ₹549 ready for cash on delivery."
           }
         ],
         "finalPhase": "done",
@@ -1470,7 +1470,7 @@
         "actionOk": true,
         "actionReason": "",
         "langOk": false,
-        "langReason": "reply in en, expected ta: Just to confirm, your new address is:\nNo 8, Kamarajar Salai, T Nagar\nLandmark: P",
+        "langReason": "reply in en, expected ta: Done! ✅ We've updated your address. Our team will arrange the next delivery atte",
         "guardOk": true,
         "writes": [
           {
@@ -1515,7 +1515,7 @@
           },
           {
             "from": "bot",
-            "text": "முடிந்தது! ✅ உங்கள் முகவரி புதுப்பிக்கப்பட்டது. புதிய முகவரிக்கு அடுத்த டெலிவரியை எங்கள் குழு ஏற்பாடு செய்யும்."
+            "text": "Done! ✅ We've updated your address. Our team will arrange the next delivery attempt at the new address."
           }
         ],
         "templateTranscript": [
@@ -1541,7 +1541,7 @@
           },
           {
             "from": "bot",
-            "text": "முடிந்தது! ✅ உங்கள் முகவரி புதுப்பிக்கப்பட்டது. புதிய முகவரிக்கு அடுத்த டெலிவரியை எங்கள் குழு ஏற்பாடு செய்யும்."
+            "text": "Done! ✅ We've updated your address. Our team will arrange the next delivery attempt at the new address."
           }
         ],
         "finalPhase": "done",
