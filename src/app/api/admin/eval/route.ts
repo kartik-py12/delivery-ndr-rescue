@@ -134,7 +134,10 @@ async function runBatch(body: z.infer<typeof Body>, summary: boolean, apiKey: st
         meter.spentInr += u.costInr;
       },
       onAttempt: (a) => {
-        if (!a.ok) failures++;
+        if (!a.ok) {
+          failures++;
+          noteProviderError(a.error);
+        }
       },
     });
     const onUsage = (u: { inputTokens: number; outputTokens: number; costInr: number }) => {
@@ -147,6 +150,14 @@ async function runBatch(body: z.infer<typeof Body>, summary: boolean, apiKey: st
     };
     const compose = body.reply === "llm" ? createSarvamComposer({ apiKey: apiKey!, model, onUsage }) : undefined;
     return { understand, ...(compose ? { compose } : {}), usage: () => ({ inputTokens, outputTokens, costInr, failures }) };
+  };
+
+  // Why model calls failed, by message (the provider's status and error text, or "timeout"): a burst
+  // of fast failures during a run is otherwise invisible, and the turn quietly falls back to rules.
+  const providerErrors = new Map<string, number>();
+  const noteProviderError = (e?: string) => {
+    const key = (e ?? "error").slice(0, 120);
+    if (providerErrors.size < 8 || providerErrors.has(key)) providerErrors.set(key, (providerErrors.get(key) ?? 0) + 1);
   };
 
   // The conductor's model call, counted like the understander (tokens, ₹, failed attempts).
@@ -165,7 +176,10 @@ async function runBatch(body: z.infer<typeof Body>, summary: boolean, apiKey: st
         meter.spentInr += u.costInr;
       },
       onAttempt: (a) => {
-        if (!a.ok) failures++;
+        if (!a.ok) {
+          failures++;
+          noteProviderError(a.error);
+        }
       },
     });
     return { converse, usage: () => ({ inputTokens, outputTokens, costInr, failures }) };
@@ -243,6 +257,7 @@ async function runBatch(body: z.infer<typeof Body>, summary: boolean, apiKey: st
     pending_ids: pending,
     ...(budgetStopped ? { budget_stopped: "this run's share of today's budget is used: the rest is in pending_ids" } : {}),
     errors,
+    ...(providerErrors.size ? { provider_errors: Object.fromEntries(providerErrors) } : {}),
     elapsed_ms: Date.now() - started,
     usage,
     reply: body.reply,
