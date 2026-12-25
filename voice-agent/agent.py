@@ -62,6 +62,21 @@ class NdrCallAgent(Agent):
         raise StopResponse()
 
 
+def speak(session: AgentSession, text: str) -> object:
+    """Every line the agent says can be interrupted, the last one too: a caller who talks over
+    "your Kurta is booked..." is heard (the controller keeps the call open for them)."""
+    return session.say(text, allow_interruptions=True)
+
+
+def route_user_state(controller: CallController, state: str) -> None:
+    if state == "away":
+        controller.on_silence()
+    elif state == "speaking":
+        controller.on_user_speaking()
+    elif state == "listening":
+        controller.on_user_listening()
+
+
 server = AgentServer()
 
 
@@ -88,7 +103,7 @@ async def entrypoint(ctx: JobContext) -> None:
     controller: CallController | None = None
 
     async def record_end(reason: str) -> None:
-        r = (controller.end_reason if controller else None) or reason
+        r = (controller.result_reason if controller else None) or reason
         await api.end(
             meta.conversation_id,
             duration_sec=controller.duration() if controller else 0.0,
@@ -148,7 +163,7 @@ async def entrypoint(ctx: JobContext) -> None:
 
     def say(text: str) -> object:
         assert session is not None
-        return session.say(text)
+        return speak(session, text)
 
     controller = CallController(
         api,
@@ -169,8 +184,10 @@ async def entrypoint(ctx: JobContext) -> None:
             # Multimodal end-of-turn model (en and hi among its languages); runs on LiveKit
             # Inference when deployed to LiveKit Cloud, locally otherwise.
             "turn_detection": inference.TurnDetector(),
-            # Callers pause while reading out an address or pincode: don't cut them off.
-            "endpointing": {"min_delay": 0.6, "max_delay": 3.0},
+            # The turn detector already waits when a caller pauses mid-address or mid-pincode (up to
+            # max_delay), so the floor can be low: Kartik found the agent slow to answer (25 Dec).
+            # 0.45 s sits between the framework's defaults (0.3 streaming, 0.5 otherwise).
+            "endpointing": {"min_delay": 0.45, "max_delay": 3.0},
             # On laptop speakers the mic hears the agent. A blip of echo must not cut the agent off:
             # an interruption needs 0.8 s of speech and two words; if the caller then goes quiet,
             # the agent picks up where it stopped. The controller also drops echo transcripts.
@@ -189,10 +206,7 @@ async def entrypoint(ctx: JobContext) -> None:
 
     @session.on("user_state_changed")
     def _on_user_state(ev: UserStateChangedEvent) -> None:
-        if ev.new_state == "away":
-            controller.on_silence()
-        elif ev.new_state == "speaking":
-            controller.on_user_speaking()
+        route_user_state(controller, ev.new_state)
 
     @session.on("agent_state_changed")
     def _on_agent_state(ev: AgentStateChangedEvent) -> None:

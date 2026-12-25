@@ -75,25 +75,129 @@ async def test_greets_with_the_opening_then_the_open_question():
     assert hung == [] and not c.closing
 
 
-async def test_a_turn_speaks_the_api_replies_and_hangs_up_after_the_last_one_when_done():
-    api = FakeApi(
-        turns=[
-            TurnReply(
-                replies=["Done! Delivery tomorrow evening.", "Thank you. Goodbye!"],
-                ended=True,
-                status="resolved",
-                language="en",
-            )
-        ]
-    )
-    c, said, hung, _ = make(api)
+BOOKED = TurnReply(
+    replies=["Done! Delivery tomorrow evening.", "Thank you. Goodbye!"],
+    ended=True,
+    status="resolved",
+    language="en",
+)
+LINGER = 0.05
+
+
+async def wait_hangup(hung, timeout=1.0):
+    for _ in range(int(timeout / 0.01)):
+        if hung:
+            return
+        await asyncio.sleep(0.01)
+
+
+async def test_a_turn_speaks_the_api_replies_and_hangs_up_a_moment_after_the_last_one_when_done():
+    api = FakeApi(turns=[BOOKED])
+    c, said, hung, _ = make(api, linger_sec=LINGER, linger_grace_sec=LINGER)
     await c.greet()
     await c.on_user_text("  yes  ")
     await settle()
     assert api.seen[0][0] == "yes"
     assert said[-1] == "Done! Delivery tomorrow evening. Thank you. Goodbye!"
-    assert hung == [("resolved", "Done! Delivery tomorrow evening. Thank you. Goodbye!")]
-    assert c.turns == 1
+    # The line stays open a moment after the last word, so a late "wait..." is heard.
+    assert hung == [] and not c.closing and c.result_reason == "resolved"
+    await wait_hangup(hung)
+    assert hung == [("resolved", None)]
+    assert c.turns == 1 and c.result_reason == "resolved"
+
+
+# Kartik said "please speak in Hindi" over "your Kurta is rescheduled..." (25 Dec, 19:31) and the call
+# just ended: the controller dropped every transcript once the conversation was resolved, and hung up
+# the moment the (interrupted) last line stopped playing.
+async def test_speech_over_or_after_the_last_line_is_answered_before_the_hang_up():
+    hindi = TurnReply(
+        replies=["Ji zaroor, Hindi mein baat karte hain. Aapka Kurta kal shaam deliver hoga.", "Dhanyavaad!"],
+        ended=True,
+        status="resolved",
+        language="hinglish",
+    )
+    api = FakeApi(turns=[BOOKED, hindi])
+    c, said, hung, voices = make(api, linger_sec=LINGER, linger_grace_sec=LINGER)
+    await c.greet()
+    await c.on_user_text("yes")
+    c.on_agent_state("speaking")
+    c.on_user_speaking()  # over the booked line
+    c.on_agent_state("listening")
+    c.on_user_listening()
+    await c.on_user_text("please speak in Hindi")
+    assert api.seen[-1][0] == "please speak in Hindi"
+    assert said[-1] == "Ji zaroor, Hindi mein baat karte hain. Aapka Kurta kal shaam deliver hoga. Dhanyavaad!"
+    assert voices == ["hinglish"]
+    assert hung == []
+    await wait_hangup(hung)
+    assert hung == [("resolved", None)]
+
+
+async def test_the_hang_up_waits_for_a_caller_who_is_still_talking():
+    api = FakeApi(turns=[BOOKED, TurnReply(["You're welcome! Goodbye!"], True, "resolved", "en")])
+    c, said, hung, _ = make(api, linger_sec=LINGER, linger_grace_sec=LINGER)
+    await c.greet()
+    await c.on_user_text("yes")
+    c.on_user_speaking()
+    await asyncio.sleep(LINGER * 4)
+    assert hung == []  # still mid-sentence: no hang-up
+    c.on_user_listening()
+    await c.on_user_text("okay thank you so much")
+    assert said[-1] == "You're welcome! Goodbye!"
+    await wait_hangup(hung)
+    assert hung == [("resolved", None)]
+
+
+async def test_after_the_booking_only_a_few_more_turns_are_taken_then_it_hangs_up():
+    more = [TurnReply([f"Again {i}."], True, "resolved", "en") for i in range(5)]
+    api = FakeApi(turns=[BOOKED, *more])
+    c, said, hung, _ = make(api, linger_sec=10)
+    await c.greet()
+    await c.on_user_text("yes")
+    for i in range(3):
+        await c.on_user_text(f"what time again {i}?")
+    await settle()
+    # The third extra turn is answered and then the call ends without another window.
+    assert len(api.seen) == 4
+    assert hung == [("resolved", "Again 2.")]
+    await c.on_user_text("and another thing")
+    assert len(api.seen) == 4
+
+
+async def test_an_api_failure_after_the_booking_hangs_up_quietly():
+    api = FakeApi(turns=[BOOKED, ApiError("down")])
+    c, said, hung, _ = make(api, linger_sec=10)
+    await c.greet()
+    await c.on_user_text("yes")
+    before = list(said)
+    await c.on_user_text("what time?")
+    await settle()
+    assert said == before  # no "trouble on our side" after a booking that went through
+    assert hung == [("resolved", None)]
+
+
+async def test_silence_and_the_time_limit_after_the_booking_add_nothing_but_the_hang_up():
+    api = FakeApi(turns=[BOOKED])
+    c, said, hung, _ = make(api, linger_sec=10)
+    await c.greet()
+    await c.on_user_text("yes")
+    n = len(said)
+    c.on_silence()
+    assert len(said) == n and hung == []
+    c.on_time_limit()
+    await settle()
+    assert len(said) == n
+    assert hung == [("resolved", None)]
+
+
+async def test_a_closed_or_opted_out_call_still_hangs_up_right_after_its_last_line():
+    for status in ("opted_out", "closed", "handed_off"):
+        api = FakeApi(turns=[TurnReply(["Okay. Goodbye."], True, status, "en")])
+        c, said, hung, _ = make(api, linger_sec=10)
+        await c.greet()
+        await c.on_user_text("stop")
+        await settle()
+        assert hung == [(status, "Okay. Goodbye.")]
 
 
 async def test_every_turn_gets_its_own_id():

@@ -9,7 +9,7 @@ same state machine, guards and idempotent TMS write-back as the chat.
 ```
 browser ──WebRTC──▶ LiveKit Cloud ◀── this worker (agent "ndr-voice")
    │                                     │  Deepgram STT (Nova-3) · Silero VAD · turn detector
-   │ POST /api/voice/session             │  Deepgram Aura-2 TTS (English) · Sarvam Bulbul TTS (Hindi/Hinglish/Tamil)
+   │ POST /api/voice/session             │  Sarvam Bulbul TTS (one speaker for English/Hindi/Hinglish, a Tamil voice)
    ▼                                     ▼
 Vercel app ◀──── /api/voice/start · /api/voice/turn · /api/voice/end (Bearer VOICE_AGENT_SECRET)
 ```
@@ -24,9 +24,18 @@ Call flow:
 4. Each user turn goes to `/api/voice/turn`. A slow turn gets a filler ("One moment, please."). A
    failed call is retried once with the **same turn id**, and the app replays the first result
    rather than running the words twice.
-5. When the conversation is finished the agent says goodbye, deletes the room (the caller's screen
-   shows "call ended") and posts `/api/voice/end`. Silence: one "Are you still there?", then
-   goodbye. Hard cap: 8 minutes.
+5. When the conversation is finished the agent says the last line (which ends with goodbye), then
+   keeps the line open about 5 s (longer while the caller is still talking). Every line can be
+   interrupted, the last one too, and whatever the caller says over it or in that window goes to
+   `/api/voice/turn` like any turn: "please speak in Hindi", "repeat that" or "what time?" get the
+   booking again in the right language, "thanks" gets a goodbye, and nothing is written to the TMS
+   twice. At most three such turns; then the agent deletes the room (the caller's screen shows
+   "call ended") and posts `/api/voice/end`. A call that ends any other way (opt-out, closed,
+   handed off, API down) hangs up right after its last line. Silence: one "Are you still there?",
+   then goodbye. Hard cap: 8 minutes.
+6. Barge-in: an interruption needs 0.8 s of speech and two words, and a transcript that starts over
+   the agent's own voice and is a blip or mostly the agent's words is dropped as echo. End of turn:
+   LiveKit's turn detector with a 0.45 s floor and a 3 s ceiling.
 
 ## Deploy (owner, from your own terminal)
 

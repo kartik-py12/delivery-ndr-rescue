@@ -92,7 +92,7 @@ def test_session_accepts_our_turn_handling_options():
             tts=build_tts(default_profile("hi").tts),
             turn_handling={
                 "turn_detection": inference.TurnDetector(),
-                "endpointing": {"min_delay": 0.6, "max_delay": 3.0},
+                "endpointing": {"min_delay": 0.45, "max_delay": 3.0},
                 "interruption": {"enabled": True, "resume_false_interruption": True},
                 "preemptive_generation": {"enabled": False},
             },
@@ -100,7 +100,7 @@ def test_session_accepts_our_turn_handling_options():
         )
 
     s = asyncio.run(build())
-    assert s.options.endpointing["min_delay"] == 0.6
+    assert s.options.endpointing["min_delay"] == 0.45
 
 
 def test_noise_cancellation_defaults_to_nc_and_can_be_switched_off(monkeypatch):
@@ -112,3 +112,43 @@ def test_noise_cancellation_defaults_to_nc_and_can_be_switched_off(monkeypatch):
     assert type(build_noise_cancellation()) is type(noise_cancellation.NC())
     monkeypatch.setenv("NOISE_CANCELLATION", "off")
     assert build_noise_cancellation() is None
+
+
+def test_every_line_is_said_interruptibly_and_user_states_reach_the_controller():
+    import agent as worker
+
+    class Session:
+        def __init__(self):
+            self.calls = []
+
+        def say(self, text, **kw):
+            self.calls.append((text, kw))
+            return "handle"
+
+    s = Session()
+    assert worker.speak(s, "Your Kurta is booked. Goodbye!") == "handle"  # type: ignore[arg-type]
+    assert s.calls == [("Your Kurta is booked. Goodbye!", {"allow_interruptions": True})]
+
+    seen = []
+
+    class Ctrl:
+        def on_silence(self):
+            seen.append("away")
+
+        def on_user_speaking(self):
+            seen.append("speaking")
+
+        def on_user_listening(self):
+            seen.append("listening")
+
+    for state in ("speaking", "listening", "away"):
+        worker.route_user_state(Ctrl(), state)  # type: ignore[arg-type]
+    assert seen == ["speaking", "listening", "away"]
+
+
+def test_session_say_accepts_allow_interruptions_on_the_installed_sdk():
+    import inspect
+
+    from livekit.agents import AgentSession
+
+    assert "allow_interruptions" in inspect.signature(AgentSession.say).parameters
