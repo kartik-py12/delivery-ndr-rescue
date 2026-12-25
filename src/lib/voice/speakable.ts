@@ -248,7 +248,8 @@ export function toSpeakable(text: string, lang: Lang, opts: SpeakOptions = {}): 
   const lines = t.split("\n");
   if (lines.some((l) => URL_RE.test(l))) {
     const kept = lines.filter((l) => !URL_RE.test(l));
-    kept.push(LINK_IN_CHAT[lang]);
+    // Unless the reply already says a link is on its way ("You'll receive a payment link shortly").
+    if (!/\blink\b|लिंक|லிங்க்/i.test(kept.join(" "))) kept.push(LINK_IN_CHAT[lang]);
     t = kept.join("\n");
   }
 

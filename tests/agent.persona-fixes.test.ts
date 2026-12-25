@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { extractSlot, understand } from "@/lib/agent/nlu";
 import type { Lang } from "@/lib/brands/config";
+import { toSpeakable } from "@/lib/voice/speakable";
 import { makeCtx, run } from "./agent.helpers";
 
 const u = (text: string) => understand(text, { openQuestion: "slot", goal: "reattempt" });
@@ -135,5 +136,22 @@ describe("Kartik's call 2, said again more naturally", () => {
   it("a third 'why?' gets a third answer that says why we can't just send it", async () => {
     const r = await run(makeCtx("CUSTOMER_NOT_REACHABLE"), ["why are you calling?", "but why are you calling me?", "why aren't you just delivering it?"]);
     expect(say(r, 2)).toMatch(/^Dellivery can only send your Kurta again once we know you'll be in/);
+  });
+});
+
+describe("small things a caller hears", () => {
+  it("'I never refused it' is a complaint about the courier's note: one apology, then the day", async () => {
+    const r = await run(makeCtx("CUSTOMER_REFUSED"), ["What? I never refused anything, I wasn't even home!"]);
+    expect(say(r, 0)).toMatch(/^I'm really sorry/);
+  });
+
+  it("a booked prepaid switch says the link is coming once, not twice", () => {
+    const s = toSpeakable("Done! ✅ Your order is now set to online payment. You'll receive a payment link on this number shortly.\nPay here: https://pay.example.com/x", "en");
+    expect(s).toBe("Done! Your order is now set to online payment. You'll receive a payment link on this number shortly.");
+  });
+
+  it("a Tamil read-back on a call ends at its question", () => {
+    const s = toSpeakable('உறுதிசெய்கிறோம்: டெலிவரி நாளை, மாலை. முன்பதிவு செய்யலாமா? உறுதிசெய்ய "ஆம்" என்று பதிலளியுங்கள், அல்லது என்ன மாற்ற வேண்டும் என்று சொல்லுங்கள்.', "ta");
+    expect(s).toBe("உறுதிசெய்கிறோம்: டெலிவரி நாளை, மாலை. முன்பதிவு செய்யலாமா?");
   });
 });

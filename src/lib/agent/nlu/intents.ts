@@ -215,7 +215,8 @@ const COMPLAINT: RegExp[] = [
   /\b(call|phone)\s+(pannala|pannale|varala|varale|panna\s*illa)\b|\b(yarum|yaarum)\s+(varala|varale)\b|\bveet(l|il)a\s*(than|dhaan|thaan)\b|கால்\s*(வரல|பண்ணல|வரவில்லை)|போன்\s*(வரல|பண்ணல|வரவில்லை)|யாரும்\s*(வரல|வரவில்லை)|வீட்டில்(தான்)?\s*இருந்தேன்|பொய்/iu,
 ];
 export function isComplaint(text: string): boolean {
-  return any(L(text), COMPLAINT);
+  // "I never refused it": the courier's note was wrong, which is a complaint about the attempt.
+  return any(L(text), COMPLAINT) || neverRefused(text);
 }
 
 // ---------- questions about the order itself ----------

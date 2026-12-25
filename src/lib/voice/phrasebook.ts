@@ -278,7 +278,13 @@ export function spokenPhrases(text: string, lang: Lang, reasonCode?: string | nu
     const fact = spoken.replace(/, so let's [^.]*\./, ".");
     if (why && fact) t = t.replace(new RegExp(`${escapeRe(why)}(?:\\s*${escapeRe(offerHelp(lang))})?`, "g"), fact);
   }
-  if (lang === "ta") return t.replace(ADDRESS_READBACK.ta, (_m, line: string, lm: string, city: string, pin: string) => `உறுதிசெய்கிறோம்: ${line}${landmarkPart(lm, "ta")}, ${city} ${pin}. இது சரியா?`);
+  if (lang === "ta")
+    return (
+      t
+        .replace(ADDRESS_READBACK.ta, (_m, line: string, lm: string, city: string, pin: string) => `உறுதிசெய்கிறோம்: ${line}${landmarkPart(lm, "ta")}, ${city} ${pin}. இது சரியா?`)
+        // The chat's "reply ஆம் to confirm, or tell me ..." after a read-back: the question already asks it.
+        .replace(/\s*(?:உறுதிசெய்ய|மாற்ற|திருப்பி அனுப்ப) "ஆம்" என்று பதிலளியுங்கள், அல்லது [^.]*சொல்லுங்கள்\./g, "")
+    );
   let list = CACHE.get(lang);
   if (!list) {
     list = entries(lang);
