@@ -349,7 +349,17 @@ function slotHits(text: string, toks: Tok[]): { hits: Hit<Slot>[]; any: boolean 
 // the evening", "not in the morning". It is not the slot they are asking for (Kartik's call 3, 25 Dec:
 // "morning, early morning. Afternoon में जाना है" was read back as the afternoon).
 const OUT_AFTER = /^(?:(?:में|mein|me|main|ko|को|toh|to|तो|ke\s+time|के\s+समय)\s+)?(?:(?:mujhe|मुझे|main|mai|मैं)\s+)?(?:जाना|jaana|jana|nikalna|निकलना|bahar|बाहर|nahi|nhi|nahin|नहीं|busy|बिज़ी|बिजी|not\s+(?:possible|available|free|home|ok|okay)|i'?m\s+(?:out|busy|not)|won'?t\s+be|doesn'?t\s+work|is\s+not)(?![\p{L}\p{M}])/iu;
-const OUT_BEFORE = /(?:\bnot|\bno|\bexcept|\bbusy|\bout|\bnahi|\bwork)\s+(?:in\s+|on\s+|at\s+)?(?:the\s+)?$/iu;
+// "No" / "nahi" BEFORE a slot is a correction ("subah... nahi nahi, shaam ko" = the evening), not "not that slot";
+// Hinglish negates after the word ("shaam ko nahi"), which OUT_AFTER handles.
+const OUT_BEFORE = /(?:\bnot|\bexcept|\bbusy|\bout|\bwork)\s+(?:in\s+|on\s+|at\s+)?(?:the\s+)?$/iu;
+
+// "Aaj nahi", "kal nahi aaya", "not tomorrow", "आज नहीं", "நாளை வேண்டாம்": the day is ruled out, not chosen.
+const DAY_NEG_AFTER = /^(?:ko\s+|को\s+|toh\s+|to\s+)?(?:nahi|nhi|nahin|nai|not|mat|नहीं|नही|मत|இல்ல|இல்லை|வேண்டாம்|முடியாது)(?![\p{L}\p{M}])/iu;
+function dayNegated(text: string, h: Hit<DayRef>): boolean {
+  const after = text.slice(h.pos).replace(/^\S+/u, "").replace(/^[\s,.]+/u, "");
+  const before = text.slice(Math.max(0, h.pos - 12), h.pos);
+  return DAY_NEG_AFTER.test(after) || /\bnot\s+$/i.test(before);
+}
 
 function notOutFor(text: string, h: Hit<Slot>): boolean {
   const after = text.slice(h.pos).replace(/^\S+/u, "").trimStart();
@@ -360,7 +370,7 @@ function notOutFor(text: string, h: Hit<Slot>): boolean {
 export function extractSlot(text: string): SlotExtraction {
   const t = normalizeDigits(text);
   const toks = latinTokensPos(t);
-  const day = lastHit([...latinDayHits(toks, t), ...nativeDayHits(t)]);
+  const day = lastHit([...latinDayHits(toks, t), ...nativeDayHits(t)].filter((h) => !dayNegated(t, h)));
   const { hits: all, any } = slotHits(t, toks);
   const hits = all.filter((h) => notOutFor(t, h));
   const slot = lastHit(hits);

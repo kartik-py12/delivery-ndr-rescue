@@ -359,3 +359,17 @@ describe("'ok?' (a question back) at the read-back is not a yes; 'ok' and '👍�
       expect(r.ports.writes).toHaveLength(1);
     });
 });
+
+describe("negation and self-correction around a day or time", () => {
+  const nlu = (t: string) => understand(t, { openQuestion: "slot", goal: null });
+  it("'kal subah... nahi nahi shaam ko' is the evening (the correction wins)", () => {
+    expect(nlu("Haan haan, kal subah... nahi nahi shaam ko").slot).toBe("evening");
+  });
+  it("'shaam ko nahi' is still not the evening", () => {
+    expect(nlu("kal shaam ko nahi").slot).toBeNull();
+  });
+  it.each(["aaj nahi", "not tomorrow", "आज नहीं", "kal nahi aaya koi"])("'%s' names no day", (t) => expect(nlu(t).day).toBeNull());
+  it("'kal nahi, parso subah' is the day after tomorrow", () => {
+    expect(nlu("kal nahi, parso subah").day).toMatchObject({ kind: "offset", offset: 2 });
+  });
+});
