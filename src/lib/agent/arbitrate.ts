@@ -141,7 +141,10 @@ function unmaskPincode(value: string | null, map: Record<string, string>, origin
 function onlyFillerAround(outer: string, inner: string): boolean {
   const i = outer.toLowerCase().indexOf(inner.toLowerCase());
   if (i < 0) return false;
-  const rest = `${outer.slice(0, i)} ${outer.slice(i + inner.length)}`.replace(/[\s,.:;\-–]+/g, " ").trim();
+  // Only a lead-in counts ("sahi wala: Flat 302, ..."). Words after the model's span are usually an
+  // area it moved to the city field ("..., Andheri East"); the rules already drop joined instructions.
+  if (outer.slice(i + inner.length).replace(/[\s,.:;\-–]+/g, "")) return false;
+  const rest = outer.slice(0, i).replace(/[\s,.:;\-–]+/g, " ").trim();
   // "Ghar" before "no 22" is the house word, not filler: the model's span lost it.
   if (HOUSE_WORD.test(rest)) return false;
   return !!rest && !/\d/.test(rest) && !isAddressish(rest);

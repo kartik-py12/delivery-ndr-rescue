@@ -76,6 +76,17 @@ describe("address line exactness", () => {
     expect(r.ports.writes).toEqual([expect.objectContaining({ line1: "Ghar no 31, Gali 8, Krishna Nagar" })]);
   });
 
+  it("keeps the area the model moved into the city field ('Powai' dropped from line1)", async () => {
+    const ports = makePorts({
+      understand: (i) =>
+        /<ADDR_/.test(i.maskedText)
+          ? llmUnderstanding({ intents: ["provide_address"], address: { line1: "Flat 3, Lake Homes", landmark: null, city: "Powai", pincode: "<PIN_1>" }, confidence: 0.9 })
+          : llmUnderstanding({ intents: ["confirm_yes"], confirmation: "yes", confidence: 0.9 }),
+    });
+    const r = await run(makeCtx("ADDRESS_ISSUE"), ["Flat 3, Lake Homes, Powai, 400076", "no landmark", "yes"], ports);
+    expect(r.ports.writes).toEqual([expect.objectContaining({ line1: "Flat 3, Lake Homes, Powai", pincode: "400076" })]);
+  });
+
   it("drops an instruction joined after the pincode", () => {
     expect(parseAddress("address hai: D-7, Lajpat Nagar 2, central market ke paas, 110024 and please come in the evening")).toMatchObject({ line1: "D-7, Lajpat Nagar 2", landmark: "central market", pincode: "110024" });
     expect(parseAddress("C-44, Anna Nagar West, near Tower park, 600040 aur subah mat aana")).toMatchObject({ line1: "C-44, Anna Nagar West", pincode: "600040" });
