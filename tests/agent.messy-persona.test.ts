@@ -41,3 +41,19 @@ describe("'whenever / jab bhi / kabhi bhi / eppo venaalum' with no day is a choi
     expect(r.ports.writes).toHaveLength(0);
   });
 });
+
+describe("'nobody was home' explains a miss; it does not blame anyone", () => {
+  const nlu = (t: string) => understand(t, { openQuestion: "slot", goal: null });
+  it("an excuse, not a complaint, so no apology for our fault", async () => {
+    const t = "Actually my son had taken my phone to school and I was at my sister's place the whole day, so nobody was home, and I only saw the missed call at night, so I am really sorry for the trouble. Tomorrow evening is better.";
+    expect(nlu(t).complaint).toBe(false);
+    expect(nlu(t).excuse).toBe(true);
+    const r = await run(makeCtx("CUSTOMER_NOT_REACHABLE", { now: MON_10 }), [t]);
+    expect(types(r.last)).not.toContain("complaint_acknowledged");
+    expect(r.state.pending).toMatchObject({ type: "reattempt", dayOffset: 1, slot: "evening" });
+  });
+  it("'I was home the whole day and nobody came' is still a complaint", () => {
+    expect(nlu("I was home the whole day and nobody came!").complaint).toBe(true);
+    expect(nlu("we were home all day").complaint).toBe(true);
+  });
+});
