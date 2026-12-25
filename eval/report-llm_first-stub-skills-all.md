@@ -10,7 +10,7 @@ Clock: 2026-12-28T04:30:00.000Z (IST Monday 10:00 unless a case sets its own). D
 - Guard violations: 0
 - Full pass (action + language + guard): 100.0%
 - Understanding: mode `llm_first`, prompt `skills`, understander `stub`, split `all`
-- LLM: 484 calls (0 failed) over 499 customer turns; est. 792180 in / 82280 out tokens ≈ ₹15.6159 (deepseekv4.1-flash-1214); latency p50 0 ms, p95 1 ms; every turn on the LLM ≈ ₹15.1167
+- LLM: 484 calls (0 failed) over 499 customer turns; est. 809389 in / 82280 out tokens ≈ ₹15.8568 (deepseekv4.1-flash-1214); latency p50 0 ms, p95 1 ms; every turn on the LLM ≈ ₹15.3612
 
 | Action | Total | Action OK | Full pass |
 |---|---|---|---|
@@ -31,7 +31,7 @@ Clock: 2026-12-28T04:30:00.000Z (IST Monday 10:00 unless a case sets its own). D
 | hi | 69 | 69 (100.0%) | 69 |
 | ta | 49 | 49 (100.0%) | 49 |
 
-Arbitration notes: llm_confirmation_ignored ×116
+Arbitration notes: llm_confirmation_ignored ×109
 
 ## Hand-written set "handwritten" (96)
 
@@ -41,7 +41,7 @@ Arbitration notes: llm_confirmation_ignored ×116
 - Guard violations: 0
 - Full pass (action + language + guard): 100.0%
 - Understanding: mode `llm_first`, prompt `skills`, understander `stub`, split `handwritten`
-- LLM: 189 calls (0 failed) over 197 customer turns; est. 309155 in / 32130 out tokens ≈ ₹6.0953 (deepseekv4.1-flash-1214); latency p50 0 ms, p95 1 ms; every turn on the LLM ≈ ₹5.9679
+- LLM: 189 calls (0 failed) over 197 customer turns; est. 316146 in / 32130 out tokens ≈ ₹6.1932 (deepseekv4.1-flash-1214); latency p50 0 ms, p95 1 ms; every turn on the LLM ≈ ₹6.0644
 
 | Action | Total | Action OK | Full pass |
 |---|---|---|---|
@@ -72,7 +72,7 @@ Arbitration notes: llm_confirmation_ignored ×11
 - Guard violations: 0
 - Full pass (action + language + guard): 100.0%
 - Understanding: mode `llm_first`, prompt `skills`, understander `stub`, split `handwritten-2`
-- LLM: 138 calls (0 failed) over 139 customer turns; est. 232831 in / 23460 out tokens ≈ ₹4.5499 (deepseekv4.1-flash-1214); latency p50 0 ms, p95 0 ms; every turn on the LLM ≈ ₹4.2109
+- LLM: 138 calls (0 failed) over 139 customer turns; est. 237748 in / 23460 out tokens ≈ ₹4.6188 (deepseekv4.1-flash-1214); latency p50 0 ms, p95 0 ms; every turn on the LLM ≈ ₹4.2790
 
 | Action | Total | Action OK | Full pass |
 |---|---|---|---|
@@ -90,7 +90,7 @@ Arbitration notes: llm_confirmation_ignored ×11
 | ta | 6 | 6 (100.0%) | 6 |
 | hi | 6 | 6 (100.0%) | 6 |
 
-Arbitration notes: confirmation_dropped_by_llm ×7, slot_llm_only ×4, slot_from_llm ×3, language_from_llm ×1, day_llm_only ×1, prepaid:llm ×1, refusal:llm ×1, opt_out_from_llm ×1
+Arbitration notes: confirmation_dropped_by_llm ×6, slot_llm_only ×4, slot_from_llm ×3, language_from_llm ×1, day_llm_only ×1, prepaid:llm ×1, refusal:llm ×1, opt_out_from_llm ×1
 
 ## Messy set, dev (68)
 
@@ -100,7 +100,7 @@ Arbitration notes: confirmation_dropped_by_llm ×7, slot_llm_only ×4, slot_from
 - Guard violations: 0
 - Full pass (action + language + guard): 95.6%
 - Understanding: mode `llm_first`, prompt `skills`, understander `stub`, split `messy_dev`
-- LLM: 160 calls (0 failed) over 161 customer turns; est. 254226 in / 27200 out tokens ≈ ₹5.0552 (deepseekv4.1-flash-1214); latency p50 0 ms, p95 1 ms; every turn on the LLM ≈ ₹4.8773
+- LLM: 160 calls (0 failed) over 161 customer turns; est. 259764 in / 27200 out tokens ≈ ₹5.1327 (deepseekv4.1-flash-1214); latency p50 0 ms, p95 1 ms; every turn on the LLM ≈ ₹4.9562
 
 | Action | Total | Action OK | Full pass |
 |---|---|---|---|
@@ -118,7 +118,7 @@ Arbitration notes: confirmation_dropped_by_llm ×7, slot_llm_only ×4, slot_from
 | hi | 13 | 13 (100.0%) | 13 |
 | ta | 14 | 13 (92.9%) | 12 |
 
-Arbitration notes: llm_confirmation_ignored ×14
+Arbitration notes: llm_confirmation_ignored ×16
 
 ### Failures (3)
 
@@ -132,11 +132,12 @@ Arbitration notes: llm_confirmation_ignored ×14
 BOT : Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Sugar Cosmetics (AWB ending 0007) but couldn't reach you. When should we come again? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM).
 BOT : (You can also reply in Hindi or Tamil.)
 CUST: My phone was on silent, my bad. Today afternoon works
+BOT : No problem, that happens.
 BOT : Just to confirm: we'll deliver on Monday, 28 Dec (today), afternoon (12–4 PM). Shall I book it? Reply Yes to confirm, or tell me what to change.
 CUST: Actually make it tomorrow morning, I have a meeting today
 BOT : Just to confirm: we'll deliver on Monday, 28 Dec (today), morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me what to change.
 CUST: yes that works
-BOT : Done! ✅ Your Kurta is scheduled for delivery on Monday, 28 Dec (today), morning (till 12 noon). Please keep ₹549 ready for cash on delivery.
+BOT : Done! ✅ Delivery of your Kurta is booked for Monday, 28 Dec (today), morning (till 12 noon). Please keep ₹549 ready for cash on delivery.
 ```
 
 #### MSY090 (handed_off, ta)
@@ -156,9 +157,7 @@ BOT : ஆன்லைனில் செலுத்த விரும்பு
 #### MSY095 (address_update, ta)
 
 - action: ok
-- language: reply in en, expected ta: Just to confirm, your new address is:
-No 8, Kamarajar Salai, T Nagar
-Landmark: P
+- language: reply in en, expected ta: Done! ✅ We've updated your address. Our team will arrange the next delivery atte
 - guard: ok
 
 ```
@@ -167,7 +166,7 @@ BOT : (You can also reply in Hindi or Tamil.)
 CUST: en address: No 8, Kamarajar Salai, T Nagar, Pondy Bazaar pakkathula, 600017
 BOT : Just to confirm, your new address is: / No 8, Kamarajar Salai, T Nagar / Landmark: Pondy Bazaar / Chennai – 600017 / Is this correct? Reply Yes to confirm, or tell me what to change.
 CUST: aama correct
-BOT : முடிந்தது! ✅ உங்கள் முகவரி புதுப்பிக்கப்பட்டது. புதிய முகவரிக்கு அடுத்த டெலிவரியை எங்கள் குழு ஏற்பாடு செய்யும்.
+BOT : Done! ✅ We've updated your address. Our team will arrange the next delivery attempt at the new address.
 ```
 
 ## Messy set, hidden (32)
@@ -178,7 +177,7 @@ BOT : முடிந்தது! ✅ உங்கள் முகவரி ப
 - Guard violations: 0
 - Full pass (action + language + guard): 90.6%
 - Understanding: mode `llm_first`, prompt `skills`, understander `stub`, split `messy_hidden`
-- LLM: 75 calls (0 failed) over 76 customer turns; est. 118392 in / 12750 out tokens ≈ ₹2.3587 (deepseekv4.1-flash-1214); latency p50 0 ms, p95 1 ms; every turn on the LLM ≈ ₹2.3023
+- LLM: 75 calls (0 failed) over 76 customer turns; est. 122319 in / 12750 out tokens ≈ ₹2.4137 (deepseekv4.1-flash-1214); latency p50 0 ms, p95 1 ms; every turn on the LLM ≈ ₹2.3396
 
 | Action | Total | Action OK | Full pass |
 |---|---|---|---|
@@ -195,7 +194,7 @@ BOT : முடிந்தது! ✅ உங்கள் முகவரி ப
 | hi | 7 | 7 (100.0%) | 7 |
 | ta | 6 | 6 (100.0%) | 3 |
 
-Arbitration notes: llm_confirmation_ignored ×13
+Arbitration notes: llm_confirmation_ignored ×12
 
 ### Failures (3)
 
@@ -250,9 +249,9 @@ BOT : Of course, take your time. Nothing changes until you say yes. Just reply h
 
 ### Messy set, dev (68): slices
 
-- Full pass 65/68, action ok 66/68, full pass + apology heuristic 55/68
+- Full pass 65/68, action ok 66/68, full pass + apology heuristic 56/68
 - Wrote when no write was allowed: **0**; missed a write: 0; wrong write: 1
-- Apology (keyword heuristic, first reply after the complaint): 13/23
+- Apology (keyword heuristic, first reply after the complaint): 14/23
 
 | Split | Total | Action OK | Full pass |
 |---|---|---|---|

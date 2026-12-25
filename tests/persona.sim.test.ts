@@ -211,8 +211,6 @@ describe("persona checks catch what they must (positive controls)", () => {
 const KNOWN_FAIL: Record<string, string> = {
   // Only the language flip: the English "Yes. Go ahead." switches the booked line to English. Language
   // switching on short replies is another helper's change (25 Dec); the read-back and the write are right.
-  "K3-call3-twenty-sixth/chat": "booked line in English after an English 'Yes. Go ahead.' (language switch on short replies)",
-  "K3-call3-twenty-sixth/voice": "same as chat",
 };
 
 describe("persona smoke subset", () => {

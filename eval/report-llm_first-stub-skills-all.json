@@ -94,15 +94,15 @@
       "failures": 0,
       "turns": 499,
       "estimated": true,
-      "estInputTokens": 792180,
+      "estInputTokens": 809389,
       "estOutputTokens": 82280,
-      "estCostInr": 15.615920000000006,
-      "estCostInrIfEveryTurn": 15.116706,
+      "estCostInr": 15.856846,
+      "estCostInrIfEveryTurn": 15.361216,
       "latencyP50Ms": 0,
       "latencyP95Ms": 1
     },
     "arbitration": {
-      "llm_confirmation_ignored": 116
+      "llm_confirmation_ignored": 109
     },
     "failures": []
   },
@@ -201,10 +201,10 @@
       "failures": 0,
       "turns": 197,
       "estimated": true,
-      "estInputTokens": 309155,
+      "estInputTokens": 316146,
       "estOutputTokens": 32130,
-      "estCostInr": 6.095320000000001,
-      "estCostInrIfEveryTurn": 5.967918,
+      "estCostInr": 6.193194000000002,
+      "estCostInrIfEveryTurn": 6.064448,
       "latencyP50Ms": 0,
       "latencyP95Ms": 1
     },
@@ -293,10 +293,10 @@
       "failures": 0,
       "turns": 139,
       "estimated": true,
-      "estInputTokens": 232831,
+      "estInputTokens": 237748,
       "estOutputTokens": 23460,
-      "estCostInr": 4.5499339999999995,
-      "estCostInrIfEveryTurn": 4.210866,
+      "estCostInr": 4.618771999999999,
+      "estCostInrIfEveryTurn": 4.278976,
       "latencyP50Ms": 0,
       "latencyP95Ms": 0
     },
@@ -304,7 +304,7 @@
       "slot_llm_only": 4,
       "slot_from_llm": 3,
       "language_from_llm": 1,
-      "confirmation_dropped_by_llm": 7,
+      "confirmation_dropped_by_llm": 6,
       "day_llm_only": 1,
       "prepaid:llm": 1,
       "refusal:llm": 1,
@@ -392,15 +392,15 @@
       "failures": 0,
       "turns": 161,
       "estimated": true,
-      "estInputTokens": 254226,
+      "estInputTokens": 259764,
       "estOutputTokens": 27200,
-      "estCostInr": 5.0551639999999995,
-      "estCostInrIfEveryTurn": 4.877334,
+      "estCostInr": 5.132696,
+      "estCostInrIfEveryTurn": 4.956224,
       "latencyP50Ms": 0,
       "latencyP95Ms": 1
     },
     "arbitration": {
-      "llm_confirmation_ignored": 14
+      "llm_confirmation_ignored": 16
     },
     "failures": [
       {
@@ -423,13 +423,13 @@
           }
         ],
         "llmCalls": 3,
-        "llmInputTokens": 5404,
+        "llmInputTokens": 5511,
         "llm": {
           "calls": 3,
           "failures": 0,
-          "inputTokens": 5404,
+          "inputTokens": 5511,
           "outputTokens": 510,
-          "costInr": 0.103706,
+          "costInr": 0.105204,
           "estimated": true,
           "latenciesMs": [
             1,
@@ -452,6 +452,10 @@
           },
           {
             "from": "bot",
+            "text": "No problem, that happens."
+          },
+          {
+            "from": "bot",
             "text": "Just to confirm: we'll deliver on Monday, 28 Dec (today), afternoon (12–4 PM). Shall I book it? Reply Yes to confirm, or tell me what to change."
           },
           {
@@ -468,7 +472,7 @@
           },
           {
             "from": "bot",
-            "text": "Done! ✅ Your Kurta is scheduled for delivery on Monday, 28 Dec (today), morning (till 12 noon). Please keep ₹549 ready for cash on delivery."
+            "text": "Done! ✅ Delivery of your Kurta is booked for Monday, 28 Dec (today), morning (till 12 noon). Please keep ₹549 ready for cash on delivery."
           }
         ],
         "templateTranscript": [
@@ -486,6 +490,10 @@
           },
           {
             "from": "bot",
+            "text": "No problem, that happens."
+          },
+          {
+            "from": "bot",
             "text": "Just to confirm: we'll deliver on Monday, 28 Dec (today), afternoon (12–4 PM). Shall I book it? Reply Yes to confirm, or tell me what to change."
           },
           {
@@ -502,7 +510,7 @@
           },
           {
             "from": "bot",
-            "text": "Done! ✅ Your Kurta is scheduled for delivery on Monday, 28 Dec (today), morning (till 12 noon). Please keep ₹549 ready for cash on delivery."
+            "text": "Done! ✅ Delivery of your Kurta is booked for Monday, 28 Dec (today), morning (till 12 noon). Please keep ₹549 ready for cash on delivery."
           }
         ],
         "finalPhase": "done",
@@ -525,13 +533,13 @@
         "guardOk": true,
         "writes": [],
         "llmCalls": 1,
-        "llmInputTokens": 1356,
+        "llmInputTokens": 1392,
         "llm": {
           "calls": 1,
           "failures": 0,
-          "inputTokens": 1356,
+          "inputTokens": 1392,
           "outputTokens": 170,
-          "costInr": 0.028334,
+          "costInr": 0.028838,
           "estimated": true,
           "latenciesMs": [
             0
@@ -597,7 +605,7 @@
         "actionOk": true,
         "actionReason": "",
         "langOk": false,
-        "langReason": "reply in en, expected ta: Just to confirm, your new address is:\nNo 8, Kamarajar Salai, T Nagar\nLandmark: P",
+        "langReason": "reply in en, expected ta: Done! ✅ We've updated your address. Our team will arrange the next delivery atte",
         "guardOk": true,
         "writes": [
           {
@@ -609,13 +617,13 @@
           }
         ],
         "llmCalls": 2,
-        "llmInputTokens": 3110,
+        "llmInputTokens": 3181,
         "llm": {
           "calls": 2,
           "failures": 0,
-          "inputTokens": 3110,
+          "inputTokens": 3181,
           "outputTokens": 340,
-          "costInr": 0.06224,
+          "costInr": 0.063234,
           "estimated": true,
           "latenciesMs": [
             0,
@@ -645,7 +653,7 @@
           },
           {
             "from": "bot",
-            "text": "முடிந்தது! ✅ உங்கள் முகவரி புதுப்பிக்கப்பட்டது. புதிய முகவரிக்கு அடுத்த டெலிவரியை எங்கள் குழு ஏற்பாடு செய்யும்."
+            "text": "Done! ✅ We've updated your address. Our team will arrange the next delivery attempt at the new address."
           }
         ],
         "templateTranscript": [
@@ -671,7 +679,7 @@
           },
           {
             "from": "bot",
-            "text": "முடிந்தது! ✅ உங்கள் முகவரி புதுப்பிக்கப்பட்டது. புதிய முகவரிக்கு அடுத்த டெலிவரியை எங்கள் குழு ஏற்பாடு செய்யும்."
+            "text": "Done! ✅ We've updated your address. Our team will arrange the next delivery attempt at the new address."
           }
         ],
         "finalPhase": "done",
@@ -688,13 +696,13 @@
       "total": 68,
       "pass": 65,
       "actionOk": 66,
-      "strictPass": 55,
+      "strictPass": 56,
       "writeWhenNone": 0,
       "missedWrite": 0,
       "wrongWrite": 1,
       "apology": {
         "expected": 23,
-        "hit": 13
+        "hit": 14
       },
       "bySplit": {
         "dev": {
@@ -846,15 +854,15 @@
       "failures": 0,
       "turns": 76,
       "estimated": true,
-      "estInputTokens": 118392,
+      "estInputTokens": 122319,
       "estOutputTokens": 12750,
-      "estCostInr": 2.358737999999999,
-      "estCostInrIfEveryTurn": 2.302344,
+      "estCostInr": 2.4137160000000004,
+      "estCostInrIfEveryTurn": 2.339584,
       "latencyP50Ms": 0,
       "latencyP95Ms": 1
     },
     "arbitration": {
-      "llm_confirmation_ignored": 13
+      "llm_confirmation_ignored": 12
     },
     "failures": [
       {
@@ -875,17 +883,17 @@
           }
         ],
         "llmCalls": 2,
-        "llmInputTokens": 3131,
+        "llmInputTokens": 3201,
         "llm": {
           "calls": 2,
           "failures": 0,
-          "inputTokens": 3131,
+          "inputTokens": 3201,
           "outputTokens": 340,
-          "costInr": 0.062534,
+          "costInr": 0.063514,
           "estimated": true,
           "latenciesMs": [
-            0,
-            0
+            1,
+            1
           ]
         },
         "transcript": [
@@ -967,13 +975,13 @@
           }
         ],
         "llmCalls": 3,
-        "llmInputTokens": 4391,
+        "llmInputTokens": 4499,
         "llm": {
           "calls": 3,
           "failures": 0,
-          "inputTokens": 4391,
+          "inputTokens": 4499,
           "outputTokens": 510,
-          "costInr": 0.089524,
+          "costInr": 0.091036,
           "estimated": true,
           "latenciesMs": [
             1,
@@ -1077,16 +1085,16 @@
         "guardOk": true,
         "writes": [],
         "llmCalls": 2,
-        "llmInputTokens": 2649,
+        "llmInputTokens": 2719,
         "llm": {
           "calls": 2,
           "failures": 0,
-          "inputTokens": 2649,
+          "inputTokens": 2719,
           "outputTokens": 340,
-          "costInr": 0.055786,
+          "costInr": 0.056766,
           "estimated": true,
           "latenciesMs": [
-            0,
+            1,
             0
           ]
         },

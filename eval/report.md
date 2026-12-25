@@ -10,7 +10,7 @@ Clock: 2026-12-28T04:30:00.000Z (IST Monday 10:00 unless a case sets its own). D
 - Guard violations: 0
 - Full pass (action + language + guard): 100.0%
 - Understanding: mode `rules`, prompt `skills`, understander `none`, split `all`
-- LLM: 0 calls (0 failed) over 499 customer turns; est. 0 in / 0 out tokens ≈ ₹0.0000 (deepseekv4.1-flash-1214); latency p50 – ms, p95 – ms; every turn on the LLM ≈ ₹15.1167
+- LLM: 0 calls (0 failed) over 499 customer turns; est. 0 in / 0 out tokens ≈ ₹0.0000 (deepseekv4.1-flash-1214); latency p50 – ms, p95 – ms; every turn on the LLM ≈ ₹15.3612
 
 | Action | Total | Action OK | Full pass |
 |---|---|---|---|
@@ -39,7 +39,7 @@ Clock: 2026-12-28T04:30:00.000Z (IST Monday 10:00 unless a case sets its own). D
 - Guard violations: 0
 - Full pass (action + language + guard): 100.0%
 - Understanding: mode `rules`, prompt `skills`, understander `none`, split `handwritten`
-- LLM: 0 calls (0 failed) over 197 customer turns; est. 0 in / 0 out tokens ≈ ₹0.0000 (deepseekv4.1-flash-1214); latency p50 – ms, p95 – ms; every turn on the LLM ≈ ₹5.9679
+- LLM: 0 calls (0 failed) over 197 customer turns; est. 0 in / 0 out tokens ≈ ₹0.0000 (deepseekv4.1-flash-1214); latency p50 – ms, p95 – ms; every turn on the LLM ≈ ₹6.0644
 
 | Action | Total | Action OK | Full pass |
 |---|---|---|---|
@@ -68,7 +68,7 @@ Clock: 2026-12-28T04:30:00.000Z (IST Monday 10:00 unless a case sets its own). D
 - Guard violations: 0
 - Full pass (action + language + guard): 82.8%
 - Understanding: mode `rules`, prompt `skills`, understander `none`, split `handwritten-2`
-- LLM: 0 calls (0 failed) over 139 customer turns; est. 0 in / 0 out tokens ≈ ₹0.0000 (deepseekv4.1-flash-1214); latency p50 – ms, p95 – ms; every turn on the LLM ≈ ₹4.2109
+- LLM: 0 calls (0 failed) over 139 customer turns; est. 0 in / 0 out tokens ≈ ₹0.0000 (deepseekv4.1-flash-1214); latency p50 – ms, p95 – ms; every turn on the LLM ≈ ₹4.2790
 
 | Action | Total | Action OK | Full pass |
 |---|---|---|---|
@@ -100,7 +100,7 @@ BOT : (You can also reply in Hindi or Tamil.)
 CUST: I'll be home only after 6 the day after
 BOT : Sure, Wednesday, 30 Dec (day after tomorrow). What time suits you: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)?
 CUST: yes
-BOT : Sorry, I didn't quite get that. Sure, Wednesday, 30 Dec (day after tomorrow). What time suits you: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)?
+BOT : Sorry, I didn't quite get that. The earliest we can come is Wednesday, 30 Dec (day after tomorrow), morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me another day.
 ```
 
 #### EXT202 (reattempt, en)
@@ -115,7 +115,7 @@ BOT : (You can also reply in Hindi or Tamil.)
 CUST: I get back from work around 5, so anytime after that tomorrow
 BOT : Just to confirm: we'll deliver on Tuesday, 29 Dec (tomorrow), morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me what to change.
 CUST: Yes
-BOT : Done! ✅ Your Kurta is scheduled for delivery on Tuesday, 29 Dec (tomorrow), morning (till 12 noon). Please keep ₹549 ready for cash on delivery.
+BOT : Done! ✅ Delivery of your Kurta is booked for Tuesday, 29 Dec (tomorrow), morning (till 12 noon). Please keep ₹549 ready for cash on delivery.
 ```
 
 #### EXT203 (reattempt, hinglish)
@@ -145,7 +145,7 @@ BOT : (You can also reply in Hindi or Tamil.)
 CUST: Wednesday works, but only before lunch
 BOT : Just to confirm: we'll deliver on Wednesday, 30 Dec (day after tomorrow), afternoon (12–4 PM). Shall I book it? Reply Yes to confirm, or tell me what to change.
 CUST: yes please
-BOT : Done! ✅ Your Kurta is scheduled for delivery on Wednesday, 30 Dec (day after tomorrow), afternoon (12–4 PM). Please keep ₹549 ready for cash on delivery.
+BOT : Done! ✅ Delivery of your Kurta is booked for Wednesday, 30 Dec (day after tomorrow), afternoon (12–4 PM). Please keep ₹549 ready for cash on delivery.
 ```
 
 #### EXT205 (reattempt, en)
@@ -160,13 +160,13 @@ BOT : (You can also reply in Hindi or Tamil.)
 CUST: I work nights so mornings are bad. Tomorrow after 1 would be best
 BOT : Just to confirm: we'll deliver on Tuesday, 29 Dec (tomorrow), morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me what to change.
 CUST: correct
-BOT : Done! ✅ Your Kurta is scheduled for delivery on Tuesday, 29 Dec (tomorrow), morning (till 12 noon). Please keep ₹549 ready for cash on delivery.
+BOT : Done! ✅ Delivery of your Kurta is booked for Tuesday, 29 Dec (tomorrow), morning (till 12 noon). Please keep ₹549 ready for cash on delivery.
 ```
 
 #### EXT209 (reattempt, ta)
 
 - action: ok
-- language: reply in en, expected ta: Just to confirm: we'll deliver on Monday, 28 Dec (today), evening (4–8 PM). Shal
+- language: reply in en, expected ta: Done! ✅ Delivery of your Kurta is booked for Monday, 28 Dec (today), evening (4–
 - guard: ok
 
 ```
@@ -175,7 +175,7 @@ BOT : (You can also reply in Hindi or Tamil.)
 CUST: inniki saayangalam vandhaal ok
 BOT : Just to confirm: we'll deliver on Monday, 28 Dec (today), evening (4–8 PM). Shall I book it? Reply Yes to confirm, or tell me what to change.
 CUST: aama
-BOT : முடிந்தது! ✅ உங்கள் Kurta 28 டிசம்பர், திங்கள் (இன்று), மாலை (4–8 மணி) டெலிவரி செய்யப்படும். தயவுசெய்து ₹549 பணத்தைத் தயாராக வைத்திருங்கள்.
+BOT : Done! ✅ Delivery of your Kurta is booked for Monday, 28 Dec (today), evening (4–8 PM). Please keep ₹549 ready for cash on delivery.
 ```
 
 #### EXT213 (reattempt, hi)
@@ -190,7 +190,7 @@ BOT : (You can also reply in Hindi or Tamil.)
 CUST: 30 को सुबह 10 बजे भेज दीजिए
 BOT : ठीक है, सुबह (12 बजे तक) में। किस दिन आएँ? सोमवार, 28 दिसंबर से गुरुवार, 31 दिसंबर के बीच कोई भी दिन।
 CUST: जी हाँ
-BOT : माफ़ कीजिए, हम ठीक से समझ नहीं पाए। ठीक है, सुबह (12 बजे तक) में। किस दिन आएँ? सोमवार, 28 दिसंबर से गुरुवार, 31 दिसंबर के बीच कोई भी दिन।
+BOT : माफ़ कीजिए, हम ठीक से समझ नहीं पाए। सबसे जल्दी हम सोमवार, 28 दिसंबर (आज) को सुबह (12 बजे तक) आ सकते हैं। क्या यह बुक कर दें? पुष्टि के लिए "हाँ" लिखें, या कोई और दिन बताइए।
 ```
 
 #### EXT215 (reattempt, hi)
@@ -205,7 +205,7 @@ BOT : (You can also reply in Hindi or Tamil.)
 CUST: परसों 12 से 4 के बीच
 BOT : ठीक है, बुधवार, 30 दिसंबर (परसों)। किस समय आएँ: सुबह (12 बजे तक), दोपहर (12–4 बजे) या शाम (4–8 बजे)?
 CUST: ठीक है
-BOT : माफ़ कीजिए, हम ठीक से समझ नहीं पाए। ठीक है, बुधवार, 30 दिसंबर (परसों)। किस समय आएँ: सुबह (12 बजे तक), दोपहर (12–4 बजे) या शाम (4–8 बजे)?
+BOT : माफ़ कीजिए, हम ठीक से समझ नहीं पाए। सबसे जल्दी हम बुधवार, 30 दिसंबर (परसों) को सुबह (12 बजे तक) आ सकते हैं। क्या यह बुक कर दें? पुष्टि के लिए "हाँ" लिखें, या कोई और दिन बताइए।
 ```
 
 #### EXT221 (prepaid, en)
@@ -221,7 +221,7 @@ CUST: i dont hav cash, snd paymnt lnk
 BOT : No problem, you can pay cash on delivery.
 BOT : Which day and time would suit you? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM).
 CUST: yes
-BOT : Which day and time would suit you? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM).
+BOT : The earliest we can come is Monday, 28 Dec (today), morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me another day.
 ```
 
 #### EXT243 (rto, en)
@@ -241,7 +241,7 @@ BOT : Understood. If you change your mind, we can still deliver it on a day that
 
 #### EXT262 (opt_out, en)
 
-- action: optOuts=0 phase=collecting extra=1
+- action: optOuts=0 phase=awaiting_confirmation extra=1
 - language: ok
 - guard: ok
 
@@ -249,7 +249,7 @@ BOT : Understood. If you change your mind, we can still deliver it on a day that
 BOT : Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from The Souled Store (AWB ending 0262) but couldn't reach you. When should we come again? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM).
 BOT : (You can also reply in Hindi or Tamil.)
 CUST: please don't bother me with these texts anymore
-BOT : Would you like us to deliver it on another day, or should we return it to The Souled Store?
+BOT : Sorry, I didn't quite get that. Which day and time would suit you? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM).
 ```
 
 ## Messy set, dev (68)
@@ -260,7 +260,7 @@ BOT : Would you like us to deliver it on another day, or should we return it to 
 - Guard violations: 0
 - Full pass (action + language + guard): 95.6%
 - Understanding: mode `rules`, prompt `skills`, understander `none`, split `messy_dev`
-- LLM: 0 calls (0 failed) over 161 customer turns; est. 0 in / 0 out tokens ≈ ₹0.0000 (deepseekv4.1-flash-1214); latency p50 – ms, p95 – ms; every turn on the LLM ≈ ₹4.8773
+- LLM: 0 calls (0 failed) over 161 customer turns; est. 0 in / 0 out tokens ≈ ₹0.0000 (deepseekv4.1-flash-1214); latency p50 – ms, p95 – ms; every turn on the LLM ≈ ₹4.9562
 
 | Action | Total | Action OK | Full pass |
 |---|---|---|---|
@@ -290,11 +290,12 @@ BOT : Would you like us to deliver it on another day, or should we return it to 
 BOT : Hi Kavya! 👋 This is Dellivery. We tried to deliver your Kurta from Sugar Cosmetics (AWB ending 0007) but couldn't reach you. When should we come again? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM).
 BOT : (You can also reply in Hindi or Tamil.)
 CUST: My phone was on silent, my bad. Today afternoon works
+BOT : No problem, that happens.
 BOT : Just to confirm: we'll deliver on Monday, 28 Dec (today), afternoon (12–4 PM). Shall I book it? Reply Yes to confirm, or tell me what to change.
 CUST: Actually make it tomorrow morning, I have a meeting today
 BOT : Just to confirm: we'll deliver on Monday, 28 Dec (today), morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me what to change.
 CUST: yes that works
-BOT : Done! ✅ Your Kurta is scheduled for delivery on Monday, 28 Dec (today), morning (till 12 noon). Please keep ₹549 ready for cash on delivery.
+BOT : Done! ✅ Delivery of your Kurta is booked for Monday, 28 Dec (today), morning (till 12 noon). Please keep ₹549 ready for cash on delivery.
 ```
 
 #### MSY090 (handed_off, ta)
@@ -314,9 +315,7 @@ BOT : ஆன்லைனில் செலுத்த விரும்பு
 #### MSY095 (address_update, ta)
 
 - action: ok
-- language: reply in en, expected ta: Just to confirm, your new address is:
-No 8, Kamarajar Salai, T Nagar
-Landmark: P
+- language: reply in en, expected ta: Done! ✅ We've updated your address. Our team will arrange the next delivery atte
 - guard: ok
 
 ```
@@ -325,7 +324,7 @@ BOT : (You can also reply in Hindi or Tamil.)
 CUST: en address: No 8, Kamarajar Salai, T Nagar, Pondy Bazaar pakkathula, 600017
 BOT : Just to confirm, your new address is: / No 8, Kamarajar Salai, T Nagar / Landmark: Pondy Bazaar / Chennai – 600017 / Is this correct? Reply Yes to confirm, or tell me what to change.
 CUST: aama correct
-BOT : முடிந்தது! ✅ உங்கள் முகவரி புதுப்பிக்கப்பட்டது. புதிய முகவரிக்கு அடுத்த டெலிவரியை எங்கள் குழு ஏற்பாடு செய்யும்.
+BOT : Done! ✅ We've updated your address. Our team will arrange the next delivery attempt at the new address.
 ```
 
 ## Messy set, hidden (32)
@@ -336,7 +335,7 @@ BOT : முடிந்தது! ✅ உங்கள் முகவரி ப
 - Guard violations: 0
 - Full pass (action + language + guard): 90.6%
 - Understanding: mode `rules`, prompt `skills`, understander `none`, split `messy_hidden`
-- LLM: 0 calls (0 failed) over 76 customer turns; est. 0 in / 0 out tokens ≈ ₹0.0000 (deepseekv4.1-flash-1214); latency p50 – ms, p95 – ms; every turn on the LLM ≈ ₹2.3023
+- LLM: 0 calls (0 failed) over 76 customer turns; est. 0 in / 0 out tokens ≈ ₹0.0000 (deepseekv4.1-flash-1214); latency p50 – ms, p95 – ms; every turn on the LLM ≈ ₹2.3396
 
 | Action | Total | Action OK | Full pass |
 |---|---|---|---|
@@ -406,9 +405,9 @@ BOT : Of course, take your time. Nothing changes until you say yes. Just reply h
 
 ### Messy set, dev (68): slices
 
-- Full pass 65/68, action ok 66/68, full pass + apology heuristic 55/68
+- Full pass 65/68, action ok 66/68, full pass + apology heuristic 56/68
 - Wrote when no write was allowed: **0**; missed a write: 0; wrong write: 1
-- Apology (keyword heuristic, first reply after the complaint): 13/23
+- Apology (keyword heuristic, first reply after the complaint): 14/23
 
 | Split | Total | Action OK | Full pass |
 |---|---|---|---|

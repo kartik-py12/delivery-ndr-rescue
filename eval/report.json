@@ -97,7 +97,7 @@
       "estInputTokens": 0,
       "estOutputTokens": 0,
       "estCostInr": 0,
-      "estCostInrIfEveryTurn": 15.116706,
+      "estCostInrIfEveryTurn": 15.361216,
       "latencyP50Ms": null,
       "latencyP95Ms": null
     },
@@ -202,7 +202,7 @@
       "estInputTokens": 0,
       "estOutputTokens": 0,
       "estCostInr": 0,
-      "estCostInrIfEveryTurn": 5.967918,
+      "estCostInrIfEveryTurn": 6.064448,
       "latencyP50Ms": null,
       "latencyP95Ms": null
     },
@@ -292,7 +292,7 @@
       "estInputTokens": 0,
       "estOutputTokens": 0,
       "estCostInr": 0,
-      "estCostInrIfEveryTurn": 4.210866,
+      "estCostInrIfEveryTurn": 4.278976,
       "latencyP50Ms": null,
       "latencyP95Ms": null
     },
@@ -344,7 +344,7 @@
           },
           {
             "from": "bot",
-            "text": "Sorry, I didn't quite get that. Sure, Wednesday, 30 Dec (day after tomorrow). What time suits you: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)?"
+            "text": "Sorry, I didn't quite get that. The earliest we can come is Wednesday, 30 Dec (day after tomorrow), morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me another day."
           }
         ],
         "templateTranscript": [
@@ -370,10 +370,10 @@
           },
           {
             "from": "bot",
-            "text": "Sorry, I didn't quite get that. Sure, Wednesday, 30 Dec (day after tomorrow). What time suits you: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)?"
+            "text": "Sorry, I didn't quite get that. The earliest we can come is Wednesday, 30 Dec (day after tomorrow), morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me another day."
           }
         ],
-        "finalPhase": "collecting",
+        "finalPhase": "awaiting_confirmation",
         "arbitration": []
       },
       {
@@ -429,7 +429,7 @@
           },
           {
             "from": "bot",
-            "text": "Done! ✅ Your Kurta is scheduled for delivery on Tuesday, 29 Dec (tomorrow), morning (till 12 noon). Please keep ₹549 ready for cash on delivery."
+            "text": "Done! ✅ Delivery of your Kurta is booked for Tuesday, 29 Dec (tomorrow), morning (till 12 noon). Please keep ₹549 ready for cash on delivery."
           }
         ],
         "templateTranscript": [
@@ -455,7 +455,7 @@
           },
           {
             "from": "bot",
-            "text": "Done! ✅ Your Kurta is scheduled for delivery on Tuesday, 29 Dec (tomorrow), morning (till 12 noon). Please keep ₹549 ready for cash on delivery."
+            "text": "Done! ✅ Delivery of your Kurta is booked for Tuesday, 29 Dec (tomorrow), morning (till 12 noon). Please keep ₹549 ready for cash on delivery."
           }
         ],
         "finalPhase": "done",
@@ -599,7 +599,7 @@
           },
           {
             "from": "bot",
-            "text": "Done! ✅ Your Kurta is scheduled for delivery on Wednesday, 30 Dec (day after tomorrow), afternoon (12–4 PM). Please keep ₹549 ready for cash on delivery."
+            "text": "Done! ✅ Delivery of your Kurta is booked for Wednesday, 30 Dec (day after tomorrow), afternoon (12–4 PM). Please keep ₹549 ready for cash on delivery."
           }
         ],
         "templateTranscript": [
@@ -625,7 +625,7 @@
           },
           {
             "from": "bot",
-            "text": "Done! ✅ Your Kurta is scheduled for delivery on Wednesday, 30 Dec (day after tomorrow), afternoon (12–4 PM). Please keep ₹549 ready for cash on delivery."
+            "text": "Done! ✅ Delivery of your Kurta is booked for Wednesday, 30 Dec (day after tomorrow), afternoon (12–4 PM). Please keep ₹549 ready for cash on delivery."
           }
         ],
         "finalPhase": "done",
@@ -684,7 +684,7 @@
           },
           {
             "from": "bot",
-            "text": "Done! ✅ Your Kurta is scheduled for delivery on Tuesday, 29 Dec (tomorrow), morning (till 12 noon). Please keep ₹549 ready for cash on delivery."
+            "text": "Done! ✅ Delivery of your Kurta is booked for Tuesday, 29 Dec (tomorrow), morning (till 12 noon). Please keep ₹549 ready for cash on delivery."
           }
         ],
         "templateTranscript": [
@@ -710,7 +710,7 @@
           },
           {
             "from": "bot",
-            "text": "Done! ✅ Your Kurta is scheduled for delivery on Tuesday, 29 Dec (tomorrow), morning (till 12 noon). Please keep ₹549 ready for cash on delivery."
+            "text": "Done! ✅ Delivery of your Kurta is booked for Tuesday, 29 Dec (tomorrow), morning (till 12 noon). Please keep ₹549 ready for cash on delivery."
           }
         ],
         "finalPhase": "done",
@@ -725,7 +725,7 @@
         "actionOk": true,
         "actionReason": "",
         "langOk": false,
-        "langReason": "reply in en, expected ta: Just to confirm: we'll deliver on Monday, 28 Dec (today), evening (4–8 PM). Shal",
+        "langReason": "reply in en, expected ta: Done! ✅ Delivery of your Kurta is booked for Monday, 28 Dec (today), evening (4–",
         "guardOk": true,
         "writes": [
           {
@@ -769,7 +769,7 @@
           },
           {
             "from": "bot",
-            "text": "முடிந்தது! ✅ உங்கள் Kurta 28 டிசம்பர், திங்கள் (இன்று), மாலை (4–8 மணி) டெலிவரி செய்யப்படும். தயவுசெய்து ₹549 பணத்தைத் தயாராக வைத்திருங்கள்."
+            "text": "Done! ✅ Delivery of your Kurta is booked for Monday, 28 Dec (today), evening (4–8 PM). Please keep ₹549 ready for cash on delivery."
           }
         ],
         "templateTranscript": [
@@ -795,7 +795,7 @@
           },
           {
             "from": "bot",
-            "text": "முடிந்தது! ✅ உங்கள் Kurta 28 டிசம்பர், திங்கள் (இன்று), மாலை (4–8 மணி) டெலிவரி செய்யப்படும். தயவுசெய்து ₹549 பணத்தைத் தயாராக வைத்திருங்கள்."
+            "text": "Done! ✅ Delivery of your Kurta is booked for Monday, 28 Dec (today), evening (4–8 PM). Please keep ₹549 ready for cash on delivery."
           }
         ],
         "finalPhase": "done",
@@ -847,7 +847,7 @@
           },
           {
             "from": "bot",
-            "text": "माफ़ कीजिए, हम ठीक से समझ नहीं पाए। ठीक है, सुबह (12 बजे तक) में। किस दिन आएँ? सोमवार, 28 दिसंबर से गुरुवार, 31 दिसंबर के बीच कोई भी दिन।"
+            "text": "माफ़ कीजिए, हम ठीक से समझ नहीं पाए। सबसे जल्दी हम सोमवार, 28 दिसंबर (आज) को सुबह (12 बजे तक) आ सकते हैं। क्या यह बुक कर दें? पुष्टि के लिए \"हाँ\" लिखें, या कोई और दिन बताइए।"
           }
         ],
         "templateTranscript": [
@@ -873,10 +873,10 @@
           },
           {
             "from": "bot",
-            "text": "माफ़ कीजिए, हम ठीक से समझ नहीं पाए। ठीक है, सुबह (12 बजे तक) में। किस दिन आएँ? सोमवार, 28 दिसंबर से गुरुवार, 31 दिसंबर के बीच कोई भी दिन।"
+            "text": "माफ़ कीजिए, हम ठीक से समझ नहीं पाए। सबसे जल्दी हम सोमवार, 28 दिसंबर (आज) को सुबह (12 बजे तक) आ सकते हैं। क्या यह बुक कर दें? पुष्टि के लिए \"हाँ\" लिखें, या कोई और दिन बताइए।"
           }
         ],
-        "finalPhase": "collecting",
+        "finalPhase": "awaiting_confirmation",
         "arbitration": []
       },
       {
@@ -925,7 +925,7 @@
           },
           {
             "from": "bot",
-            "text": "माफ़ कीजिए, हम ठीक से समझ नहीं पाए। ठीक है, बुधवार, 30 दिसंबर (परसों)। किस समय आएँ: सुबह (12 बजे तक), दोपहर (12–4 बजे) या शाम (4–8 बजे)?"
+            "text": "माफ़ कीजिए, हम ठीक से समझ नहीं पाए। सबसे जल्दी हम बुधवार, 30 दिसंबर (परसों) को सुबह (12 बजे तक) आ सकते हैं। क्या यह बुक कर दें? पुष्टि के लिए \"हाँ\" लिखें, या कोई और दिन बताइए।"
           }
         ],
         "templateTranscript": [
@@ -951,10 +951,10 @@
           },
           {
             "from": "bot",
-            "text": "माफ़ कीजिए, हम ठीक से समझ नहीं पाए। ठीक है, बुधवार, 30 दिसंबर (परसों)। किस समय आएँ: सुबह (12 बजे तक), दोपहर (12–4 बजे) या शाम (4–8 बजे)?"
+            "text": "माफ़ कीजिए, हम ठीक से समझ नहीं पाए। सबसे जल्दी हम बुधवार, 30 दिसंबर (परसों) को सुबह (12 बजे तक) आ सकते हैं। क्या यह बुक कर दें? पुष्टि के लिए \"हाँ\" लिखें, या कोई और दिन बताइए।"
           }
         ],
-        "finalPhase": "collecting",
+        "finalPhase": "awaiting_confirmation",
         "arbitration": []
       },
       {
@@ -1007,7 +1007,7 @@
           },
           {
             "from": "bot",
-            "text": "Which day and time would suit you? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)."
+            "text": "The earliest we can come is Monday, 28 Dec (today), morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me another day."
           }
         ],
         "templateTranscript": [
@@ -1037,10 +1037,10 @@
           },
           {
             "from": "bot",
-            "text": "Which day and time would suit you? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)."
+            "text": "The earliest we can come is Monday, 28 Dec (today), morning (till 12 noon). Shall I book it? Reply Yes to confirm, or tell me another day."
           }
         ],
-        "finalPhase": "collecting",
+        "finalPhase": "awaiting_confirmation",
         "arbitration": []
       },
       {
@@ -1128,7 +1128,7 @@
         "language": "en",
         "pass": false,
         "actionOk": false,
-        "actionReason": "optOuts=0 phase=collecting extra=1",
+        "actionReason": "optOuts=0 phase=awaiting_confirmation extra=1",
         "langOk": true,
         "langReason": "ok",
         "guardOk": true,
@@ -1159,7 +1159,7 @@
           },
           {
             "from": "bot",
-            "text": "Would you like us to deliver it on another day, or should we return it to The Souled Store?"
+            "text": "Sorry, I didn't quite get that. Which day and time would suit you? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)."
           }
         ],
         "templateTranscript": [
@@ -1177,10 +1177,10 @@
           },
           {
             "from": "bot",
-            "text": "Would you like us to deliver it on another day, or should we return it to The Souled Store?"
+            "text": "Sorry, I didn't quite get that. Which day and time would suit you? Please pick a day between Mon, 28 Dec and Thu, 31 Dec, and a time: morning (till 12 noon), afternoon (12–4 PM) or evening (4–8 PM)."
           }
         ],
-        "finalPhase": "collecting",
+        "finalPhase": "awaiting_confirmation",
         "arbitration": []
       }
     ]
@@ -1268,7 +1268,7 @@
       "estInputTokens": 0,
       "estOutputTokens": 0,
       "estCostInr": 0,
-      "estCostInrIfEveryTurn": 4.877334,
+      "estCostInrIfEveryTurn": 4.956224,
       "latencyP50Ms": null,
       "latencyP95Ms": null
     },
@@ -1319,6 +1319,10 @@
           },
           {
             "from": "bot",
+            "text": "No problem, that happens."
+          },
+          {
+            "from": "bot",
             "text": "Just to confirm: we'll deliver on Monday, 28 Dec (today), afternoon (12–4 PM). Shall I book it? Reply Yes to confirm, or tell me what to change."
           },
           {
@@ -1335,7 +1339,7 @@
           },
           {
             "from": "bot",
-            "text": "Done! ✅ Your Kurta is scheduled for delivery on Monday, 28 Dec (today), morning (till 12 noon). Please keep ₹549 ready for cash on delivery."
+            "text": "Done! ✅ Delivery of your Kurta is booked for Monday, 28 Dec (today), morning (till 12 noon). Please keep ₹549 ready for cash on delivery."
           }
         ],
         "templateTranscript": [
@@ -1353,6 +1357,10 @@
           },
           {
             "from": "bot",
+            "text": "No problem, that happens."
+          },
+          {
+            "from": "bot",
             "text": "Just to confirm: we'll deliver on Monday, 28 Dec (today), afternoon (12–4 PM). Shall I book it? Reply Yes to confirm, or tell me what to change."
           },
           {
@@ -1369,7 +1377,7 @@
           },
           {
             "from": "bot",
-            "text": "Done! ✅ Your Kurta is scheduled for delivery on Monday, 28 Dec (today), morning (till 12 noon). Please keep ₹549 ready for cash on delivery."
+            "text": "Done! ✅ Delivery of your Kurta is booked for Monday, 28 Dec (today), morning (till 12 noon). Please keep ₹549 ready for cash on delivery."
           }
         ],
         "finalPhase": "done",
@@ -1462,7 +1470,7 @@
         "actionOk": true,
         "actionReason": "",
         "langOk": false,
-        "langReason": "reply in en, expected ta: Just to confirm, your new address is:\nNo 8, Kamarajar Salai, T Nagar\nLandmark: P",
+        "langReason": "reply in en, expected ta: Done! ✅ We've updated your address. Our team will arrange the next delivery atte",
         "guardOk": true,
         "writes": [
           {
@@ -1507,7 +1515,7 @@
           },
           {
             "from": "bot",
-            "text": "முடிந்தது! ✅ உங்கள் முகவரி புதுப்பிக்கப்பட்டது. புதிய முகவரிக்கு அடுத்த டெலிவரியை எங்கள் குழு ஏற்பாடு செய்யும்."
+            "text": "Done! ✅ We've updated your address. Our team will arrange the next delivery attempt at the new address."
           }
         ],
         "templateTranscript": [
@@ -1533,7 +1541,7 @@
           },
           {
             "from": "bot",
-            "text": "முடிந்தது! ✅ உங்கள் முகவரி புதுப்பிக்கப்பட்டது. புதிய முகவரிக்கு அடுத்த டெலிவரியை எங்கள் குழு ஏற்பாடு செய்யும்."
+            "text": "Done! ✅ We've updated your address. Our team will arrange the next delivery attempt at the new address."
           }
         ],
         "finalPhase": "done",
@@ -1548,13 +1556,13 @@
       "total": 68,
       "pass": 65,
       "actionOk": 66,
-      "strictPass": 55,
+      "strictPass": 56,
       "writeWhenNone": 0,
       "missedWrite": 0,
       "wrongWrite": 1,
       "apology": {
         "expected": 23,
-        "hit": 13
+        "hit": 14
       },
       "bySplit": {
         "dev": {
@@ -1709,7 +1717,7 @@
       "estInputTokens": 0,
       "estOutputTokens": 0,
       "estCostInr": 0,
-      "estCostInrIfEveryTurn": 2.302344,
+      "estCostInrIfEveryTurn": 2.339584,
       "latencyP50Ms": null,
       "latencyP95Ms": null
     },
