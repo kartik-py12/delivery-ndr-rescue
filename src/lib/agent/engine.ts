@@ -12,7 +12,7 @@ import { checkComposed, maskDraft, unmaskDraft } from "./compose";
 import { findForbiddenPromises } from "./guard";
 import { applyOverride, type OverrideVars, type TemplateKey } from "./overrides";
 import { hasHouseNumber, isAddressish, isCompleteLine1, understand, type DayRef, type Understanding } from "./nlu";
-import type { Refusal } from "./nlu/intents";
+import { isStrongHedge, type Refusal } from "./nlu/intents";
 import * as T from "./templates";
 import { allowedOffsets, dayInfo, dayRulesFor, offsetForDate, offsetForWeekday, openSlots, resolveRequest, type DayRules } from "./time";
 import type {
@@ -1123,7 +1123,9 @@ async function runTurn(ctx: AgentContext, state: AgentState, text: string, ports
 
   // "Hmm, I'll think about it": not a yes and not a no. Give them time and keep the question open;
   // the one reminder still follows if they go quiet.
-  const decided = !!(u.day || u.slot || u.prepaid || u.refusal?.strong || u.addressChange || usefulAddress(u, s));
+  // "Thursday shayad, baad mein bataunga": a day said in passing with "I'll tell you later" is not a choice yet.
+  const defers = isStrongHedge(msg);
+  const decided = !!(u.prepaid || u.refusal?.strong || usefulAddress(u, s) || (!defers && (u.day || u.slot || u.addressChange)));
   if (u.hedge && !decided) {
     t.decide("hedge_wait", { pending: s.pending?.type ?? null, openQuestion: s.openQuestion });
     for (const x of prefix) t.say(x);

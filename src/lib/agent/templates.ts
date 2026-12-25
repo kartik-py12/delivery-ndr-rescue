@@ -777,13 +777,13 @@ export function botAnswer(lang: Lang): string {
 export function humanHandoff(lang: Lang, ops: string): string {
   switch (lang) {
     case "en":
-      return `Sure, I'm passing this to our delivery team. Someone will get in touch with you soon. You can also reach us at: ${ops}.`;
+      return `Sure, I've passed this chat to a person on our delivery team. Their reply will come right here in this chat. You can also reach us at: ${ops}.`;
     case "hinglish":
-      return `Bilkul, hum aapki baat hamari delivery team tak pahuncha rahe hain. Jaldi hi koi aapse contact karega. Aap yahan bhi baat kar sakte hain: ${ops}.`;
+      return `Bilkul, yeh chat hamari delivery team ke ek vyakti ko de di hai. Unka jawab isi chat mein aayega. Aap yahan bhi baat kar sakte hain: ${ops}.`;
     case "hi":
-      return `ज़रूर, हम आपकी बात हमारी डिलीवरी टीम तक पहुँचा रहे हैं। जल्द ही कोई आपसे संपर्क करेगा। आप यहाँ भी संपर्क कर सकते हैं: ${ops}।`;
+      return `ज़रूर, यह चैट हमारी डिलीवरी टीम के एक व्यक्ति को दे दी है। उनका जवाब इसी चैट में आएगा। आप यहाँ भी संपर्क कर सकते हैं: ${ops}।`;
     case "ta":
-      return `நிச்சயமாக, உங்கள் கோரிக்கையை எங்கள் டெலிவரி குழுவிடம் அனுப்புகிறோம். விரைவில் ஒருவர் உங்களைத் தொடர்பு கொள்வார். நீங்களும் தொடர்பு கொள்ளலாம்: ${ops}.`;
+      return `சரி, இந்த உரையாடலை எங்கள் டெலிவரி குழுவில் ஒருவரிடம் ஒப்படைத்துவிட்டோம். அவருடைய பதில் இதே உரையாடலில் வரும். நீங்களும் தொடர்பு கொள்ளலாம்: ${ops}.`;
   }
 }
 

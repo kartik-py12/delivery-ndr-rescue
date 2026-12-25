@@ -140,12 +140,17 @@ export function yesNo(text: string): { yes: boolean; no: boolean } {
 const HEDGE: RegExp[] = [
   /\b(i'?ll|i will|let me|lemme|will|need to|have to|gotta|want to)\s+(think|decide|check|confirm|see|ask|discuss|talk)\b/i,
   /\bthink (about|over) it\b|\bnot sure\b|\bunsure\b|\bmaybe later\b|\bnot (right )?now\b|\b(get|come) back to you\b|\blet you know\b|\bgive me (some |a )?(time|minute|min|day|while)\b|\bhold on\b|\bconfused\b|\bdunno\b|\bidk\b|\bwill tell (you )?later\b|\blater\b.*\b(tell|decide|confirm|inform)\b/i,
-  /\bsoch\w*\b|\bdekh(ta|ti|te|unga|ungi|enge|na padega)\b|\bdekh ke\b|\bdekhte hai\w*\b|\bbaad\s*(mein|me|mai)\s+(bata|bol|confirm|decide|soch)\w*|\bbata(ta|ti|unga|ungi|denge|dunga|dungi|ta hoon|ta hu)\b|\b(pata|pta)\s+(nahi|nhi|nahin)\b|\bshayad\b|\babhi (nahi|nhi) (bata|keh|bol)\w*|\bek (min|minute|second)\b|\bruk(o|iye| jao)\b|\btime (do|dijiye|chahiye)\b|\bconfirm kar(ke|ta|ti|unga)\b|\bpuch(h)?\s*(ke|kar|ta|ti|unga|na)\b/i,
-  /सोच|देख(ता|ती|ते|ूँगा|ूंगा|ेंगे)|बाद\s*में\s*(बता|बोल|सोच)|बता(ता|ती|ऊँगा|ऊंगा|एंगे|ते)\s*(हूँ|हूं|हैं)?|पता\s*नहीं|शायद|रुको|रुकिए|पूछ\s*(के|कर|ता|ती|ूँगा)/u,
-  /\byosi\w*|\b(apram|aprom|appuram|apuram)\s+(solren|solran|sollren|soldren|paakalam|pakalam)\b|\bpaa(k|kk)u?ren\b|\btheriyala\b|யோசி|அப்புறம்\s*(சொல்|பார்)|பார்க்கிறேன்|தெரியல|தெரியவில்லை/iu,
+  /\bsoch\w*\b|\bdekh(ta|ti|te|unga|ungi|enge|na padega)\b|\bdekh ke\b|\bdekhte hai\w*\b|\bbaad\s*(mein|me|mai)\s+(bata|bol|confirm|decide|soch)\w*|\bbata(ta|ti|unga|ungi|denge|dunga|dungi|ta hoon|ta hu)\b|\b(pata|pta)\s+(nahi|nhi|nahin)\b|\bshayad\b|\babhi (nahi|nhi) (bata|keh|bol)\w*|\btime (do|dijiye|chahiye)\b|\bconfirm kar(ke|ta|ti|unga)\b|\bpuch(h)?\s*(ke|kar|ta|ti|unga|na)\b/i,
+  /सोच|देख(ता|ती|ते|ूँगा|ूंगा|ेंगे)|बाद\s*में\s*(बता|बोल|सोच)|बता(ता|ती|ऊँगा|ऊंगा|एंगे|ते)\s*(हूँ|हूं|हैं)?|पता\s*नहीं|शायद|पूछ\s*(के|कर|ता|ती|ूँगा)/u,
+  /\byosi\w*|\b(apram|aprom|appuram|apuram)\s+(solren|solran|sollren|soldren|paakalam|pakalam)\b|\bpaa(k|kk)u?ren\b|\btheriyala\b|\b(kettu|kettutu|ketutu|kekkaren|ketkaren)\s+(solren|solran|sollren|soldren)\b|\bwait\s+pann\w*|கேட்டு\s*சொல்|யோசி|அப்புறம்\s*(சொல்|பார்)|பார்க்கிறேன்|தெரியல|தெரியவில்லை/iu,
 ];
 export function isHedge(text: string): boolean {
   return any(L(text), HEDGE);
+}
+
+/** A hedge that defers the decision ("baad mein bataunga", "let me think"), not just a "maybe" next to a choice. */
+export function isStrongHedge(text: string): boolean {
+  return isHedge(L(text).replace(/\b(maybe|shayad|perhaps|not sure|unsure)\b|शायद/giu, " "));
 }
 
 // ---------- complaint about the delivery ----------

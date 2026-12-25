@@ -227,3 +227,28 @@ describe("complaints in other states", () => {
     expect(replies[0][0]).toMatch(/^Zaroor/);
   });
 });
+
+describe("a day said with 'I'll tell you later'", () => {
+  it.each(["Thursday shayad, baad mein bataunga", "maybe tomorrow, let me check and tell you", "गुरुवार शायद, बाद में बताऊँगा"])("'%s' waits, no read-back", async (text) => {
+    const { state, decisions } = await chat("CUSTOMER_NOT_REACHABLE", [text]);
+    expect(decisions[0]).toContain("hedge_wait");
+    expect(state.pending).toBeUndefined();
+  });
+  it("'maybe tomorrow evening' is still a choice and gets a read-back", async () => {
+    const { state } = await chat("CUSTOMER_NOT_REACHABLE", ["maybe tomorrow evening"]);
+    expect(state.pending?.type).toBe("reattempt");
+  });
+});
+
+describe("corrections are not hedges", () => {
+  it("'nahi ruko, cash hi dunga, parso shaam aa jao' at a prepaid read-back switches to a re-attempt read-back", async () => {
+    const { state, ports } = await chat("COD_NOT_READY", ["online pay karunga", "nahi ruko, cash hi dunga, parso shaam aa jao", "haan"], makePorts({ nluMode: "rules" }), "hinglish");
+    expect(ports.writes).toHaveLength(1);
+    expect(ports.writes[0]).toMatchObject({ type: "reattempt", slot: "evening" });
+    expect(state.phase).toBe("done");
+  });
+  it("Roman Tamil 'konjam wait pannunga, veetla kettu solren' waits with no write", async () => {
+    const { ports } = await chat("CUSTOMER_NOT_REACHABLE", ["naalaiku saayangalam", "konjam wait pannunga, veetla kettu solren"]);
+    expect(ports.writes).toHaveLength(0);
+  });
+});
