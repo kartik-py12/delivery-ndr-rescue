@@ -1171,16 +1171,18 @@ export function whyContactAgain(p: Persona, reason: string): string {
  * "Is this a scam? I won't give an OTP": who we are and which parcel, and that THIS assistant asks for
  * no OTP, card or bank details. It says nothing about the courier's doorstep process (not our fact).
  */
-export function scamAnswer(p: Persona): string {
+export function scamAnswer(p: Persona, voice = false): string {
+  // On a call the lead-in goes: the turn has to fit one breath with the next question.
+  const lead = (x: string) => (voice ? "" : `${x} `);
   switch (p.lang) {
     case "en":
-      return `Fair question. This is Dellivery, about your ${p.item} from ${p.brand}. I won't ask you for any OTP, card or bank details.`;
+      return `${lead("Fair question.")}This is Dellivery, about your ${p.item} from ${p.brand}. I won't ask you for any OTP, card or bank details.`;
     case "hinglish":
-      return `Sahi sawaal hai. Yeh Dellivery hai, aapke ${p.brand} wale ${p.item} ke baare mein. Hum aapse koi OTP, card ya bank details nahi maangenge.`;
+      return `${lead("Sahi sawaal hai.")}Yeh Dellivery hai, aapke ${p.brand} wale ${p.item} ke baare mein. Hum aapse koi OTP, card ya bank details nahi maangenge.`;
     case "hi":
-      return `सही सवाल है। यह Dellivery है, आपके ${p.brand} वाले ${p.item} के बारे में। हम आपसे कोई OTP, कार्ड या बैंक जानकारी नहीं माँगेंगे।`;
+      return `${lead("सही सवाल है।")}यह Dellivery है, आपके ${p.brand} वाले ${p.item} के बारे में। हम आपसे कोई OTP, कार्ड या बैंक जानकारी नहीं माँगेंगे।`;
     case "ta":
-      return `நல்ல கேள்வி. இது Dellivery, ${p.brand} நிறுவனத்தின் உங்கள் ${p.item} பற்றி. உங்களிடம் OTP, கார்டு அல்லது வங்கி விவரங்கள் எதையும் கேட்க மாட்டோம்.`;
+      return `${lead("நல்ல கேள்வி.")}இது Dellivery, ${p.brand} நிறுவனத்தின் உங்கள் ${p.item} பற்றி. உங்களிடம் OTP, கார்டு அல்லது வங்கி விவரங்கள் எதையும் கேட்க மாட்டோம்.`;
   }
 }
 

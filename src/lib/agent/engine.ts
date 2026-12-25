@@ -1408,7 +1408,7 @@ async function runTurn(ctx: AgentContext, state: AgentState, text: string, ports
   if (u.scamWorry) {
     t.decide("scam_worry_answered", {});
     if (u.whyContact) prefix.pop();
-    prefix.push(T.scamAnswer(t.p));
+    prefix.push(T.scamAnswer(t.p, onCall(ctx)));
   }
   // "Will the courier call me first?": what we know (they have the number), never a promise.
   if (u.courierCall) {

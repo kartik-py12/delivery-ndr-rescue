@@ -203,3 +203,10 @@ describe("a bare 'haan' to 'pay online, or a new day with cash?' is not a choice
     expect(r.state.pending).toEqual({ type: "prepaid" });
   });
 });
+
+it("on a call the scam answer drops the lead-in, so the turn stays one breath", async () => {
+  const r = await run(makeCtx("COD_NOT_READY", { now: MON_10, channel: "voice" }), ["Will you ask me for an OTP or send some link? I don't share OTP with anyone."]);
+  const said = r.last.replies.join(" ");
+  expect(said).not.toMatch(/Fair question/);
+  expect(said).toMatch(/OTP/);
+});
