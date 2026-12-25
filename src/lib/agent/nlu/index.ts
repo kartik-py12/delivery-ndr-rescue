@@ -60,12 +60,24 @@ export interface Understanding {
   anySlot: boolean;
   /** Address pieces, only when the message reads as an address or we asked for one. */
   address: ParsedAddress | null;
+  /** Wants to change the delivery address, whether or not the pieces came with it ("address change karna hai"). */
+  addressChange: boolean;
   intents: Intent[];
   /** 0..1; below 0.5 the engine may ask the LLM. */
   confidence: number;
 }
 
 const ADDRESS_QUESTIONS: OpenQuestion[] = ["address", "pincode", "pincode_or_return"];
+
+const ADDRESS_NOUN = /\b(address|addr|adress|pata|location)\b|पता|முகவரி/iu;
+const ADDRESS_CHANGE_CUE =
+  /\b(change|chnage|badal\w*|update|new|naya|nayi|alag|galat|wrong|incorrect|correct|edit|shift\w*|moved?|different)\b|बदल|गलत|नया|मாற்ற|தவறு|புதிய/iu;
+const SAME_ADDRESS = /\b(same|wahi|vahi|usi)\b|वही|அதே/iu;
+
+/** "Address change karna hai", "wrong address", "pata badalna hai": the address path, details to follow. */
+export function wantsAddressChange(text: string): boolean {
+  return ADDRESS_NOUN.test(text) && ADDRESS_CHANGE_CUE.test(text) && !SAME_ADDRESS.test(text);
+}
 
 export function understand(text: string, ctx: NluContext): Understanding {
   const t = normalizeDigits(text).trim();
@@ -110,6 +122,7 @@ export function understand(text: string, ctx: NluContext): Understanding {
     slot: slots.slot,
     anySlot: slots.anySlot,
     address,
+    addressChange: wantsAddressChange(t),
     intents: [],
     confidence: 0,
   };
@@ -129,7 +142,7 @@ export function understand(text: string, ctx: NluContext): Understanding {
   if (u.discountAsk) intents.push("discount_or_refund_ask");
   if (u.refusal) intents.push(u.refusal.kind === "never_ordered" ? "never_ordered" : u.refusal.kind === "return" ? "return" : "refuse");
   if (u.prepaid) intents.push("want_prepaid");
-  if (address?.line1 || address?.landmark) intents.push("provide_address");
+  if (address?.line1 || address?.landmark || u.addressChange) intents.push("provide_address");
   if (address?.pincode) intents.push("provide_pincode");
   if (u.day || u.slot) intents.push("provide_slot");
   if (u.accept) intents.push("accept_delivery");

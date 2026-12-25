@@ -629,6 +629,9 @@ async function handleConfirmation(t: Turn, u: Understanding, ports: AgentPorts, 
     return restate(t, u, prefix);
   }
 
+  // "Actually the address is wrong" while a slot or a prepaid switch waits for a yes: address first.
+  if (p.type !== "address_update" && u.addressChange && !newSlot && !u.yes && !strongRefusal) return addressFlow(t, u, ports, prefix);
+
   if (p.type === "reattempt") {
     if (newSlot) {
       s.draft = { dayOffset: p.dayOffset, slot: p.slot };
@@ -714,6 +717,9 @@ async function handleCollecting(t: Turn, u: Understanding, ports: AgentPorts, pr
   // 3. Address pieces.
   const addressContext = s.goal === "address_update" || q === "address" || q === "pincode" || q === "pincode_or_return";
   if (usefulAddress(u, s) && (addressContext || (u.address && isAddressish(u.address.line1)))) return addressFlow(t, u, ports, prefix);
+
+  // 3b. Wants to change the address, details to follow ("Address change karna hai"): ask for it.
+  if (u.addressChange && !u.day && !u.slot && !u.refusal) return addressFlow(t, u, ports, prefix);
 
   // 4. A day and/or a slot.
   if (u.day || u.slot || (u.anySlot && s.draft.dayOffset !== undefined)) return reattemptFlow(t, u, prefix);

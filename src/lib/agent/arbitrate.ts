@@ -186,7 +186,7 @@ function intentsOf(u: Understanding): Intent[] {
   if (u.discountAsk) out.push("discount_or_refund_ask");
   if (u.refusal) out.push(u.refusal.kind === "never_ordered" ? "never_ordered" : u.refusal.kind === "return" ? "return" : "refuse");
   if (u.prepaid) out.push("want_prepaid");
-  if (u.address?.line1 || u.address?.landmark) out.push("provide_address");
+  if (u.address?.line1 || u.address?.landmark || u.addressChange) out.push("provide_address");
   if (u.address?.pincode) out.push("provide_pincode");
   if (u.day || u.slot) out.push("provide_slot");
   if (u.accept) out.push("accept_delivery");
@@ -249,6 +249,9 @@ export function arbitrate(u: Understanding, r: LlmUnderstanding, ctx: Arbitratio
   m.thanks = pick(r.intents.includes("thanks"), u.thanks);
   m.change = pick(r.changeRequest, u.change);
   m.prepaid = pick(r.wantsPrepaid, u.prepaid);
+  // "Address change karna hai": the model says provide_address with no pieces yet. Keep the intent,
+  // so the agent asks for the address instead of calling the message unclear.
+  m.addressChange = pick(r.intents.includes("provide_address") || r.intents.includes("provide_pincode"), u.addressChange);
   m.accept = pick(r.acceptsDelivery, u.accept);
   if (r.neverOrdered) m.refusal = { kind: "never_ordered", strong: true };
   else if (r.wantsReturn) m.refusal = { kind: "return", strong: true };
@@ -339,6 +342,7 @@ export function mergeHybrid(u: Understanding, r: LlmUnderstanding): Understandin
     m.yes = false;
   }
   if (r.wantsPrepaid) m.prepaid = true;
+  if (r.intents.includes("provide_address") || r.intents.includes("provide_pincode")) m.addressChange = true;
   if (r.neverOrdered) m.refusal = { kind: "never_ordered", strong: true };
   else if (r.wantsReturn) m.refusal = { kind: "return", strong: true };
   else if (r.refuses) m.refusal = { kind: "no_longer", strong: false };
