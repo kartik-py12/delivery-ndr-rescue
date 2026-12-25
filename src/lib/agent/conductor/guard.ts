@@ -360,6 +360,15 @@ const SLOT_WORDS: Record<Slot, string[]> = {
   afternoon: ["afternoon", "dopahar", "dopehar", "दोपहर", "madhiyam", "mathiyam", "மதியம்"],
   evening: ["evening", "shaam", "sham", "शाम", "maalai", "malai", "மாலை"],
 };
+// The slot's own hours and the words around them ("subah 12 baje tak", "shaam 4 se 8", "between 4 and 8"):
+// repeating the read-back's window is not a new detail.
+const SLOT_HOURS: Record<Slot, string[]> = {
+  morning: ["9", "10", "11", "12", "9am", "10am", "11am", "12pm"],
+  afternoon: ["12", "1", "2", "3", "4", "12pm", "1pm", "2pm", "3pm", "4pm"],
+  evening: ["4", "5", "6", "7", "8", "4pm", "5pm", "6pm", "7pm", "8pm"],
+};
+const HOUR_WORDS = ["baje", "bje", "बजे", "tak", "तक", "se", "से", "to", "till", "until", "between", "and", "pm", "am", "oclock", "clock", "mani", "மணி", "varai", "வரை"];
+
 const WEEKDAY_WORDS: string[][] = [
   ["sunday", "sun", "ravivar", "raviwar", "itwar", "itvaar", "रविवार", "इतवार", "ஞாயிறு"],
   ["monday", "mon", "somvar", "somvaar", "सोमवार", "திங்கள்", "திங்க"],
@@ -384,7 +393,7 @@ const PREPAID_WORDS = ["online", "prepaid", "upi", "pay", "payment", "link", "ca
 const RETURN_WORDS = ["return", "returned", "wapas", "vapas", "वापस", "रिटर्न", "rto", "cancel", "रद्द", "ரிட்டர்ன்", "திருப்பி", "ரத்து"];
 const ADDRESS_WORDS = ["address", "addr", "pata", "पता", "pincode", "pin", "landmark", "முகவரி"];
 
-function allowFor(now: Date, p: PendingAction): Allow {
+function allowFor(now: Date, p: PendingAction, codAmount?: number): Allow {
   const words: string[] = [];
   const prefixes: string[] = [];
   const addTa = (list: string[]) => list.filter(isTamil).forEach((w) => prefixes.push(w));
@@ -401,6 +410,8 @@ function allowFor(now: Date, p: PendingAction): Allow {
         addTa(RELATIVE_WORDS[off]);
       }
       words.push(String(d.day), `${d.day}th`, `${d.day}st`, `${d.day}nd`, `${d.day}rd`, "cash", "cod", "नकद", "कैश", "pay", "paying", "payment", "पेमेंट", "rupees", "rs", "रुपये");
+      words.push(...SLOT_HOURS[p.slot], ...HOUR_WORDS);
+      if (codAmount && codAmount > 0) words.push(String(codAmount));
       break;
     }
     case "prepaid":
@@ -420,8 +431,8 @@ function allowFor(now: Date, p: PendingAction): Allow {
 }
 
 /** A yes to THIS read-back: the customer may repeat its day, slot or payment, but not change them. */
-export function isClearYesFor(text: string, now: Date, p: PendingAction): boolean {
-  return yesReading(text, allowFor(now, p)) === "yes";
+export function isClearYesFor(text: string, now: Date, p: PendingAction, codAmount?: number): boolean {
+  return yesReading(text, allowFor(now, p, codAmount)) === "yes";
 }
 
 // ================================================================ read-backs
@@ -548,7 +559,7 @@ function checkConfirm(g: GuardContext): GuardVerdict {
       `The customer asked you to wait. Do not confirm. Say there's no rush and ask again about ${describePending(ctx.now, p)}.`,
       `${T.noRush(lang)} ${rb}`,
     );
-  const why = yesReading(raw, allowFor(ctx.now, p));
+  const why = yesReading(raw, allowFor(ctx.now, p, ctx.codAmount));
   if (why !== "yes")
     return refuse(
       "not_a_clear_yes",

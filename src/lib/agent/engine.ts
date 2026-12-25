@@ -739,7 +739,7 @@ async function execute(t: Turn, ports: AgentPorts, prefix: string[] = []): Promi
   const stale = !t.readBackLive;
   // The conductor guard's clear-yes check applies here too: the model reading can call noise a yes
   // ("Ja, alles gut" on a live replay, 25 Dec), and this engine is the conductor's fallback.
-  const unsure = isHesitation(t.raw) || !isClearYesFor(t.raw, ctx.now, p);
+  const unsure = isHesitation(t.raw) || !isClearYesFor(t.raw, ctx.now, p, ctx.codAmount);
   if (stale || unsure) {
     t.decide("write_blocked_needs_readback", { action: p, reason: stale ? "no_live_readback" : "hesitation" });
     s.openQuestion = "confirm";

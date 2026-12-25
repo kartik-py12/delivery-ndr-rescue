@@ -814,3 +814,19 @@ describe("isClearYesFor: natural long yeses from the persona simulator (25 Dec)"
     expect(isClearYesFor("okay so the thing is I'm out of town till Wednesday", FRI, satEve)).toBe(false);
   });
 });
+
+describe("isClearYesFor: repeating the slot's hours and the COD amount (persona simulator, 25 Dec)", () => {
+  const MON = new Date("2026-12-28T02:00:00.000Z");
+  const monMor = { type: "reattempt" as const, date: "2026-12-28", slot: "morning" as const, dayOffset: 0 };
+  const wedEve = { type: "reattempt" as const, date: "2026-12-30", slot: "evening" as const, dayOffset: 2 };
+  it.each([
+    ["Haan bhai, aaj morning 12 baje tak hi kar do, perfect! COD ₹399 hai, cash ready rakhunga.", monMor],
+    ["Haan bhai, confirm kar do — aaj Monday 28 Dec, morning 12 baje tak. Cash ready rahega.", monMor],
+    ["Haan bilkul, parson shaam 4 se 8 baje theek hai, cash on delivery hi. Book kar do.", wedEve],
+  ] as const)("%s", (t, p) => {
+    expect(isClearYesFor(t, MON, p, 399)).toBe(true);
+  });
+  it("another hour outside the slot is still a change", () => {
+    expect(isClearYesFor("Haan, parson shaam 9 baje kar do", MON, wedEve, 399)).toBe(false);
+  });
+});
