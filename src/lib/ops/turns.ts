@@ -3,6 +3,7 @@
 // write-back summary per Idempotency-Key. Pure, so the console, judge mode and tests share it.
 import type { TimelineEvent } from "./types";
 import { LANGUAGE_NAMES, OUTCOME_LABELS, REASON_LABELS, formatDay, label, type Tone } from "./format";
+import { conductorLine } from "./decisions";
 
 type P = Record<string, unknown>;
 
@@ -230,6 +231,9 @@ const ORDER: Record<string, number> = {
   llm_understood: 2,
   llm_unavailable: 3,
   llm_fallback_rules: 3,
+  conductor_fallback_rules: 3,
+  conductor_turn: 4,
+  conductor_retry_failed: 5,
   blocked_phrase: 4,
   prepaid_deferred: 6,
   template_override_used: 8,
@@ -297,6 +301,14 @@ export function describeStep(e: TimelineEvent, lang?: string | null): ReasoningS
         source: "LLM",
       };
     }
+    case "conductor_turn":
+    case "conductor_fallback_rules":
+    case "conductor_retry_failed": {
+      const line = conductorLine({ ...p, kind });
+      return line ? { ...base, ...line, ...(kind === "conductor_turn" ? { source: "LLM" as const } : {}) } : null;
+    }
+    case "readback_restated":
+      return { ...base, tone: "accent", title: "Read the same change back again", detail: describeAction(p.action) };
     case "reply_composed":
       return { ...base, tone: "accent", title: "Reply worded by the model", detail: `checked against the template: same dates, amounts and links, no promises · ${typeof p.ms === "number" ? `${p.ms} ms` : ""}`, source: "LLM" };
     case "reply_template_kept":
