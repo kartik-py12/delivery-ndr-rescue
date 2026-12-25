@@ -1,7 +1,6 @@
 // Split "kartik": replays of the founder's real calls (data/kartik_calls.jsonl) with outcome checks.
 // The file's shape, its clocks, and that its checks bite: a brain that books on "Ja, alles gut" or
 // proposes Sunday fails. Offline; the conductor is replaced by a stand-in where a test needs one.
-import { readFileSync } from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentContext, AgentPorts, AgentState, TurnResult } from "@/lib/agent/types";
