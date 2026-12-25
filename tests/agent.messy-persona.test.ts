@@ -281,3 +281,13 @@ describe("'the third time' is a count, not the 3rd of the month", () => {
     expect(r.state.openQuestion).toBe("slot");
   });
 });
+
+describe("on a call the generic hand-off doesn't point to 'this chat'", () => {
+  it.each(["en", "hinglish", "hi"] as const)("%s", async (lang) => {
+    const { toSpeakable } = await import("@/lib/voice/speakable");
+    const T = await import("@/lib/agent/templates");
+    const spoken = toSpeakable(T.handoffGeneric(lang, "Dellivery support, right here in this chat"), lang, { now: MON_10, reasonCode: "CUSTOMER_NOT_REACHABLE" });
+    expect(spoken).not.toMatch(/this chat|isi chat|इसी चैट|reach us at|contact kar sakte|संपर्क कर सकते/i);
+    expect(spoken).toMatch(/team|टीम/i);
+  });
+});

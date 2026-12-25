@@ -156,6 +156,7 @@ function entries(lang: Exclude<Lang, "ta">): Entry[] {
           /Sure, I've passed this chat to a person on our delivery team\. Their reply will come right here in this chat\.(?: You can also reach us at: .*)?$/g,
           () => "Sure, I've passed this to a person on our delivery team. They'll get back to you on chat.",
         ],
+        [/I'll pass this to our delivery team so they can help you directly\.(?: You can also reach us at: .*)?$/g, () => "I'll pass this to our delivery team, and they'll get back to you."],
         [/we can't set up a pickup from our hub in this chat\./g, () => "we can't set up a pickup from our hub on this call."],
         [
           /Understood\. If you change your mind, we can still deliver it on a day that suits you\. Otherwise, shall we return it to (.+?)\? Reply Yes to return it, or tell me a day for delivery\./g,
@@ -205,6 +206,7 @@ function entries(lang: Exclude<Lang, "ta">): Entry[] {
           /Bilkul, yeh chat hamari delivery team ke ek vyakti ko de di hai\. Unka jawab isi chat mein aayega\.(?: Aap yahan bhi baat kar sakte hain: .*)?$/g,
           () => "Bilkul, yeh baat hamari delivery team ke ek vyakti tak pahuncha di hai. Unka jawab aapko chat par milega.",
         ],
+        [/Hum yeh hamari delivery team ko bhej rahe hain, woh seedha aapki madad karenge\.(?: Aap yahan bhi contact kar sakte hain: .*)?$/g, () => "Hum yeh hamari delivery team ko bhej rahe hain, woh aapse sampark karenge."],
         [/hub se pickup hum is chat mein arrange nahi kar sakte\./g, () => "hub se pickup hum is call par arrange nahi kar sakte."],
         [
           /Samajh gaye\. Agar mann badle, toh hum aapke hisaab se kisi bhi din deliver kar sakte hain\. Warna kya ise (.+?) ko wapas bhej dein\? Wapas bhejne ke liye Haan likhiye, ya delivery ka din bataiye\./g,
@@ -249,6 +251,7 @@ function entries(lang: Exclude<Lang, "ta">): Entry[] {
           /ज़रूर, यह चैट हमारी डिलीवरी टीम के एक व्यक्ति को दे दी है। उनका जवाब इसी चैट में आएगा।(?: आप यहाँ भी संपर्क कर सकते हैं: .*)?$/g,
           () => "ज़रूर, यह बात हमारी डिलीवरी टीम के एक व्यक्ति तक पहुँचा दी है। उनका जवाब आपको चैट पर मिलेगा।",
         ],
+        [/हम इसे हमारी डिलीवरी टीम को भेज रहे हैं, वे सीधे आपकी मदद करेंगे।(?: आप यहाँ भी संपर्क कर सकते हैं: .*)?$/g, () => "हम इसे हमारी डिलीवरी टीम को भेज रहे हैं, वे आपसे संपर्क करेंगे।"],
         [/हब से पिकअप हम इस चैट में तय नहीं कर सकते।/g, () => "हब से पिकअप हम इस कॉल पर तय नहीं कर सकते।"],
         [
           /समझ गए। अगर आपका मन बदले, तो हम आपकी सुविधा के दिन डिलीवरी कर सकते हैं। नहीं तो, क्या हम इसे (.+?) को वापस भेज दें\? वापस भेजने के लिए "हाँ" लिखें, या डिलीवरी का दिन बताइए।/g,
