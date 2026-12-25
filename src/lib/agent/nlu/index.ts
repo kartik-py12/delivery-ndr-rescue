@@ -163,6 +163,9 @@ export function understand(text: string, ctx: NluContext): Understanding {
     yn.no = false;
   }
   if (hedge) yn.no = false;
+  // "ok?", "haan?", "theek hai?": a question back, not a go-ahead (the read-back is said again).
+  const questionBack = yn.yes && /\?\s*$/u.test(t) && latinTokens(t).length + (t.match(/[\u0900-\u0BFF]+/gu) ?? []).length <= 2;
+  if (questionBack) yn.yes = false;
   const u: Understanding = {
     lang,
     optOut: isOptOut(t),
@@ -186,7 +189,8 @@ export function understand(text: string, ctx: NluContext): Understanding {
     address,
     correction: ctx.goal === "address_update" ? parseCorrection(t) : null,
     addressChange: wantsAddressChange(t),
-    hedge,
+    // Read like a pause: never a yes, never small talk; at a read-back the agent says it again.
+    hedge: hedge || questionBack,
     complaint,
     excuse,
     asap,

@@ -1463,9 +1463,9 @@ async function runTurn(ctx: AgentContext, state: AgentState, text: string, ports
   if (u.hedge && !decided) {
     t.decide("hedge_wait", { pending: s.pending?.type ?? null, openQuestion: s.openQuestion });
     for (const x of prefix) t.say(x);
-    // A pause at the read-back ("hmm", "hold on... yes go ahead", "ek sec... haan") gets the read-back
+    // A pause at the read-back ("hmm", "ok?", "hold on... yes go ahead", "ek sec... haan") gets the read-back
     // again, so the next clean yes answers it; a real deferral ("let me check and tell you") gets time.
-    if (s.phase === "awaiting_confirmation" && s.pending && (isBareHmm(msg) || HESITATION.test(msg))) {
+    if (s.phase === "awaiting_confirmation" && s.pending && (isBareHmm(msg) || HESITATION.test(msg) || (/\?\s*$/u.test(msg) && wordCount(msg) <= 2))) {
       const q = questionText(t);
       t.ask("confirm", `${T.noRush(t.lang)} ${q}`, q);
       return t;

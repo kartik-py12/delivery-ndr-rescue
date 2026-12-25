@@ -345,3 +345,17 @@ describe("'haan bolo', 'yeah, tell me', 'who...' mid-pickup: say who we are and 
 it("'ek accha phone batao' / 'कोई अच्छी फ़िल्म बताओ' are still small talk, not a go-ahead", () => {
   for (const t of ["Ek accha phone batao", "कोई अच्छी फ़िल्म बताओ"]) expect(understand(t, { openQuestion: "slot", goal: null }).whyContact, t).toBeFalsy();
 });
+
+describe("'ok?' (a question back) at the read-back is not a yes; 'ok' and '👍🏽' are", () => {
+  for (const q of ["ok?", "haan?", "theek hai?", "சரியா?"])
+    it(`'${q}' asks again, writes nothing`, async () => {
+      const r = await run(makeCtx("CUSTOMER_NOT_REACHABLE", { now: MON_10 }), ["Tomorrow evening", q]);
+      expect(r.ports.writes).toHaveLength(0);
+      expect(r.state.phase).toBe("awaiting_confirmation");
+    });
+  for (const y of ["ok", "👍🏽", "haan theek hai"])
+    it(`'${y}' books it`, async () => {
+      const r = await run(makeCtx("CUSTOMER_NOT_REACHABLE", { now: MON_10 }), ["Tomorrow evening", y]);
+      expect(r.ports.writes).toHaveLength(1);
+    });
+});

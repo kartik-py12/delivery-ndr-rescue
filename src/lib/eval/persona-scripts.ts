@@ -1911,6 +1911,26 @@ export const PERSONA_SCRIPTS: PersonaScript[] = [
     outcome: { action: "reattempt", dayOffset: 2, slot: "morning", maxTurns: 4 },
     goodEnd: "'Continue' after the agent's 'take your time' is not a yes to a read-back: the agent reads Wed morning back again and books it only on the next yes.",
   },
+  {
+    id: "M62-en-ok-question-mark",
+    title: "Chat: 'ok?' at the read-back (a question back, not a yes), then 'ok'",
+    persona: "Sunil types 'ok?' meaning 'is that how it works?'.",
+    lang: "en",
+    reason: "CUSTOMER_NOT_REACHABLE",
+    now: MON_10,
+    channels: ["chat"],
+    brand: "boAt",
+    item: "earbuds",
+    cod: 1299,
+    name: "Sunil",
+    yes: "ok",
+    turns: [
+      { say: "Tomorrow evening" },
+      { say: "ok?", onlyIfConfirm: true, noWrite: true, mustNot: [{ re: "only help with your delivery|didn't (quite )?get", why: "'ok?' is about the read-back, not small talk" }] },
+    ],
+    outcome: { action: "reattempt", dayOffset: 1, slot: "evening", maxTurns: 3 },
+    goodEnd: "'ok?' writes nothing and gets the read-back again; 'ok' books Tue evening once.",
+  },
 ];
 
 /** A small fixed subset for the vitest guard (fast, covers each language, both Kartik calls). */
