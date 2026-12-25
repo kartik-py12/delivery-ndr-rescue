@@ -143,6 +143,15 @@ export function CustomerChat({
     };
   }, [token, merge]);
 
+  // Grow the box with what's typed (up to about five lines, then it scrolls), so a long message stays
+  // visible while it's written instead of scrolling its first line out of sight.
+  useEffect(() => {
+    const el = input.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 136)}px`;
+  }, [text]);
+
   useEffect(() => {
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" });
   }, [messages.length, pending.length, waiting]);
@@ -307,7 +316,8 @@ export function CustomerChat({
                   maxLength={1000}
                   placeholder={copy.placeholder}
                   aria-label="Type a message"
-                  className="max-h-28 flex-1 resize-none bg-transparent text-[15px] leading-6 outline-none placeholder:text-zinc-400"
+                  enterKeyHint="send"
+                  className="max-h-[136px] flex-1 resize-none overflow-y-auto bg-transparent text-[15px] leading-6 outline-none placeholder:text-zinc-400"
                 />
               </div>
               <button
