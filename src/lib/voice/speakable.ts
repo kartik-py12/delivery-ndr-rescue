@@ -91,6 +91,10 @@ export function toSpeakable(text: string, lang: Lang): string {
   t = t.replace(KEYCAP_RE, "$1").replace(EMOJI_RE, "").replace(/\uFE0F/g, "");
   t = t.replace(/\*\*|__|`/g, "").replace(/^\s*(?:[-*•]|#+)\s+/gm, "");
 
+  // Clock times and codes in brackets ("evening (4–8 PM)", "(12 baje tak)") make a
+  // spoken sentence long and hard to follow; the slot name alone is enough on a call.
+  t = t.replace(/\s*\(([^()]*\d[^()]*)\)/g, (m, inner: string) => (/\bAWB\b/.test(inner) ? m : ""));
+
   // Yes/no hints in brackets ("(Yes / No)", '("हाँ" / "नहीं")') are for tapping, not speaking.
   t = t.replace(/\s*\(\s*["“]?(?:Yes|Haan|हाँ|ஆம்)["”]?\s*\/\s*[^)]*\)/g, "");
 

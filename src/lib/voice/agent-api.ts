@@ -3,11 +3,11 @@
 // voice "yes" and a chat "yes" are the same event on the timeline.
 
 import { sql, withAdvisoryLock } from "@/lib/db";
-import { handleInbound } from "@/lib/conversation/service";
+import { handleInbound, voiceOpenQuestion } from "@/lib/conversation/service";
 import type { Lang } from "@/lib/brands/config";
 import { FINAL_STATUSES, normalizeLang } from "./config";
 import { openingLine, voiceLines, type VoiceLines } from "./lines";
-import { stripChatGreeting, toSpeakable } from "./speakable";
+import { toSpeakable } from "./speakable";
 import { VoiceError } from "./session";
 
 const ORDER_WORD: Record<Lang, string> = { en: "order", hinglish: "order", hi: "ऑर्डर", ta: "ஆர்டர்" };
@@ -71,15 +71,9 @@ export async function voiceStart(conversationId: string): Promise<StartResult> {
   const first = (c.customer_name ?? "").trim().split(/\s+/)[0] ?? "";
   const opening = openingLine(lang, { name: first, item: c.items?.[0]?.name ?? ORDER_WORD[lang], brand: c.brand });
 
-  // The open question is whatever the bot last asked on chat (opening, reminder or a read-back).
-  const last = await sql<{ text: string }>(
-    `SELECT text FROM messages
-      WHERE conversation_id = $1 AND direction = 'out' AND author = 'bot'
-        AND NOT (meta ? 'voice_offer') AND NOT (meta ? 'voice_opening')
-      ORDER BY id DESC LIMIT 1`,
-    [c.id],
-  );
-  const question = last.rows[0] ? toSpeakable(stripChatGreeting(last.rows[0].text), lang) : "";
+  // The question the chat is waiting on, worded for a call: one thing at a time, no clock times
+  // (reading out the last chat message gave the caller a whole menu at once).
+  const question = toSpeakable(await voiceOpenQuestion(c.id), lang);
 
   // The opening is part of the transcript; the question already is.
   await sql(`INSERT INTO messages (conversation_id, direction, author, text, language, meta) VALUES ($1,'out','bot',$2,$3,$4::jsonb)`, [

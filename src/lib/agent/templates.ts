@@ -59,8 +59,16 @@ const SLOT_LABEL: Record<Lang, Record<Slot, string>> = {
   ta: { morning: "காலை (மதியம் 12 மணி வரை)", afternoon: "மதியம் (12–4 மணி)", evening: "மாலை (4–8 மணி)" },
 };
 
-export function slotLabel(slot: Slot, lang: Lang): string {
-  return SLOT_LABEL[lang][slot];
+// On a call the clock times are left out: "morning, afternoon or evening" is easy to hear.
+const SLOT_BARE: Record<Lang, Record<Slot, string>> = {
+  en: { morning: "morning", afternoon: "afternoon", evening: "evening" },
+  hinglish: { morning: "subah", afternoon: "dopahar", evening: "shaam" },
+  hi: { morning: "सुबह", afternoon: "दोपहर", evening: "शाम" },
+  ta: { morning: "காலை", afternoon: "மதியம்", evening: "மாலை" },
+};
+
+export function slotLabel(slot: Slot, lang: Lang, bare = false): string {
+  return (bare ? SLOT_BARE : SLOT_LABEL)[lang][slot];
 }
 
 const OR: Record<Lang, string> = { en: "or", hinglish: "ya", hi: "या", ta: "அல்லது" };
@@ -71,8 +79,8 @@ function joinList(items: string[], lang: Lang, word: Record<Lang, string>): stri
   return `${items.slice(0, -1).join(", ")} ${word[lang]} ${items[items.length - 1]}`;
 }
 
-export function slotsList(slots: Slot[], lang: Lang): string {
-  return joinList(slots.map((s) => slotLabel(s, lang)), lang, OR);
+export function slotsList(slots: Slot[], lang: Lang, bare = false): string {
+  return joinList(slots.map((s) => slotLabel(s, lang, bare)), lang, OR);
 }
 
 // ---------------- shared bits ----------------
@@ -134,6 +142,23 @@ export interface SlotMenu {
   to: string;
   sunday: boolean;
   slots: string;
+  /** On a call: ask for the day first (the time comes next), with no Sunday note. */
+  voice?: boolean;
+}
+
+/** On a call, one thing at a time: the day (or, when only one day is left, the time). */
+function askDayOnCall(lang: Lang, m: SlotMenu): string {
+  const single = m.from === m.to;
+  switch (lang) {
+    case "en":
+      return single ? `We can come on ${m.from}. What time suits you: ${m.slots}?` : `Which day should we come? Any day from ${m.from} to ${m.to}.`;
+    case "hinglish":
+      return single ? `Hum ${m.from} ko aa sakte hain. Kis time aayein: ${m.slots}?` : `Kaunse din aayein? ${m.from} se ${m.to} tak koi bhi din.`;
+    case "hi":
+      return single ? `हम ${m.from} को आ सकते हैं। किस समय आएँ: ${m.slots}?` : `किस दिन आएँ? ${m.from} से ${m.to} तक कोई भी दिन।`;
+    case "ta":
+      return single ? `${m.from} அன்று வரலாம். எந்த நேரம் வசதி: ${m.slots}?` : `எந்த நாள் வரலாம்? ${m.from} முதல் ${m.to} வரை ஏதாவது ஒரு நாள்.`;
+  }
 }
 
 /** "Pick a day between X and Y and a time: ..." */
@@ -250,6 +275,7 @@ function capital(s: string): string {
 // ---------------- questions (also used to restate the open question) ----------------
 
 export function askSlot(lang: Lang, m: SlotMenu): string {
+  if (m.voice) return askDayOnCall(lang, m);
   switch (lang) {
     case "en":
       return `Which day and time would suit you? ${pickDayAndTime(lang, m)}`;
@@ -276,7 +302,7 @@ export function askTimeForDay(lang: Lang, day: string, slots: string): string {
 }
 
 export function askDayForSlot(lang: Lang, slot: string, m: SlotMenu): string {
-  const sun = m.sunday ? SUNDAY_NOTE[lang] : "";
+  const sun = m.sunday && !m.voice ? SUNDAY_NOTE[lang] : "";
   switch (lang) {
     case "en":
       return `Sure, in the ${slot}. Which day? Any day between ${m.from} and ${m.to}${sun}.`;

@@ -101,17 +101,30 @@ function limit(v: number | undefined, fallback: number): number {
   return typeof v === "number" && Number.isFinite(v) && v >= 1 ? Math.floor(v) : fallback;
 }
 
+const onCall = (ctx: AgentContext): boolean => ctx.channel === "voice";
+
+/** The slot names to offer: with clock times in chat, bare on a call. */
+function slotList(ctx: AgentContext, slots: Slot[], lang: Lang): string {
+  return T.slotsList(slots, lang, onCall(ctx));
+}
+
+/** Ask for the missing address pieces; on a call, only the first one (one detail at a time). */
+function askPieces(ctx: AgentContext, lang: Lang, missing: T.AddressPiece[], fresh: boolean): string {
+  return T.askAddressPieces(lang, onCall(ctx) && missing.length > 1 ? missing.slice(0, 1) : missing, fresh);
+}
+
 function slotMenu(ctx: AgentContext, lang: Lang): T.SlotMenu {
   const r = rules(ctx);
   const offs = allowedOffsets(ctx.now, r);
-  if (offs.length === 0) return { from: "", to: "", sunday: false, slots: T.slotsList(r.slots, lang) };
+  const voice = onCall(ctx);
+  if (offs.length === 0) return { from: "", to: "", sunday: false, slots: slotList(ctx, r.slots, lang), voice };
   const first = offs[0];
   const last = offs[offs.length - 1];
   let sunday = false;
   // Mention Sundays whenever one falls inside the booking window, so a missing Sunday is explained.
   for (let o = 0; o <= r.maxOffset; o++) if (dayInfo(ctx.now, o).weekday === 0) sunday = true;
   const slots = first === last ? openSlots(ctx.now, first, r) : r.slots;
-  return { from: T.shortDay(ctx.now, first, lang), to: T.shortDay(ctx.now, last, lang), sunday, slots: T.slotsList(slots, lang) };
+  return { from: T.shortDay(ctx.now, first, lang), to: T.shortDay(ctx.now, last, lang), sunday, slots: slotList(ctx, slots, lang), voice };
 }
 
 function dayRefToOffset(ctx: AgentContext, ref: DayRef): number | null {
@@ -259,14 +272,14 @@ function questionText(t: Turn): string {
     case "time_for_day":
       if (s.draft.dayOffset !== undefined) {
         const slots = openSlots(ctx.now, s.draft.dayOffset, rules(ctx));
-        if (slots.length) return T.askTimeForDay(lang, T.dayLabel(ctx.now, s.draft.dayOffset, lang), T.slotsList(slots, lang));
+        if (slots.length) return T.askTimeForDay(lang, T.dayLabel(ctx.now, s.draft.dayOffset, lang), slotList(ctx, slots, lang));
       }
       return T.askSlot(lang, slotMenu(ctx, lang));
     case "day_for_slot":
       return s.draft.slot ? T.askDayForSlot(lang, T.slotLabel(s.draft.slot, lang), slotMenu(ctx, lang)) : T.askSlot(lang, slotMenu(ctx, lang));
     case "address": {
       const missing = missingAddressPieces(s);
-      return T.askAddressPieces(lang, missing.length ? missing : ["line1", "landmark", "pincode"], missing.length === 3 || missing.length === 0);
+      return askPieces(ctx, lang, missing.length ? missing : ["line1", "landmark", "pincode"], missing.length === 3 || missing.length === 0);
     }
     case "pincode":
     case "pincode_or_return":
@@ -284,9 +297,17 @@ function questionText(t: Turn): string {
     case "slot":
     case "none":
     default:
-      if (s.goal === "address_update") return T.askAddressPieces(lang, missingAddressPieces(s), true);
+      if (s.goal === "address_update") return askPieces(ctx, lang, missingAddressPieces(s), true);
       return T.askSlot(lang, slotMenu(ctx, lang));
   }
+}
+
+/**
+ * The question the conversation is waiting on, worded for this context's channel. A call that picks
+ * up mid-chat asks this instead of reading out the last chat message.
+ */
+export function openQuestionText(ctx: AgentContext, state: AgentState): string {
+  return T.applyTone(questionText(new Turn(ctx, structuredClone(state))), persona(ctx, state.lang).tone);
 }
 
 // ---------------------------------------------------------------- terminal moves
@@ -383,7 +404,7 @@ function reattemptFlow(t: Turn, u: Understanding, prefix: string[] = []): void {
       return propose(t, pendingReattempt(t, offset, slot), t.tpl("confirm_reattempt", T.confirmReattempt(lang, day, slotText), { day, slot: slotText }));
     }
     s.draft = { dayOffset: offset };
-    return say("time_for_day", T.askTimeForDay(lang, T.dayLabel(ctx.now, offset, lang), T.slotsList(openSlots(ctx.now, offset, r), lang)));
+    return say("time_for_day", T.askTimeForDay(lang, T.dayLabel(ctx.now, offset, lang), slotList(ctx, openSlots(ctx.now, offset, r), lang)));
   }
 
   t.decide("slot_rejected", { requestedOffset: offset, slot: slot ?? null, problem: res.problem, suggestion: res.suggestion });
@@ -399,7 +420,7 @@ function reattemptFlow(t: Turn, u: Understanding, prefix: string[] = []): void {
     return propose(t, pendingReattempt(t, sug.offset, sug.slot), `${problem} ${T.proposeSlot(lang, T.dayLabel(ctx.now, sug.offset, lang), T.slotLabel(sug.slot, lang))}`);
   }
   s.draft = { dayOffset: sug.offset };
-  return say("time_for_day", `${problem} ${T.proposeDay(lang, T.dayLabel(ctx.now, sug.offset, lang), T.slotsList(openSlots(ctx.now, sug.offset, r), lang))}`);
+  return say("time_for_day", `${problem} ${T.proposeDay(lang, T.dayLabel(ctx.now, sug.offset, lang), slotList(ctx, openSlots(ctx.now, sug.offset, r), lang))}`);
 }
 
 function startRto(t: Turn, r: Refusal, prefix: string[] = []): void {
@@ -546,7 +567,7 @@ async function addressFlow(t: Turn, u: Understanding, ports: AgentPorts, prefix:
   if (missing.length) {
     if (missing.includes("landmark")) d.landmarkAsked = true;
     const nothingUsable = fresh && missing.length === 3;
-    const ask = T.askAddressPieces(lang, missing, nothingUsable);
+    const ask = askPieces(ctx, lang, missing, nothingUsable);
     const hint = missing.includes("pincode") ? pincodeHint(t, ports) : null;
     return t.ask(missing.length === 1 && missing[0] === "pincode" ? "pincode" : "address", hint ? `${ask} ${hint}` : ask);
   }
@@ -940,7 +961,9 @@ export function startConversation(ctx: AgentContext): StartResult {
 
 export async function handleCustomerMessage(ctx: AgentContext, state: AgentState, text: string, ports: AgentPorts): Promise<TurnResult> {
   const t = await runTurn(ctx, state, text, ports);
-  if (t.composable && t.replies.length && ports.compose && ports.replyMode !== "template" && ctx.brandConfig.replyStyle !== "guided") await composeReplies(t, ports);
+  // Calls speak the short fixed lines: a reworded chat reply runs long when read aloud.
+  if (t.composable && t.replies.length && ports.compose && ports.replyMode !== "template" && ctx.brandConfig.replyStyle !== "guided" && !onCall(ctx))
+    await composeReplies(t, ports);
   return t.result();
 }
 

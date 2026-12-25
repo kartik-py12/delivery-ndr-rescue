@@ -8,6 +8,7 @@ import { resolveBrandConfig, type BrandConfig } from "@/lib/brands/config";
 import {
   createSarvamUnderstander,
   handleCustomerMessage,
+  openQuestionText,
   noReplyHandoff,
   reminder,
   startConversation as engineStart,
@@ -191,7 +192,7 @@ async function upsertShipments(tmsKeyId: string, ndrs: NdrEvent[]): Promise<void
   );
 }
 
-function contextFor(sh: ShipmentRow, brandConfig: BrandConfig, now = new Date()): AgentContext {
+function contextFor(sh: ShipmentRow, brandConfig: BrandConfig, now = new Date(), channel: AgentContext["channel"] = "chat"): AgentContext {
   const first = (sh.customer_name ?? "").trim().split(/\s+/)[0] ?? "";
   const item = sh.items?.[0]?.name ?? "order";
   return {
@@ -210,6 +211,7 @@ function contextFor(sh: ShipmentRow, brandConfig: BrandConfig, now = new Date())
     },
     preferredLanguage: sh.preferred_language,
     now,
+    channel,
   };
 }
 
@@ -565,7 +567,7 @@ export async function handleInbound(
     const client = createTmsClient(apiKey, { onEvent: tl.onTms });
     const ports = buildPorts(client, sh, conv.id, tl, opts.writeDeadlineMs ?? 40_000);
     const started = Date.now();
-    const result = await handleCustomerMessage(contextFor(sh, brand), conv.state, trimmed, ports);
+    const result = await handleCustomerMessage(contextFor(sh, brand, new Date(), opts.channel === "voice" ? "voice" : "chat"), conv.state, trimmed, ports);
     recordDecisions(tl, result.decisions);
     if (result.handoff) tl.add("handoff", { reason: result.handoff.reason });
     if (result.state.phase === "done" && conv.state.phase !== "done") tl.add("resolved", { outcome: result.state.outcome });
@@ -758,4 +760,13 @@ export async function runTick(opts: { pollPages?: number; maxNewConversations?: 
     );
   }
   return out;
+}
+
+/** The open question of a conversation, worded for a phone call (one thing at a time, no clock times). */
+export async function voiceOpenQuestion(conversationId: string): Promise<string> {
+  const conv = await loadConversation(conversationId);
+  if (!conv) throw new ServiceError(404, "conversation_not_found", "No such conversation");
+  const sh = await loadShipment(conv.tms_key_id, conv.awb);
+  const brand = await loadBrandConfig(sh.brand);
+  return openQuestionText(contextFor(sh, brand, new Date(), "voice"), conv.state);
 }

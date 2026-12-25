@@ -19,6 +19,8 @@ export interface AgentContext {
   preferredLanguage: string | null;
   /** The only clock the engine reads: keeps every run deterministic and testable. */
   now: Date;
+  /** "voice" on a call: questions ask one thing at a time, without clock times, and are not reworded by the model. */
+  channel?: "chat" | "voice";
 }
 
 export type Phase =

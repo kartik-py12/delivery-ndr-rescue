@@ -10,7 +10,7 @@ describe("toSpeakable: English", () => {
 
   it("reads dates, slots and ranges naturally", () => {
     expect(toSpeakable("We'll deliver on Tuesday, 29 Dec (tomorrow), evening (4–8 PM). Shall I book it? Reply Yes to confirm, or tell me what to change.", "en")).toBe(
-      "We'll deliver on Tuesday, 29 December, tomorrow, evening, 4 to 8 PM. Shall I book it? Say yes to confirm, or tell me what to change.",
+      "We'll deliver on Tuesday, 29 December, tomorrow, evening. Shall I book it? Say yes to confirm, or tell me what to change.",
     );
     expect(toSpeakable("Pick a day between Mon, 28 Dec and Wed, 30 Dec.", "en")).toBe("Pick a day between Monday, 28 December and Wednesday, 30 December.");
   });
@@ -57,7 +57,7 @@ describe("toSpeakable: Hindi, Hinglish, Tamil", () => {
       "नमस्ते Priya जी! आपके Tee, A W B 4 8 2 1, के लिए 649 रुपये का नकद भुगतान नहीं हो पाया।",
     );
     expect(toSpeakable('क्या यह सही है? पुष्टि के लिए "हाँ" लिखें, या बताइए क्या बदलना है।', "hi")).toBe("क्या यह सही है? पुष्टि के लिए हाँ बोलें, या बताइए क्या बदलना है।");
-    expect(toSpeakable("शाम (4–8 बजे)", "hi")).toBe("शाम, 4 से 8 बजे");
+    expect(toSpeakable("शाम (4–8 बजे)", "hi")).toBe("शाम");
     expect(toSpeakable('क्या बदल दें? ("हाँ" / "नहीं")', "hi")).toBe("क्या बदल दें?");
     expect(toSpeakable("गली/फ़्लैट नंबर", "hi")).toBe("गली या फ़्लैट नंबर");
   });
@@ -65,14 +65,14 @@ describe("toSpeakable: Hindi, Hinglish, Tamil", () => {
   it("speaks Hinglish instructions", () => {
     expect(toSpeakable("Please apna address bhej dijiye: house/flat number. Haan likhiye.", "hinglish")).toBe("Please apna address bata dijiye: house ya flat number. Haan boliye.");
     expect(toSpeakable("₹649 ka cash payment. Switch kar dein? (Haan / Nahi)", "hinglish")).toBe("649 rupaye ka cash payment. Switch kar dein?");
-    expect(toSpeakable("shaam (4–8 baje)", "hinglish")).toBe("shaam, 4 se 8 baje");
+    expect(toSpeakable("shaam (4–8 baje)", "hinglish")).toBe("shaam");
   });
 
   it("keeps Tamil script, including the accusative after an amount", () => {
     expect(toSpeakable('₹649-ஐ ஆன்லைனில் செலுத்த விரும்புகிறீர்களா? மாற்ற "ஆம்" என்று பதிலளியுங்கள்.', "ta")).toBe(
       "649 ரூபாயை ஆன்லைனில் செலுத்த விரும்புகிறீர்களா? மாற்ற ஆம் என்று சொல்லுங்கள்.",
     );
-    expect(toSpeakable("மாலை (4–8 மணி)", "ta")).toBe("மாலை, 4 முதல் 8 மணி");
+    expect(toSpeakable("மாலை (4–8 மணி)", "ta")).toBe("மாலை");
     expect(toSpeakable("பின்கோடு 600001", "ta")).toBe("பின்கோடு 6 0 0 0 0 1");
   });
 
