@@ -1,4 +1,4 @@
-// On a call the same state machine asks one thing at a time, without clock times, and the replies
+// On a call the same state machine asks one thing at a time, without clock times, and plain answers
 // are not reworded by the model (a chat-length reply read aloud was the first complaint). No network.
 import { describe, expect, it } from "vitest";
 import { handleCustomerMessage, openQuestionText, startConversation } from "@/lib/agent/engine";
@@ -40,7 +40,8 @@ describe("a voice turn", () => {
     expect(ask).not.toMatch(/pincode/i);
   });
 
-  it("is never reworded by the model", async () => {
+  // Off-script turns (a complaint, a side question) are reworded on a call too: tests/agent.compose.test.ts.
+  it("an on-script answer is never reworded by the model", async () => {
     const ports = makePorts({ nluMode: "rules" });
     let composed = 0;
     ports.compose = async () => {
@@ -49,7 +50,7 @@ describe("a voice turn", () => {
     };
     const ctx = voice("CUSTOMER_NOT_REACHABLE");
     const s: AgentState = startConversation(ctx).state;
-    await handleCustomerMessage(ctx, s, "nobody called me, come tomorrow evening", ports);
+    await handleCustomerMessage(ctx, s, "come tomorrow evening", ports);
     expect(composed).toBe(0);
   });
 });

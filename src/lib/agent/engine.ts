@@ -8,7 +8,7 @@ import type { Lang } from "@/lib/brands/config";
 import type { Slot } from "@/lib/tms/types";
 import { maskPii } from "@/lib/pii/mask";
 import { arbitrate, mergeHybrid } from "./arbitrate";
-import { checkComposed, maskDraft, unmaskDraft } from "./compose";
+import { checkComposed, maskDraft, unmaskDraft, VOICE_COMPOSE_TIMEOUT_MS, voiceWantsCompose } from "./compose";
 import { findForbiddenPromises } from "./guard";
 import { applyOverride, type OverrideVars, type TemplateKey } from "./overrides";
 import { applyCorrection, hasHouseNumber, isAddressish, isCompleteLine1, understand, type DayRef, type Understanding } from "./nlu";
@@ -961,9 +961,10 @@ export function startConversation(ctx: AgentContext): StartResult {
 
 export async function handleCustomerMessage(ctx: AgentContext, state: AgentState, text: string, ports: AgentPorts): Promise<TurnResult> {
   const t = await runTurn(ctx, state, text, ports);
-  // Calls speak the short fixed lines: a reworded chat reply runs long when read aloud.
-  if (t.composable && t.replies.length && ports.compose && ports.replyMode !== "template" && ctx.brandConfig.replyStyle !== "guided" && !onCall(ctx))
-    await composeReplies(t, ports);
+  // Calls speak the fixed lines, except when the caller went off-script (voice: see voiceWantsCompose).
+  const voice = onCall(ctx);
+  if (t.composable && t.replies.length && ports.compose && ports.replyMode !== "template" && ctx.brandConfig.replyStyle !== "guided" && (!voice || voiceWantsCompose(t.decisions)))
+    await composeReplies(t, ports, voice);
   return t.result();
 }
 
@@ -974,7 +975,7 @@ const COMPOSE_TIMEOUT_MS = 5000;
  * facts; checkComposed rejects any rewrite that changes them, promises anything, drops the question
  * or switches script. On rejection, timeout or error the templates go out unchanged.
  */
-async function composeReplies(t: Turn, ports: AgentPorts): Promise<void> {
+async function composeReplies(t: Turn, ports: AgentPorts, voice = false): Promise<void> {
   const { ctx, s } = t;
   const p = s.pending;
   const known = {
@@ -991,7 +992,8 @@ async function composeReplies(t: Turn, ports: AgentPorts): Promise<void> {
   const started = Date.now();
   let out: string | null | "timeout" = null;
   try {
-    out = await withTimeout(ports.compose!({ lang: t.lang, reason: ctx.reason, tone: t.p.tone, customerText, draft, complaint: t.complaint, apologizedBefore: t.repeatComplaint, hedge: t.hedge }), COMPOSE_TIMEOUT_MS);
+    const input = { lang: t.lang, reason: ctx.reason, tone: t.p.tone, customerText, draft, complaint: t.complaint, apologizedBefore: t.repeatComplaint, hedge: t.hedge };
+    out = await withTimeout(ports.compose!(voice ? { ...input, channel: "voice" } : input), voice ? VOICE_COMPOSE_TIMEOUT_MS : COMPOSE_TIMEOUT_MS);
   } catch {
     out = null;
   }
@@ -999,7 +1001,7 @@ async function composeReplies(t: Turn, ports: AgentPorts): Promise<void> {
     t.decide("reply_template_kept", { reason: out === "timeout" ? "timeout" : "unavailable" });
     return;
   }
-  const problem = checkComposed(draft, out, t.lang);
+  const problem = checkComposed(draft, out, t.lang, { voice });
   if (problem) {
     t.decide("reply_template_kept", { reason: problem });
     return;
