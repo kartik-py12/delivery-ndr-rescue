@@ -163,6 +163,8 @@ class Turn {
   hedge = false;
   /** The customer complained this turn. */
   complaint = false;
+  /** ...and an apology was already given earlier in the conversation. */
+  repeatComplaint = false;
   /** The turn's replies may be reworded by the model (not for STOP, abuse closes or hand-offs before reading). */
   composable = false;
 
@@ -543,9 +545,11 @@ async function addressFlow(t: Turn, u: Understanding, ports: AgentPorts, prefix:
 
 const OUTCOME_OF: Record<PendingAction["type"], Outcome> = { reattempt: "reattempt", address_update: "address_update", prepaid: "prepaid", rto: "rto" };
 
-async function execute(t: Turn, ports: AgentPorts): Promise<void> {
+async function execute(t: Turn, ports: AgentPorts, prefix: string[] = []): Promise<void> {
   const { ctx, s, lang } = t;
   const p = s.pending;
+  // Whatever else this turn needed to say (an apology, an answer about the order) goes first.
+  for (const x of prefix) t.say(x);
   if (!p) return t.ask(s.openQuestion, questionText(t));
   // Last line of defence: whatever path got here, a turn with a hedge never writes.
   if (t.hedge) {
@@ -617,7 +621,7 @@ async function handleConfirmation(t: Turn, u: Understanding, ports: AgentPorts, 
 
   if (p.type === "rto") {
     const insists = strongRefusal || (u.refusal && !u.refusal.strong && !isBareWord(u));
-    if (insists || (u.yes && !u.no && !newSlot)) return execute(t, ports);
+    if (insists || (u.yes && !u.no && !newSlot)) return execute(t, ports, prefix);
     if (newSlot || u.accept) {
       s.pending = undefined;
       s.goal = "reattempt";
@@ -637,7 +641,7 @@ async function handleConfirmation(t: Turn, u: Understanding, ports: AgentPorts, 
       return reattemptFlow(t, u, [...prefix, T.keepCod(lang)]);
     }
     if (strongRefusal) return startRto(t, u.refusal, prefix);
-    if ((u.yes || u.prepaid) && !u.no) return execute(t, ports);
+    if ((u.yes || u.prepaid) && !u.no) return execute(t, ports, prefix);
     if (u.no) {
       s.pending = undefined;
       return reattemptFlow(t, u, [...prefix, T.keepCod(lang)]);
@@ -655,7 +659,7 @@ async function handleConfirmation(t: Turn, u: Understanding, ports: AgentPorts, 
     }
     if (strongRefusal) return startRto(t, u.refusal, prefix);
     if (u.prepaid && !u.yes) return prepaidFlow(t, prefix);
-    if (u.yes && !u.no) return execute(t, ports);
+    if (u.yes && !u.no) return execute(t, ports, prefix);
     if (u.no || u.change) {
       s.pending = undefined;
       s.draft = {};
@@ -671,7 +675,7 @@ async function handleConfirmation(t: Turn, u: Understanding, ports: AgentPorts, 
     s.draft = { line1: p.line1, landmark: p.landmark, landmarkAsked: true, city: p.city, pincode: p.pincode };
     return addressFlow(t, u, ports, prefix);
   }
-  if (u.yes && !u.no) return execute(t, ports);
+  if (u.yes && !u.no) return execute(t, ports, prefix);
   if (strongRefusal) return startRto(t, u.refusal, prefix);
   if (u.no || u.change) {
     s.draft = { line1: p.line1, landmark: p.landmark, landmarkAsked: true, city: p.city, pincode: p.pincode };
@@ -735,7 +739,10 @@ async function handleCollecting(t: Turn, u: Understanding, ports: AgentPorts, pr
   if (usefulAddress(u, s) && (addressContext || (u.address && isAddressish(u.address.line1)))) return addressFlow(t, u, ports, prefix);
 
   // 3b. Wants to change the address, details to follow ("Address change karna hai"): ask for it.
-  if (u.addressChange && !u.day && !u.slot && !u.refusal) return addressFlow(t, u, ports, prefix);
+  if (u.addressChange && !u.day && !u.slot && !u.refusal) {
+    const fresh = !s.draft.line1 && s.draft.pincode === undefined && !usefulAddress(u, s);
+    return addressFlow(t, u, ports, fresh && s.goal !== "address_update" ? [...prefix, T.addressChangeLead(lang)] : prefix);
+  }
 
   // 4. A day and/or a slot.
   if (u.day || u.slot || (u.anySlot && s.draft.dayOffset !== undefined)) return reattemptFlow(t, u, prefix);
@@ -944,7 +951,7 @@ async function composeReplies(t: Turn, ports: AgentPorts): Promise<void> {
   const started = Date.now();
   let out: string | null | "timeout" = null;
   try {
-    out = await withTimeout(ports.compose!({ lang: t.lang, reason: ctx.reason, tone: t.p.tone, customerText, draft, complaint: t.complaint, hedge: t.hedge }), COMPOSE_TIMEOUT_MS);
+    out = await withTimeout(ports.compose!({ lang: t.lang, reason: ctx.reason, tone: t.p.tone, customerText, draft, complaint: t.complaint, apologizedBefore: t.repeatComplaint, hedge: t.hedge }), COMPOSE_TIMEOUT_MS);
   } catch {
     out = null;
   }
@@ -1059,7 +1066,17 @@ async function runTurn(ctx: AgentContext, state: AgentState, text: string, ports
     return t;
   }
   if (u.askHuman) {
+    if (u.complaint) {
+      t.decide("complaint_acknowledged", {});
+      t.say(T.apology(t.lang));
+      s.apologized = true;
+    }
+    if (u.askBot) {
+      t.decide("disclosed_automation", {});
+      t.say(T.botAnswer(t.lang));
+    }
     handOff(t, "customer_asked_for_human", t.tpl("human_handoff", T.humanHandoff(t.lang, t.p.ops)));
+    t.composable = true;
     return t;
   }
 
@@ -1095,8 +1112,11 @@ async function runTurn(ctx: AgentContext, state: AgentState, text: string, ports
   }
   // A complaint about the courier or the service: acknowledge it first, then carry on.
   if (u.complaint) {
-    t.decide("complaint_acknowledged", {});
-    prefix.unshift(T.apology(t.lang));
+    // Apologise once; a second complaint is acknowledged by the reworded reply, not the same sentence again.
+    t.decide("complaint_acknowledged", { repeat: !!s.apologized });
+    t.repeatComplaint = !!s.apologized;
+    if (!s.apologized) prefix.unshift(T.apology(t.lang));
+    s.apologized = true;
   }
   if (!u.offTopic || actionable(u)) s.counters.offTopic = 0;
   if (u.confidence >= 0.5 && !u.intents.includes("unclear")) s.counters.unclear = 0;

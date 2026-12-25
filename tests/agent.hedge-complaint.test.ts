@@ -204,3 +204,26 @@ describe("reply style", () => {
     expect(called).toBe(0);
   });
 });
+
+describe("complaints in other states", () => {
+  it("a complaint in the same message as the yes is still acknowledged before the confirmation", async () => {
+    const { replies, ports } = await chat("COD_NOT_READY", ["can i pay thru gpay", "ya send it. and your delivery guy didn't even call me"]);
+    expect(ports.writes).toHaveLength(1);
+    expect(replies[1][0]).toMatch(/sorry/i);
+  });
+  it("a complaint with an ask for a person: apology, honest answer, then the hand-off", async () => {
+    const { replies, state } = await chat("COD_NOT_READY", ["Is this a real person? I want to talk to someone, your courier was rude to me"]);
+    expect(state.phase).toBe("handed_off");
+    expect(replies[0][0]).toMatch(/sorry/i);
+    expect(replies[0].join(" ")).toMatch(/automated/i);
+  });
+  it("the apology is not repeated word for word on a second complaint", async () => {
+    const { replies } = await chat("COD_NOT_READY", ["your guy never called me", "and nobody came yesterday either, terrible"]);
+    const apology = replies[0][0];
+    expect(replies[1].join(" ")).not.toContain(apology);
+  });
+  it("'Address change karna hai' gets a lead-in before the request for the pieces", async () => {
+    const { replies } = await chat("CUSTOMER_NOT_REACHABLE", ["Address change karna hai"], makePorts({ nluMode: "rules" }), "hinglish");
+    expect(replies[0][0]).toMatch(/^Zaroor/);
+  });
+});

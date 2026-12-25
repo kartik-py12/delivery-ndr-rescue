@@ -89,6 +89,8 @@ export interface AgentState {
   refusalChecked: boolean;
   reminderSent: boolean;
   writeDone: boolean;
+  /** An apology for a complaint was already given in this conversation (not repeated word for word). */
+  apologized?: boolean;
   /** A write the TMS could not take right now; the service retries it in the background. */
   pendingWrite?: PendingAction;
   outcome?: Outcome;

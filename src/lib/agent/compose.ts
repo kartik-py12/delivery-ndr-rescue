@@ -28,6 +28,8 @@ export interface ComposeInput {
   /** The template reply for this turn, with PII replaced by placeholders. */
   draft: string;
   complaint: boolean;
+  /** An apology was already given earlier in this chat: acknowledge briefly, don't apologise again. */
+  apologizedBefore?: boolean;
   hedge: boolean;
 }
 
@@ -248,7 +250,7 @@ export function composeSystemPrompt(lang: Lang): string {
     "Hard rules:",
     "1. Keep every fact exactly: every number, date, weekday, month, time range, amount (₹), link and placeholder like <NAME_1> or <ADDR_1>, written as in the draft. Add no new fact, number, date, time, name or link.",
     "2. Never promise or offer a refund, discount, cashback, free delivery, compensation or a guarantee, and never say the delivery person will call, that it won't happen again, or anything you can't be sure of. Don't blame the customer or the delivery person.",
-    "3. If the customer complained or sounds upset, open with ONE short sincere line that acknowledges what they actually said (for example: they had the cash ready but no call came), and say sorry. No apology when they didn't complain.",
+    "3. If the customer complained or sounds upset, open with ONE short sincere line that acknowledges what they actually said (for example: they had the cash ready but no call came), and say sorry. No apology when they didn't complain, and never the same apology twice in a chat.",
     "4. Keep the draft's purpose and order: what was done or offered, then its question. If the draft asks something, end with that same question; if it asks for a yes/no confirmation, keep the yes/no words shown in it (e.g. 'Haan / Nahi').",
     "5. WhatsApp style: short sentences, at most about 4 of them unless the draft lists options, at most one emoji, no 'Hi'/'Hello' mid-conversation, no sign-off.",
     'Return only JSON: {"reply": "..."}.',
@@ -257,7 +259,7 @@ export function composeSystemPrompt(lang: Lang): string {
 
 export function composeUserMessage(input: ComposeInput): string {
   const flags = [
-    input.complaint ? "the customer is complaining" : "",
+    input.complaint ? (input.apologizedBefore ? "the customer is still unhappy; you already apologised earlier, so acknowledge it in a few words without apologising again" : "the customer is complaining") : "",
     input.hedge ? "the customer has not decided yet" : "",
   ]
     .filter(Boolean)

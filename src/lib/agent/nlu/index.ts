@@ -116,7 +116,9 @@ export function understand(text: string, ctx: NluContext): Understanding {
   // "kya baat hui?" is not small talk. A short "no" next to a complaint still counts.
   const storyWords = latinTokens(t).length + (t.match(/[\u0900-\u0BFF]+/gu) ?? []).length;
   if (complaint && storyWords > 3) {
-    yn.yes = false;
+    // Keep a yes only when the message opens with it ("ya send it. and your guy never called").
+    const opening = t.split(/[.,!?;\n।]/u)[0].split(/\s+/).slice(0, 3).join(" ");
+    yn.yes = yn.yes && yesNo(opening).yes;
     yn.no = false;
   }
   if (hedge) yn.no = false;

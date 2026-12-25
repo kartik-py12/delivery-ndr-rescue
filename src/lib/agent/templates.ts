@@ -965,3 +965,17 @@ export function orderInfo(p: Persona): string {
       return `இது ${p.brand}-இலிருந்து உங்கள் ${p.item} (AWB ...${p.awb4})${cash ? `, டெலிவரியின்போது ₹${p.amount} செலுத்த வேண்டும்` : `, பணம் ஏற்கனவே செலுத்தப்பட்டது`}.`;
   }
 }
+
+/** Lead-in when the customer asks to change the address and hasn't sent it yet. */
+export function addressChangeLead(lang: Lang): string {
+  switch (lang) {
+    case "en":
+      return "Sure, we can update the address.";
+    case "hinglish":
+      return "Zaroor, address update kar dete hain.";
+    case "hi":
+      return "ज़रूर, पता अपडेट कर देते हैं।";
+    case "ta":
+      return "சரி, முகவரியைப் புதுப்பிக்கலாம்.";
+  }
+}
