@@ -13,7 +13,7 @@ const REPO_URL = process.env.NEXT_PUBLIC_REPO_URL || "https://github.com/kartik-
 
 const FLOW = [
   { title: "NDR feed", text: "Polls the TMS for open NDRs (the webhook is only a fast path) and dedupes by NDR id.", tag: "GET /v1/ndr?status=open" },
-  { title: "Agent", text: "Rules read every reply; a model reads the masked text too and an arbitration policy merges the two. Replies come from vetted templates.", tag: "rules + masked LLM" },
+  { title: "Agent", text: "Rules read every reply; a model reads the masked text too and an arbitration policy merges the two. Replies are worded by the model and checked against vetted templates, or sent as the templates themselves.", tag: "rules + masked LLM" },
   { title: "Chat or voice", text: "WhatsApp-style chat in the customer's language, with a call when the brand allows it.", tag: "en · hi · hinglish · ta" },
   { title: "TMS write-back", text: "Read back, wait for yes, then one write per change. Lost responses are verified by reading the shipment.", tag: "Idempotency-Key + verify" },
   { title: "Ops console", text: "Live queue, takeover, reasoning per turn, full timeline, and ₹ per rescued shipment.", tag: "J / K · T · H" },

@@ -1,7 +1,8 @@
 // The NDR rescue conversation engine: a deterministic state machine that collects ONE structured
 // outcome, reads it back, and only writes to the TMS after an explicit "yes". Understanding is
 // rules-first and, when an LLM is configured, LLM-primary for meaning (NLU_MODE, see arbitrate.ts);
-// the model only ever sees masked text. All replies come from vetted templates.
+// the model only ever sees masked text. Replies are vetted templates, optionally reworded by the
+// model (compose.ts) and checked against them.
 
 import type { Lang } from "@/lib/brands/config";
 import type { Slot } from "@/lib/tms/types";

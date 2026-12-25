@@ -181,7 +181,7 @@ function Comparison({ main, runs }: { main: EvalFile; runs: EvalFile[] }) {
         {model ? `Model: ${model}. ` : ""}
         {anyStub ? "“Stub model” runs replay a deterministic fake of the model so CI needs no network; they test the arbitration code, not live model quality. " : ""}
         {anyEstimated ? "Model costs are estimated from token counts. " : ""}
-        Every reply still comes from vetted templates and passes the promise guard.
+        Every reply is checked against its vetted template (same dates, amounts and links) and the promise guard, or the template goes out.
       </p>
     </Card>
   );

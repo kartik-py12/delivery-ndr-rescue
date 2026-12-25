@@ -293,10 +293,22 @@ export function describeStep(e: TimelineEvent, lang?: string | null): ReasoningS
         ...base,
         tone: "accent",
         title: `Model read it as: ${intents.join(" + ") || "nothing actionable"}${day ? ` · ${day}` : ""}${p.weekday ? ` · ${str(p.weekday)}` : ""}`,
-        detail: `masked text only${conf}${notes}; reply still from a vetted template`,
+        detail: `masked text only${conf}${notes}; facts and actions stay with code`,
         source: "LLM",
       };
     }
+    case "reply_composed":
+      return { ...base, tone: "accent", title: "Reply worded by the model", detail: `checked against the template: same dates, amounts and links, no promises · ${typeof p.ms === "number" ? `${p.ms} ms` : ""}`, source: "LLM" };
+    case "reply_template_kept":
+      return { ...base, tone: "neutral", title: "Sent the fixed reply", detail: `the model's wording was not used (${str(p.reason).replace(/_/g, " ")})` };
+    case "hedge_wait":
+      return { ...base, tone: "neutral", title: "Customer hasn't decided: gave them time, nothing written", detail: p.pending ? `still waiting for a yes on ${str(p.pending).replace(/_/g, " ")}` : undefined };
+    case "write_blocked_hedge":
+      return { ...base, tone: "warn", title: "Write blocked: the customer hedged this turn", detail: "a write needs a clear yes" };
+    case "complaint_acknowledged":
+      return { ...base, tone: "neutral", title: "Complaint acknowledged with an apology", detail: "no blame, no promise" };
+    case "order_info_given":
+      return { ...base, tone: "neutral", title: "Answered from the shipment: product, amount, AWB" };
     case "llm_fallback_rules":
       return { ...base, tone: "neutral", title: `Model ${str(p.reason) === "timeout" ? "timed out" : "unavailable"}; the rules' reading stands`, detail: "no free-form text is ever sent" };
     case "blocked_phrase":
