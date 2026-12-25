@@ -102,3 +102,10 @@ describe("'bakwas service' is a complaint about us, not abuse to close on", () =
     expect(types(r.last)).toContain("complaint_acknowledged");
   });
 });
+
+describe("a bare 'bakwas service hai tumhari' as the whole first reply is still closed politely", () => {
+  it.each(["bakwas service hai tumhari", "बकवास सर्विस है तुम्हारी"])("%s", async (t) => {
+    const r = await run(makeCtx("CUSTOMER_NOT_REACHABLE", { now: MON_10, preferredLanguage: "hinglish" }), [t]);
+    expect(types(r.last)).toContain("closed_abuse");
+  });
+});
