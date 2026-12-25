@@ -278,7 +278,12 @@ class Turn {
       }
     }
     this.s.openQuestion = q;
-    if (q === "confirm" && this.s.pending) this.readBackShown = true;
+    if (q === "confirm" && this.s.pending) {
+      this.readBackShown = true;
+      // On the record, so the desk (and the persona harness) can see which read-back a yes answered.
+      const p = this.s.pending;
+      if (!this.decisions.some((d) => d.type === "confirmation_requested" && JSON.stringify(d.detail.action) === JSON.stringify(p))) this.decide("readback_restated", { action: p });
+    }
     // Only a restated read-back keeps us waiting for a yes; any other question means we're collecting again.
     if (q !== "confirm" || !this.s.pending) this.s.phase = "collecting";
     this.s.lastAsk = askKey(core);

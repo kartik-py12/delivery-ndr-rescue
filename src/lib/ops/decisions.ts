@@ -98,6 +98,8 @@ export function describeDecision(p: P): DecisionLine {
       return { title: "Sent the one reminder after silence", tone: "neutral" };
     case "confirmation_requested":
       return { title: `Read back and waited for yes: ${actionPhrase(p.action)}`, tone: "accent" };
+    case "readback_restated":
+      return { title: `Read the same change back again: ${actionPhrase(p.action)}`, tone: "accent" };
     default:
       return generic(kind, p);
   }
