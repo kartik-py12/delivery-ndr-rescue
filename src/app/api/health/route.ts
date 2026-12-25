@@ -1,5 +1,13 @@
 import { connection } from "next/server";
 import { dbRegion, dbTimings, sql } from "@/lib/db";
+import { listConversations, listRecentEvents } from "@/lib/ops/queries";
+import { metrics } from "@/lib/ops/metrics";
+
+async function timed(fn: () => Promise<unknown>): Promise<number> {
+  const t = performance.now();
+  await fn();
+  return Math.round(performance.now() - t);
+}
 import { createSarvamUnderstander } from "@/lib/agent";
 import { safeEqual } from "@/lib/crypto";
 
@@ -29,6 +37,15 @@ export async function GET(req: Request) {
       functionRegion: process.env.VERCEL_REGION ?? null,
       ...(deep ? await dbTimings() : {}),
     };
+    if (deep) {
+      // Server time of the console's main reads, measured the same way a page does them.
+      out.console = {
+        queueMs: await timed(() => listConversations({})),
+        needsHumanMs: await timed(() => listConversations({ view: "attention" })),
+        metrics30dMs: await timed(() => metrics({ from: new Date(Date.now() - 30 * 86_400_000) })),
+        activityMs: await timed(() => listRecentEvents({ limit: 30 })),
+      };
+    }
   } catch (e) {
     out.ok = false;
     out.database = { ok: false, error: e instanceof Error ? e.message.slice(0, 120) : "error" };
