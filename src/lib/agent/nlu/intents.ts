@@ -144,8 +144,11 @@ const HEDGE: RegExp[] = [
   /सोच|देख(ता|ती|ते|ूँगा|ूंगा|ेंगे)|बाद\s*में\s*(बता|बोल|सोच)|बता(ता|ती|ऊँगा|ऊंगा|एंगे|ते)\s*(हूँ|हूं|हैं)?|पता\s*नहीं|शायद|पूछ\s*(के|कर|ता|ती|ूँगा)/u,
   /\byosi\w*|\b(apram|aprom|appuram|apuram)\s+(solren|solran|sollren|soldren|paakalam|pakalam)\b|\bpaa(k|kk)u?ren\b|\btheriyala\b|\b(kettu|kettutu|ketutu|kekkaren|ketkaren)\s+(solren|solran|sollren|soldren)\b|\bwait\s+pann\w*|கேட்டு\s*சொல்|யோசி|அப்புறம்\s*(சொல்|பார்)|பார்க்கிறேன்|தெரியல|தெரியவில்லை/iu,
 ];
+/** A bare "hmm" in any script ("hmmm", "ம்ம்", "हम्म"): thinking out loud, never a yes. */
+const BARE_HMM = /^(h+m+|hm+|ம்+|ம்ம்+|हम्म*्?|हम्म|हूँ+|उम्म*)[\s.!?…]*$/iu;
+
 export function isHedge(text: string): boolean {
-  return any(L(text), HEDGE);
+  return BARE_HMM.test(L(text)) || any(L(text), HEDGE);
 }
 
 /** A hedge that defers the decision ("baad mein bataunga", "let me think"), not just a "maybe" next to a choice. */

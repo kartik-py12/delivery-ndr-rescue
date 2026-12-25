@@ -281,6 +281,11 @@ export function arbitrate(u: Understanding, r: LlmUnderstanding, ctx: Arbitratio
     if (r.confirmation !== "none") notes.push("llm_confirmation_ignored");
   } else if (isBareConfirmation(u, ctx.text)) {
     if ((r.confirmation === "yes") !== u.yes || (r.confirmation === "no") !== u.no) notes.push("confirmation_rules_bare_token");
+  } else if (r.confirmation === "yes" && !u.yes && ctx.text.trim().split(/\s+/).length <= 2) {
+    // A one- or two-word reply the rules don't know as a yes ("ம்ம்", "acha?") never confirms a write
+    // on the model's word alone.
+    notes.push("llm_yes_short_unrecognised");
+    m.yes = false;
   } else if (r.confirmation === "yes") {
     m.yes = true;
     m.no = false;

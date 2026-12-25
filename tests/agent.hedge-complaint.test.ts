@@ -252,3 +252,23 @@ describe("corrections are not hedges", () => {
     expect(ports.writes).toHaveLength(0);
   });
 });
+
+describe("a bare 'hmm' in any script", () => {
+  it.each(["hmm", "hmmm", "ம்ம்", "हम्म"])("'%s' after a read-back writes nothing, even when the model says yes", async (h) => {
+    const ports = makePorts({
+      nluMode: "llm_first",
+      understand: (i) =>
+        i.maskedText === h ? llmUnderstanding({ intents: ["confirm_yes"], confirmation: "yes", confidence: 0.8 }) : llmUnderstanding({ intents: ["provide_slot"], day: { offset: 1, weekday: null, next_week: false, date_day: null, date_month: null }, slot: "morning", confidence: 0.9 }),
+    });
+    const { ports: p } = await chat("FUTURE_DELIVERY_REQUESTED", ["tomorrow morning", h], ports);
+    expect(p.writes).toHaveLength(0);
+  });
+  it("a short reply the model reads as yes but the rules don't know is not enough to write", async () => {
+    const ports = makePorts({
+      nluMode: "llm_first",
+      understand: (i) => (i.maskedText === "acha?" ? llmUnderstanding({ intents: ["confirm_yes"], confirmation: "yes", confidence: 0.7 }) : llmUnderstanding({ intents: ["want_prepaid"], wants_prepaid: true, confidence: 0.9 })),
+    });
+    const { ports: p } = await chat("COD_NOT_READY", ["online pay karunga", "acha?"], ports, "hinglish");
+    expect(p.writes).toHaveLength(0);
+  });
+});
