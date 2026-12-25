@@ -201,3 +201,28 @@ describe("PII never reaches the prompt", () => {
     for (const b of bodies) expect(leaks(b)).toEqual([]);
   });
 });
+
+describe("a named new choice beats a model yes to the old read-back", () => {
+  // Live, the model read "haan online kar deta hu, link bhej do" as a plain yes with no prepaid, so the
+  // waiting slot read-back was confirmed and a reattempt written. The customer asked for the link.
+  const model = (i: LlmUnderstandInput) =>
+    /online/i.test(i.maskedText)
+      ? llmUnderstanding({ intents: ["confirm_yes"], confirmation: "yes", confidence: 0.9 })
+      : /^haan$/i.test(i.maskedText.trim())
+        ? llmUnderstanding({ intents: ["confirm_yes"], confirmation: "yes", confidence: 0.9 })
+        : llmUnderstanding({ intents: ["provide_slot"], day: D(2), slot: "morning", confidence: 0.9 });
+
+  it("switches to prepaid when the rules hear 'online ... link bhej do' and the model does not", async () => {
+    const ports = makePorts({ understand: model });
+    const r = await run(makeCtx("COD_NOT_READY"), ["parso subah", "haan online kar deta hu, link bhej do", "haan"], ports);
+    expect(ports.writes).toEqual([expect.objectContaining({ type: "prepaid" })]);
+    expect(JSON.stringify(decisions(r))).toContain("prepaid:rules_new_choice");
+  });
+
+  it("a refused prepaid offer stays refused", async () => {
+    const ports = makePorts({ understand: () => llmUnderstanding({ intents: ["confirm_no"], confirmation: "no", confidence: 0.9 }) });
+    const r = await run(makeCtx("COD_NOT_READY"), ["online nahi karna, cash hi dunga"], ports);
+    expect(ports.writes.filter((w) => w.type === "prepaid")).toHaveLength(0);
+    expect(r.state.pending?.type).not.toBe("prepaid");
+  });
+});

@@ -252,6 +252,10 @@ export function arbitrate(u: Understanding, r: LlmUnderstanding, ctx: Arbitratio
   m.thanks = pick(r.intents.includes("thanks"), u.thanks);
   m.change = pick(r.changeRequest, u.change);
   m.prepaid = pick(r.wantsPrepaid, u.prepaid);
+  // The customer names prepaid ("online kar deta hu, link bhejo") while a slot read-back waits: the
+  // rules' reading is kept, so the model's plain "yes" can't confirm the old choice instead.
+  const prepaidNewChoice = !m.prepaid && u.prepaid && !!ctx.pending && ctx.pending !== "prepaid" && !r.refuses && !r.wantsReturn;
+  if (prepaidNewChoice) m.prepaid = true;
   // "Address change karna hai": the model says provide_address with no pieces yet. Keep the intent,
   // so the agent asks for the address instead of calling the message unclear.
   m.addressChange = pick(r.intents.includes("provide_address") || r.intents.includes("provide_pincode"), u.addressChange);
@@ -273,7 +277,7 @@ export function arbitrate(u: Understanding, r: LlmUnderstanding, ctx: Arbitratio
     ["prepaid", r.wantsPrepaid, u.prepaid, m.prepaid],
     ["refusal", r.neverOrdered || r.wantsReturn || r.refuses, !!u.refusal, !!m.refusal],
   ];
-  for (const [name, llm, rules, final] of flagNotes) if (llm !== rules) notes.push(`${name}:${final === llm ? "llm" : "rules"}`);
+  for (const [name, llm, rules, final] of flagNotes) if (llm !== rules) notes.push(`${name}:${final === llm ? "llm" : prepaidNewChoice && name === "prepaid" ? "rules_new_choice" : "rules"}`);
 
   // Yes / no.
   const canAnswer = ctx.pending !== null || YES_NO_QUESTIONS.includes(ctx.openQuestion);

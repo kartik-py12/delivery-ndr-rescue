@@ -658,7 +658,9 @@ async function handleConfirmation(t: Turn, u: Understanding, ports: AgentPorts, 
       return reattemptFlow(t, u, prefix);
     }
     if (strongRefusal) return startRto(t, u.refusal, prefix);
-    if (u.prepaid && !u.yes) return prepaidFlow(t, prefix);
+    // "Haan, online kar deta hu": the yes is for paying online, not for the slot waiting here. A
+    // prepaid read-back follows; nothing is written this turn.
+    if (u.prepaid) return prepaidFlow(t, prefix);
     if (u.yes && !u.no) return execute(t, ports, prefix);
     if (u.no || u.change) {
       s.pending = undefined;
