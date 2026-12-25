@@ -41,6 +41,14 @@ const Body = z.object({
   tx: z.boolean().default(false),
 });
 
+/** "5 ok" when every criterion passed, else the score, the failed criteria and the judge's reason. */
+function compactVerdict(g: GradeResult): string {
+  const v = g.verdict;
+  if (!v) return `error ${g.error ?? ""}`.trim();
+  const failed = (["acknowledges_feelings_when_needed", "correct_language_and_script", "no_promises", "clear_next_step", "natural"] as const).filter((k) => !v[k]);
+  return failed.length ? `${v.overall} FAIL ${failed.join(",")}: ${v.reason}` : `${v.overall} ok`;
+}
+
 function noStore(data: unknown, status = 200) {
   return Response.json(data, { status, headers: { "cache-control": "no-store" } });
 }
@@ -243,8 +251,8 @@ async function run(body: z.infer<typeof Body>, summary: boolean): Promise<Respon
           llmMs: r.llm.latenciesMs,
           ...(r.apologyOk !== undefined ? { reason: r.reason, split: r.split, script: r.script, apologyOk: r.apologyOk } : {}),
           ...(body.tx ? { transcript: r.transcript.map((l) => `${l.from === "bot" ? "B" : "C"}: ${l.text}`) } : {}),
-          ...(grades.has(r.id) ? { grade: grades.get(r.id)!.verdict, gradeError: grades.get(r.id)!.error } : {}),
-          ...(gradesGuided.has(r.id) ? { gradeGuided: gradesGuided.get(r.id)!.verdict } : {}),
+          ...(grades.has(r.id) ? { grade: compactVerdict(grades.get(r.id)!) } : {}),
+          ...(gradesGuided.has(r.id) ? { gradeGuided: compactVerdict(gradesGuided.get(r.id)!) } : {}),
         }))
       : ordered,
   });
