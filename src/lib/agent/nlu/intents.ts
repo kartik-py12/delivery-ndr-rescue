@@ -95,6 +95,10 @@ export function isDiscountAsk(text: string): boolean {
 
 // ---------- bot / human ----------
 const ASK_BOT: RegExp[] = [
+  // "Are you a girl?", "tum ladki ho?": answered as what it is, an automated assistant (no gender, no flirting).
+  /\b(are\s+you|r\s+u|you\s+are|u\s+r)\s+(a\s+)?(girl|boy|lady|woman|man|guy|female|male)\b|\b(ladki|ladka|aurat|mard)\s+(ho|hai|hain)\b/i,
+  /(लड़की|लड़का|औरत|आदमी)\s*(हो|हैं|है)\s*(क्या)?\s*\?|क्या\s*(आप|तुम)\s*(लड़की|लड़का|औरत)/u,
+  /பொண்ணா|பெண்ணா|ஆணா|பையனா/u,
   /\b(are you|r u|ru|is this|is it|am i (talking|chatting|speaking) (to|with)|you are|u r)\s+(an? |the )?(bot|robot|machine|ai|a\.i\.|human|real person|real human|person|computer|automated|chatbot|real)\b/i,
   /\b(bot|robot|machine|ai|chatbot|insaan|insan|human)\s+(ho|hai|h|hain|ho kya|hai kya)\b/i,
   /\bwho (is this|are you)\b/i,
@@ -221,6 +225,10 @@ export function isComplaint(text: string): boolean {
 
 // ---------- questions about the order itself ----------
 const ORDER_QUESTION: RegExp[] = [
+  // "Which one? I ordered like 3 things", "kaunsa wala? 2-3 cheezein mangayi hain": several parcels in transit.
+  /\b(which|what)\s+one\b.*\b(order(ed|s)?|parcels?|things|items|packages?)\b|\b(i\s+(have\s+)?ordered|i\s+have)\s+(like\s+)?(\d|two|three|four|many|multiple|several|a\s+lot\s+of)\b.*\b(things|items|orders|parcels|packages|stuff)\b|\b(many|multiple|several)\s+(orders|parcels|packages)\b/i,
+  /\b(kaunsa|konsa|kaun\s*sa|kon\s*sa)\s+wala\b|\b(\d|do|teen|char|kai)(\s*-\s*\d)?\s+(cheez\w*|saman|samaan|order|parcel)\w*\s+(mangay\w*|mangwa\w*|order\s+ki\w*)/i,
+  /कौन\s*सा\s*वाला|(तीन|दो|चार|कई|\d)\s*(चीज़ें|चीजें|सामान|ऑर्डर|पार्सल)\s*(मंगा|ऑर्डर)/u,
   /\b(what|which)\s+(did i order|product|item|order|parcel|package|thing|brand)\b|\bwhat (is|was) (it|in it|inside|the (order|parcel|product))\b|\bhow much\b(?!\s+time)|\b(order|awb|tracking)\s*(id|number|no)\b|\bwhat('s| is) the (amount|price|total)\b|\bi forgot (what|which)\b/i,
   /\b(kaun\s*sa|kaunsa|konsa|kon sa)\s+(order|saman|samaan|product|item|parcel)\b|\bkya\s+(order|mangaya|mangwaya|manga)\s*(tha|thi|hai)?\b|\b(order|parcel)\s+(kya|kaunsa)\s+(tha|hai)\b|\bkitn(e|a|i)\s+(ka|ki|ke|paise|rupaye|rupees|amount)\b|\bamount\s+kitna\b|\bkitna\s+(dena|pay|amount)\b/i,
   /कौन\s*सा\s*(ऑर्डर|आर्डर|सामान|पार्सल)|क्या\s*(ऑर्डर|आर्डर|मंगाया)|कितने\s*(का|की|के|पैसे|रुपये)|कितना\s*(देना|पैसा)/u,

@@ -57,3 +57,14 @@ describe("'nobody was home' explains a miss; it does not blame anyone", () => {
     expect(nlu("we were home all day").complaint).toBe(true);
   });
 });
+
+describe("side questions real callers ask", () => {
+  const nlu = (t: string) => understand(t, { openQuestion: "slot", goal: null });
+  it.each(["Which one? I ordered like 3 things this week.", "which parcel? I have many orders coming", "Kaunsa wala? Maine 2-3 cheezein mangayi hain", "कौन सा वाला? मैंने तीन चीज़ें मंगाई थीं"])("'%s' asks which order", (t) => {
+    expect(nlu(t).orderQuestion).toBe(true);
+    expect(nlu(t).offTopic).toBe(false);
+  });
+  it.each(["Are you a girl? Your voice is so sweet.", "are you a boy or a girl?", "Tum ladki ho kya?", "क्या आप लड़की हैं?", "நீங்க பொண்ணா?"])("'%s' gets the automated-assistant answer", (t) => {
+    expect(nlu(t).askBot).toBe(true);
+  });
+});
