@@ -81,7 +81,7 @@ describe("conductor: Hindi and Tamil address read-backs", () => {
     ports.converse = scripted([
       say("पुष्टि कर लें: <ADDR_1>, <ADDR_2>, <ADDR_3>, Government school के पास, Patna 800012। क्या यह सही है?", action),
       // The model reads the same address back again instead of confirming, with nothing to say.
-      () => say("", { ...action, line1: "<ADDR_1>" }),
+      () => say("", action),
     ]);
     const first = "पता गलत है। Plot 9, Lane 4, Shivaji Colony, Government school के पास, पिनकोड 800012";
     const r1 = await conductorTurn({ ...ctx, history: [] }, st, first, ports);
@@ -91,5 +91,52 @@ describe("conductor: Hindi and Tamil address read-backs", () => {
     const r2 = await conductorTurn({ ...ctx, history }, r1.state, "हाँ, सही है", ports);
     expect(ports.writes).toHaveLength(1);
     expect(r2.decisions.map((d) => d.type)).toContain("same_change_taken_as_yes");
+  });
+});
+
+describe("conductor: the same placeholders on every turn", () => {
+  it("the model copying the first turn's address tags on the next turn still finds them (held-out CONV164)", async () => {
+    const ctx = { ...makeCtx("ADDRESS_ISSUE"), currentAddress: { line1: "12 Old Road", city: "Pune", pincode: "411001" } };
+    const st = { ...startConversation(ctx).state, engine: "conductor" as const };
+    const ports = makePorts();
+    const action = { kind: "propose_address" as const, line1: "<ADDR_1>, <ADDR_2>, <ADDR_3>", landmark: "SBI ATM", city: "Pune", pincode: "<PIN_1>" };
+    const seen: string[] = [];
+    ports.converse = scripted([
+      (i) => {
+        seen.push(i.messages.map((m) => m.content).join("\n"));
+        return say("Got it: <ADDR_1>, <ADDR_2>, <ADDR_3>, near SBI ATM, Pune <PIN_1>. Shall I update your address to this?", action);
+      },
+      (i) => {
+        seen.push(i.messages.map((m) => m.content).join("\n"));
+        // On "Yes, correct" the model proposes the same address again with the tags it saw before.
+        return say("Updating it now.", action);
+      },
+    ]);
+    const first = "House no is missing. Full address: Flat 302, Shanti Apartments, Sector 21, landmark SBI ATM, 411021";
+    const r1 = await conductorTurn({ ...ctx, history: [] }, st, first, ports);
+    const history = [{ from: "customer" as const, text: first }, ...r1.replies.map((text) => ({ from: "agent" as const, text }))];
+    const r2 = await conductorTurn({ ...ctx, history }, r1.state, "Yes, correct", ports);
+    expect(seen[1]).toContain("<ADDR_1>, <ADDR_2>, <ADDR_3>, landmark SBI ATM, <PIN_1>");
+    expect(r2.decisions.map((d) => d.detail.verdict)).not.toContain("reply_bad_placeholder");
+    expect(ports.writes).toEqual([expect.objectContaining({ type: "address_update", line1: "Flat 302, Shanti Apartments, Sector 21", pincode: "411021" })]);
+  });
+});
+
+describe("conductor: a refusal with no line of its own", () => {
+  it("reads the open change back again instead of handing a 'yes, correct' to the desk", async () => {
+    const ctx = { ...makeCtx("ADDRESS_ISSUE"), currentAddress: { line1: "12 Old Road", city: "Pune", pincode: "411001" } };
+    const st = { ...startConversation(ctx).state, engine: "conductor" as const };
+    const ports = makePorts();
+    const ok = { kind: "propose_address" as const, line1: "<ADDR_1>, <ADDR_2>, <ADDR_3>", landmark: "SBI ATM", city: "Pune", pincode: "<PIN_1>" };
+    const bad = { ...ok, line1: "<ADDR_9>" };
+    ports.converse = scripted([say("Got it: <ADDR_1>, <ADDR_2>, <ADDR_3>, near SBI ATM, Pune <PIN_1>. Shall I update it?", ok), say("Updating.", bad), say("Updating.", bad)]);
+    const first = "Flat 302, Shanti Apartments, Sector 21, landmark SBI ATM, 411021";
+    const r1 = await conductorTurn({ ...ctx, history: [] }, st, first, ports);
+    const history = [{ from: "customer" as const, text: first }, ...r1.replies.map((text) => ({ from: "agent" as const, text }))];
+    const r2 = await conductorTurn({ ...ctx, history }, r1.state, "Yes, correct", ports);
+    expect(r2.handoff).toBeUndefined();
+    expect(r2.state.readBackLive).toBe(true);
+    expect(r2.replies.join(" ")).toMatch(/411021/);
+    expect(ports.writes).toHaveLength(0);
   });
 });

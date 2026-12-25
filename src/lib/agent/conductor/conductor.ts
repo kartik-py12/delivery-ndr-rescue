@@ -146,10 +146,16 @@ export class ConversationMasker {
 }
 
 function maskerFor(ctx: AgentContext, s: AgentState): ConversationMasker {
+  // The new address is known piece by piece ("Flat 302", "Shanti Apartments", "Sector 21"), the way
+  // the masker split it when the customer first typed it, so every turn gives each piece the same
+  // placeholder. Known as one whole line, a later turn masked it as one tag and the model, copying the
+  // pieces it had seen before, wrote tags that no longer existed (held-out CONV164). Landmarks stay
+  // readable, as on the first turn.
+  const pieces = (line?: string | null) => (line ? line.split(/\s*,\s*/) : []);
   const lines = [ctx.currentAddress.line1];
   const p = s.pending;
-  if (p?.type === "address_update") lines.push(p.line1, p.landmark ?? "");
-  if (s.draft.line1) lines.push(s.draft.line1);
+  if (p?.type === "address_update") lines.push(...pieces(p.line1));
+  lines.push(...pieces(s.draft.line1));
   return new ConversationMasker({
     names: [ctx.customerFirstName].filter((x) => !!x && x.trim().length >= 2),
     addressLines: lines.filter((x) => !!x && x.trim().length >= 3),
@@ -505,8 +511,10 @@ class ConductorTurn {
   /** Says the guard's fallback for a refusal that the retry did not fix. */
   sayFallback(v: Extract<GuardVerdict, { ok: false }>, g: GuardContext): void {
     const s = this.s;
-    const text = v.fallback || T.handoffGeneric(s.lang, this.p.ops);
     const readBack = s.pending && !s.writeDone ? this.guard.readBackText(g, s.pending, s.lang) : null;
+    // A refusal with no line of its own (a bad placeholder) keeps the change open: read it back again
+    // rather than pass a customer who only said "yes, correct" to the desk.
+    const text = v.fallback || readBack || T.handoffGeneric(s.lang, this.p.ops);
     s.readBackLive = !!readBack && text.includes(readBack);
     if (!s.writeDone) {
       s.phase = s.pending ? "awaiting_confirmation" : "collecting";
