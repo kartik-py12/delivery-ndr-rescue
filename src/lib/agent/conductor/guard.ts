@@ -272,7 +272,7 @@ const startsWithAny = (tok: string, list: string[]) => list.some((p) => tok.star
 // yes still needs a fresh read. A bare number in a remark ("he left in 10 seconds") is not a detail.
 const TURN_BACK = set(`
   no nope nah not nahi nahin nhi na mat wait actually cancel stop but hold
-  नहीं नही ना न मत रुको लेकिन पर
+  नहीं नही ना न मत रुको लेकिन
   illa illai venam vendam வேண்டாம் வேணாம் இல்லை இல்ல ஆனா
 `);
 
@@ -285,7 +285,7 @@ export function yesReading(text: string, allow: Allow = NO_ALLOW): YesWhy {
     const toks = tokens(rest.toLowerCase().normalize("NFC"));
     if (!toks.length) continue;
     if (TURN_BACK.has(toks[0])) return whole;
-    if (toks.some((x) => DETAIL_WORDS.has(x) || CONDITION_WORDS.has(x) || QUESTION_WORDS.has(x) || YES_WORDS.has(x) || FOREIGN_WORDS.has(x) || /\d{6}/.test(normalizeDigits(x)))) return whole;
+    if (toks.some((x) => !allow.words.has(x) && (DETAIL_WORDS.has(x) || CONDITION_WORDS.has(x) || QUESTION_WORDS.has(x) || YES_WORDS.has(x) || FOREIGN_WORDS.has(x) || /\d{6}/.test(normalizeDigits(x))))) return whole;
   }
   return "yes";
 }
@@ -340,7 +340,11 @@ function yesReadingOne(text: string, allow: Allow = NO_ALLOW): YesWhy {
   // A yes buried in a sentence about something else ("okay so the thing is I'm out of town",
   // "alright... I was in a meeting") is a filler word, not an answer: a few other words are fine
   // ("okay, I'll be there"), more than the yes itself carries are not.
-  if (others > Math.min(3, yes + 1)) return "noise";
+  // A strong yes ("yes, book it ...", "हाँ ... ठीक है", "go ahead") may come with a long, friendly
+  // explanation ("my neighbour will collect it and pay the cash"): the persona simulator's customers
+  // were read back to again and again for that, which sounds like a machine that isn't listening.
+  const cap = yes >= 2 ? 12 : Math.min(3, yes + 1);
+  if (others > cap) return "noise";
   return "yes";
 }
 
@@ -396,7 +400,7 @@ function allowFor(now: Date, p: PendingAction): Allow {
         words.push(...RELATIVE_WORDS[off]);
         addTa(RELATIVE_WORDS[off]);
       }
-      words.push(String(d.day), `${d.day}th`, `${d.day}st`, `${d.day}nd`, `${d.day}rd`, "cash", "cod", "नकद", "कैश");
+      words.push(String(d.day), `${d.day}th`, `${d.day}st`, `${d.day}nd`, `${d.day}rd`, "cash", "cod", "नकद", "कैश", "pay", "paying", "payment", "पेमेंट", "rupees", "rs", "रुपये");
       break;
     }
     case "prepaid":
@@ -549,7 +553,9 @@ function checkConfirm(g: GuardContext): GuardVerdict {
     return refuse(
       "not_a_clear_yes",
       `The customer's message is not a clear yes to the read-back of ${describePending(ctx.now, p)}: ${YES_FEEDBACK[why]}. Do not confirm. Answer or acknowledge what they said; if they changed something, propose the new change; otherwise read it back again and wait for a clear yes.`,
-      T.unclear(lang, rb),
+      // "Sorry, I didn't get that" only when we really didn't (noise, another language); after a
+      // question or an added detail it reads as not listening, so the read-back is said plainly.
+      why === "foreign" || why === "no_yes_word" || why === "noise" || why === "empty" ? T.unclear(lang, rb) : rb,
     );
   return { ok: true };
 }

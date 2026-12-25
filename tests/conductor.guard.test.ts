@@ -792,3 +792,25 @@ describe("isClearYes: a yes followed by a separate remark", () => {
     expect(isClearYes(t)).toBe(false);
   });
 });
+
+describe("isClearYesFor: natural long yeses from the persona simulator (25 Dec)", () => {
+  const FRI = new Date("2026-12-25T16:16:00.000Z");
+  const satEve = { type: "reattempt" as const, date: "2026-12-26", slot: "evening" as const, dayOffset: 1 };
+  const mon = new Date("2026-12-28T05:00:00.000Z");
+  const wedMor = { type: "reattempt" as const, date: "2026-12-30", slot: "morning" as const, dayOffset: 2 };
+  it("'Yes, book it for Saturday evening, my neighbour will collect it and pay the three ninety nine cash.' is a yes", () => {
+    expect(isClearYesFor("Yes, book it for Saturday evening, my neighbour will collect it and pay the three ninety nine cash.", FRI, satEve)).toBe(true);
+  });
+  it("'हाँ बेटा, परसों सुबह ठीक है। बुधवार को मेरा बेटा घर पर रहेगा।' is a yes to Wednesday morning", () => {
+    expect(isClearYesFor("हाँ बेटा, परसों सुबह ठीक है। बुधवार को मेरा बेटा घर पर रहेगा।", mon, wedMor)).toBe(true);
+  });
+  it("a yes with a question about the booking is not (the agent answers first)", () => {
+    expect(isClearYesFor("Yes please, Saturday evening works, my neighbour will take it. Cash on delivery, right, three ninety nine?", FRI, satEve)).toBe(false);
+  });
+  it("a long yes that names another slot is not", () => {
+    expect(isClearYesFor("Yes, book it for Saturday morning, my neighbour will collect it.", FRI, satEve)).toBe(false);
+  });
+  it("'okay so the thing is I'm out of town till Wednesday' is still not a yes", () => {
+    expect(isClearYesFor("okay so the thing is I'm out of town till Wednesday", FRI, satEve)).toBe(false);
+  });
+});

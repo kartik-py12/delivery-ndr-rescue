@@ -22,4 +22,7 @@ describe("conductor reply language is decided in code", () => {
   it("Tamil script moves to Tamil", () => {
     expect(turnLanguage("en", "நாளைக்கு காலையில கொண்டு வாங்க", null)).toBe("ta");
   });
+  it("English with a Hindi word or two stays English (persona p06)", () => {
+    expect(turnLanguage("en", "Theek hai, that sounds fine. Book it for tomorrow afternoon, 12 to 4 PM.", "Okay, and it's cash on delivery only, right?")).toBe("en");
+  });
 });
