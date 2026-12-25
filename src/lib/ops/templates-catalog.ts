@@ -2,6 +2,7 @@
 // Defaults are rendered by calling the agent's own template functions with placeholder tokens
 // ({name}, {day}…), so the editor starts from the exact wording the agent sends today.
 import * as T from "@/lib/agent/templates";
+import { dayInfo } from "@/lib/agent/time";
 import { applyTone, type Persona, type SlotMenu } from "@/lib/agent/templates";
 import { TEMPLATE_KEYS, type TemplateKey } from "@/lib/agent/overrides";
 import type { Lang, Tone } from "@/lib/brands/config";
@@ -79,19 +80,17 @@ export function requiredPlaceholders(): Record<string, Placeholder[]> {
   return Object.fromEntries(templateCatalog().map((t) => [t.key, t.required]));
 }
 
-/** Sample values for the live preview, localised where the real value would be. */
-export function previewSamples(lang: Lang, brand: { displayName: string; opsContact: string }): Record<Placeholder, string> {
-  const day: Record<Lang, string> = {
-    en: "Friday, 25 Dec (tomorrow)",
-    hinglish: "Friday, 25 Dec (kal)",
-    hi: "शुक्रवार, 25 दिसंबर (कल)",
-    ta: "25 டிசம்பர், வெள்ளி (நாளை)",
-  };
+/** Sample values for the live preview, localised where the real value would be. The day is the
+ *  real next delivery day (tomorrow, or the day after when tomorrow is a Sunday), so the preview
+ *  never shows a date that is already wrong. */
+export function previewSamples(lang: Lang, brand: { displayName: string; opsContact: string }, now: Date = new Date()): Record<Placeholder, string> {
+  const offset = dayInfo(now, 1).weekday === 0 ? 2 : 1;
+  const day = T.dayLabel(now, offset, lang);
   return {
     name: lang === "ta" ? "கவியா" : lang === "hi" ? "प्रिया" : "Priya",
     brand: brand.displayName,
     item: "oversized tee",
-    day: day[lang],
+    day,
     slot: T.slotLabel("evening", lang),
     amount: "649",
     ops: brand.opsContact,

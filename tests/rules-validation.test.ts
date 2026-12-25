@@ -115,3 +115,14 @@ describe("diffConfigs", () => {
     expect(diffConfigs(base(), base())).toEqual([]);
   });
 });
+
+describe("template preview sample day", () => {
+  it("is the real next delivery day, never a fixed date that reads as wrong on the day itself", async () => {
+    const { previewSamples } = await import("@/lib/ops/templates-catalog");
+    const brand = { displayName: "B", opsContact: "o" };
+    // Fri 25 Dec 2026, 14:00 IST: tomorrow is Saturday 26 Dec.
+    expect(previewSamples("en", brand, new Date("2026-12-25T08:30:00Z")).day).toBe("Saturday, 26 Dec (tomorrow)");
+    // Sat 26 Dec: tomorrow is Sunday (no deliveries), so the sample is Monday 28 Dec.
+    expect(previewSamples("hinglish", brand, new Date("2026-12-26T08:30:00Z")).day).toBe("Monday, 28 Dec (parso)");
+  });
+});
