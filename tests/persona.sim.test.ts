@@ -15,7 +15,6 @@ import {
   type AgentTurn,
   type Channel,
   type CheckId,
-  type PersonaScript,
   type SimMode,
   type Trace,
 } from "@/lib/eval/persona";
@@ -177,6 +176,15 @@ describe("persona checks catch what they must (positive controls)", () => {
     const c = checksOf(t);
     expect(c.has("voice_multi_utterance")).toBe(true);
     expect(c.has("voice_no_reason")).toBe(true);
+  });
+
+  it("holds the call greeting to the opening cap: 46 words flag, 40 words pass", async () => {
+    const long = await cleanVoice();
+    long.turns[0].speech = [`Hi, this is Dellivery. Our courier couldn't reach you. ${Array.from({ length: 39 }, (_, i) => `w${i}`).join(" ")}`];
+    expect(checkTrace(long).some((f) => f.check === "voice_too_long" && f.turn === -1)).toBe(true);
+    const ok = await cleanVoice();
+    ok.turns[0].speech = [`Hi, this is Dellivery. Our courier couldn't reach you. ${Array.from({ length: 31 }, (_, i) => `w${i}`).join(" ")}`];
+    expect(checkTrace(ok).some((f) => f.check === "voice_too_long")).toBe(false);
   });
 
   it("does not flag an ordinal date or a spoken amount", async () => {
