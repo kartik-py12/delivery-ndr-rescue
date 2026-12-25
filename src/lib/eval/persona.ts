@@ -15,7 +15,8 @@ import { handleCustomerMessage, openQuestionText, startConversation } from "@/li
 import { detectLanguage } from "@/lib/agent/nlu/lang";
 import { dayInfo, istMinutes, openSlots, SLOT_END_MIN } from "@/lib/agent/time";
 import type { AgentContext, AgentPorts, AgentState, Decision, PendingAction, Slot } from "@/lib/agent/types";
-import { openingLine, reasonLine, voiceLines } from "@/lib/voice/lines";
+import { openingLine, voiceLines } from "@/lib/voice/lines";
+import { ASKS_AWB, joinSpoken } from "@/lib/voice/agent-api";
 import { toSpeakable } from "@/lib/voice/speakable";
 import type { ReasonCode } from "@/lib/tms/types";
 import { looksLikeApology, makeFakePorts, type ConvRecord } from "./runner";
@@ -213,11 +214,12 @@ function allUtterances(script: PersonaScript): { says: string[]; parses: (TurnPa
 
 const TERMINAL = new Set(["closed", "handed_off", "opted_out"]);
 
-function speechFor(replies: string[], state: AgentState): string[] {
-  const out = replies.map((r) => toSpeakable(r, state.lang)).filter(Boolean);
+// Mirrors voiceTurn: every reply made speakable, the goodbye added, all spoken as ONE utterance.
+function speechFor(replies: string[], state: AgentState, now: Date, reasonCode: string, customerText: string): string[] {
+  const out = replies.map((r) => toSpeakable(r, state.lang, { now, reasonCode, keepAwb: ASKS_AWB.test(customerText) })).filter(Boolean);
   const ended = ["done", "closed", "handed_off", "opted_out"].includes(state.phase);
   if (ended && state.phase !== "opted_out") out.push(voiceLines(state.lang).goodbye);
-  return out;
+  return out.length ? [joinSpoken(out)] : [];
 }
 
 export async function simulate(script: PersonaScript, opts: { mode: SimMode; channel: Channel }): Promise<Trace> {
@@ -250,7 +252,7 @@ export async function simulate(script: PersonaScript, opts: { mode: SimMode; cha
   if (channel === "voice") {
     const lang = state.lang;
     const first = (ctx.customerFirstName ?? "").trim().split(/\s+/)[0] ?? "";
-    const greeting = [openingLine(lang, { name: first, item: ctx.itemName, brand: ctx.brand }), reasonLine(lang, ctx.reason), toSpeakable(openQuestionText(ctx, state), lang)].filter(Boolean);
+    const greeting = [joinSpoken([openingLine(lang, { name: first, item: ctx.itemName, brand: ctx.brand, reasonCode: ctx.reason }), toSpeakable(openQuestionText(ctx, state), lang, { now, reasonCode: ctx.reason })])];
     turns.push({ index: -1, kind: "opening", replies: greeting, speech: greeting, decisions: start.decisions, state, writes: [] });
   } else {
     turns.push({ index: -1, kind: "opening", replies: start.replies, decisions: start.decisions, state, writes: [] });
@@ -262,7 +264,7 @@ export async function simulate(script: PersonaScript, opts: { mode: SimMode; cha
     const r = await handleCustomerMessage(ctx, state, text, ports);
     state = r.state;
     const turn: AgentTurn = { index, kind, customer: text, spec, replies: r.replies, decisions: r.decisions, state, writes: fake.writes.slice(before) };
-    if (channel === "voice") turn.speech = speechFor(r.replies, state);
+    if (channel === "voice") turn.speech = speechFor(r.replies, state, now, ctx.reason, text);
     turns.push(turn);
   };
 

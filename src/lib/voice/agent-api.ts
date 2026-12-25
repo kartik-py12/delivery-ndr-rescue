@@ -13,7 +13,7 @@ import { VoiceError } from "./session";
 const ORDER_WORD: Record<Lang, string> = { en: "order", hinglish: "order", hi: "ऑर्डर", ta: "ஆர்டர்" };
 
 /** The customer asked for the tracking number: only then is the AWB read out on a call. */
-const ASKS_AWB = /\b(awb|tracking|track(?:ing)?\s*(?:no|number|id)|consignment)\b|ट्रैकिंग|எண்/i;
+export const ASKS_AWB = /\b(awb|tracking|track(?:ing)?\s*(?:no|number|id)|consignment)\b|ट्रैकिंग|எண்/i;
 
 /**
  * A turn's replies as ONE utterance. Two say() calls left a gap between "I'm sorry..." and the
