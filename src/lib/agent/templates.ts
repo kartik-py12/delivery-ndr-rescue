@@ -1147,6 +1147,23 @@ export function whyContactAgain(p: Persona, reason: string): string {
   return f[p.lang](p.item);
 }
 
+/**
+ * "Will the courier call me before coming?": the courier has the customer's number (it's on the
+ * shipment), but whether they ring first isn't ours to promise.
+ */
+export function courierCallAnswer(lang: Lang): string {
+  switch (lang) {
+    case "en":
+      return "The courier has your number, but I can't promise they'll call before coming, so please keep your phone handy.";
+    case "hinglish":
+      return "Courier ke paas aapka number hai, par pehle call ka vaada nahi kar sakte, toh phone paas rakhiyega.";
+    case "hi":
+      return "कूरियर के पास आपका नंबर है, पर पहले कॉल का वादा नहीं कर सकते, तो फ़ोन पास रखिएगा।";
+    case "ta":
+      return "கூரியரிடம் உங்கள் எண் உள்ளது, ஆனால் வருவதற்கு முன் அழைப்பார் என்று உறுதியளிக்க முடியாது, அதனால் போனை அருகில் வைத்திருங்கள்.";
+  }
+}
+
 // ---------------- earliest slot, excuses, frustration ----------------
 
 /** "As soon as possible": the earliest bookable slot, as a read-back that waits for a yes. */

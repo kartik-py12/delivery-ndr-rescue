@@ -206,7 +206,7 @@ function intentsOf(u: Understanding): Intent[] {
   if (u.hedge) out.push("hedge");
   if (u.complaint) out.push("complaint");
   if (u.orderQuestion) out.push("order_question");
-  return out.length || u.hubPickup || u.whyContact || u.excuse || u.asap ? out : ["unclear"];
+  return out.length || u.hubPickup || u.whyContact || u.courierCall || u.excuse || u.asap ? out : ["unclear"];
 }
 
 const EN_FUNCTION_WORDS = new Set(
@@ -280,8 +280,8 @@ export function arbitrate(u: Understanding, r: LlmUnderstanding, ctx: Arbitratio
   if (m.orderQuestion && m.offTopic && !r.offTopic) m.offTopic = false;
   // "Can I pick it up from your hub?" is a question about the delivery, answered honestly: not
   // off-topic, and not a request for a person unless the rules also heard one.
-  if (u.hubPickup || u.whyContact) {
-    if (m.offTopic || (m.askHuman && !u.askHuman)) notes.push(u.whyContact ? "why_contact_answered" : "hub_pickup_not_handoff");
+  if (u.hubPickup || u.whyContact || u.courierCall) {
+    if (m.offTopic || (m.askHuman && !u.askHuman)) notes.push(u.whyContact ? "why_contact_answered" : u.courierCall ? "courier_call_answered" : "hub_pickup_not_handoff");
     m.offTopic = false;
     m.askHuman = u.askHuman;
   }

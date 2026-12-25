@@ -23,6 +23,8 @@ import {
   isOrderQuestion,
   isHubPickup,
   isWhyContact,
+  isCourierCallQuestion,
+  justDeliver,
   isStatusQuestion,
   isThanks,
   looksLikeQuestion,
@@ -77,6 +79,8 @@ export interface Understanding {
   hubPickup?: boolean;
   /** "Why are you calling? What's this about?": answered with who we are and why we got in touch. */
   whyContact?: boolean;
+  /** "Will the courier call me before coming?": answered honestly (no promise), then carry on. */
+  courierCall?: boolean;
   /** Blames the courier or the service ("delivery wale ka phone hi nahi aya"): apologise first. */
   complaint: boolean;
   /** Explains why they missed the courier ("I was in a meeting, couldn't pick up"): not a complaint, not a no. */
@@ -132,7 +136,7 @@ export function understand(text: string, ctx: NluContext): Understanding {
   const complaint = isComplaint(t);
   const excuse = !complaint && isExcuse(t);
   // An address flow has no use for "ASAP" ("nearest landmark"), and a hedge ("I'll tell you asap") is not a choice.
-  const asap = !addressy && !inAddressFlow && !hedge && isAsap(t);
+  const asap = !addressy && !inAddressFlow && !hedge && (isAsap(t) || (justDeliver(t) && !yn.yes));
   // A complaint is a story, not an answer: the "nahi" in "phone hi nahi aya" is not a no, and a
   // "kya baat hui?" is not small talk. A short "no" next to a complaint still counts.
   const storyWords = latinTokens(t).length + (t.match(/[\u0900-\u0BFF]+/gu) ?? []).length;
@@ -174,6 +178,7 @@ export function understand(text: string, ctx: NluContext): Understanding {
     orderQuestion: isOrderQuestion(t),
     hubPickup: isHubPickup(t),
     whyContact: isWhyContact(t),
+    courierCall: isCourierCallQuestion(t),
     intents: [],
     confidence: 0,
   };
@@ -210,14 +215,14 @@ export function understand(text: string, ctx: NluContext): Understanding {
     const i = intents.indexOf("off_topic");
     if (i >= 0) intents.splice(i, 1);
   }
-  if (u.hubPickup || u.whyContact || excuse || asap) {
+  if (u.hubPickup || u.whyContact || u.courierCall || excuse || asap) {
     u.offTopic = false;
     const i = intents.indexOf("off_topic");
     if (i >= 0) intents.splice(i, 1);
   }
   if (u.hedge) intents.push("hedge");
   if (u.complaint) intents.push("complaint");
-  const answered = u.hubPickup || u.whyContact || excuse || asap;
+  const answered = u.hubPickup || u.whyContact || u.courierCall || excuse || asap;
   if (intents.length === 0 && !answered && looksLikeQuestion(t)) {
     u.offTopic = true;
     intents.push("off_topic");

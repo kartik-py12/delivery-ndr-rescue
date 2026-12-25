@@ -97,6 +97,8 @@ export interface AgentState {
   abuseTurns?: number;
   /** "Why are you calling?" was already answered once (a second ask gets other words). */
   whyAnswered?: boolean;
+  /** How many times "why are you calling?" was answered: the answers alternate, so no turn repeats the last. */
+  whyCount?: number;
   /** The customer said no to the earliest slot: a repeated day question doesn't offer it again. */
   earliestDeclined?: boolean;
   /** Short hash of the last question asked, so the next turn never asks it again word for word (no text, no PII). */

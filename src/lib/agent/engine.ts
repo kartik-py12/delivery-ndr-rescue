@@ -1314,9 +1314,16 @@ async function runTurn(ctx: AgentContext, state: AgentState, text: string, ports
   // "Why are you calling? What's this about?": who we are and why we got in touch, then carry on.
   // Asked again, the answer says the same facts in other words.
   if (u.whyContact) {
-    t.decide("why_contact_answered", { again: !!s.whyAnswered });
-    prefix.push(whoAndWhy ? T.whoAndWhy(t.p, ctx.reason) : s.whyAnswered ? T.whyContactAgain(t.p, ctx.reason) : T.whyContact(t.p, ctx.reason));
+    const n = s.whyCount ?? (s.whyAnswered ? 1 : 0);
+    t.decide("why_contact_answered", { again: n > 0 });
+    prefix.push(whoAndWhy ? T.whoAndWhy(t.p, ctx.reason) : n % 2 === 1 ? T.whyContactAgain(t.p, ctx.reason) : T.whyContact(t.p, ctx.reason));
     s.whyAnswered = true;
+    s.whyCount = n + 1;
+  }
+  // "Will the courier call me first?": what we know (they have the number), never a promise.
+  if (u.courierCall) {
+    t.decide("courier_call_answered", {});
+    prefix.push(T.courierCallAnswer(t.lang));
   }
   // "Which order was it? How much?": answer from the shipment, then carry on.
   if (u.orderQuestion && !u.whyContact) {

@@ -113,9 +113,25 @@ const ASK_HUMAN: RegExp[] = [
   /(इंसान|एजेंट|किसी|आदमी|व्यक्ति)\s*से\s*बात|कॉल\s*(करो|कीजिए|करें)|फ़ोन\s*(करो|कीजिए)/u,
   /மனிதரிடம்|ஏஜென்ட்|யாரிடமாவது\s*பேச|கால்\s*(பண்ணுங்க|செய்யுங்கள்)|அழையுங்கள்/u,
 ];
+// "Will the courier call me before coming?", "courier aane se pehle call karega na?": a question about
+// the next attempt, answered honestly; not an ask to talk to a person.
+const COURIER_CALL: RegExp[] = [
+  /\b(?:will|would|does|do|can|could|should|is)\s+(?:the\s+|your\s+)?(?:courier|delivery\s*(?:guy|boy|person|man|agent|executive|partner)|rider|driver|he|she|they|someone|somebody)\s+(?:going\s+to\s+|be\s+)?(?:call|phone|ring|calling)\b/i,
+  /\b(?:courier|delivery\s*(?:guy|boy|person))\s+(?:should|must|please|will|can)\s+call\b|\bcall\s+(?:me\s+)?(?:before|first\s+before)\s+(?:coming|delivering|delivery|arriving|he\s+comes|they\s+come)\b/i,
+  /\b(?:aane|aate)\s+se\s+pehle\s+(?:call|phone)\b|\b(?:courier|delivery\s*(?:wala|vala|boy|guy)|banda)\b.*\b(?:call|phone)\s+(?:karega|karenge|karegi|kar\s+lega|kar\s+lenge|karta|karte)\b/i,
+  /आने\s*से\s*पहले\s*(?:कॉल|फ़ोन|फोन)|(?:कूरियर|डिलीवरी\s*वाला).*(?:कॉल|फ़ोन|फोन)\s*(?:करेगा|करेंगे|करेगी)/u,
+  /வருவதற்கு\s*முன்\S*\s*(?:கால்|போன்)|(?:கூரியர்|டெலிவரி)\S*.*(?:கால்|போன்)\s*(?:பண்ணுவாரா|பண்ணுவாங்களா|செய்வாரா|பண்ணுவாங்க)/u,
+];
+
+export function isCourierCallQuestion(text: string): boolean {
+  return any(L(text), COURIER_CALL);
+}
+
 export function isAskHuman(text: string): boolean {
   const t = L(text);
   if (!any(t, ASK_HUMAN)) return false;
+  // "Will the courier call me?": only an explicit ask for a person counts.
+  if (isCourierCallQuestion(t)) return any(t, [ASK_HUMAN[0], ASK_HUMAN[1], ASK_HUMAN[3]]);
   // "you didn't even call me": in a complaint, only an explicit ask for a person counts.
   if (isComplaint(t)) return any(t, [ASK_HUMAN[0], ASK_HUMAN[1], ASK_HUMAN[3], ASK_HUMAN[4], ASK_HUMAN[5]]) && !/\b(didn'?t|did not|never|not even|nobody|no one)\s+(even\s+)?(call|phone)/i.test(t);
   return true;
@@ -213,6 +229,8 @@ const ORDER_QUESTION: RegExp[] = [
 // "Why are you calling?", "why do you need to come?", "what's this about?", "who is this?":
 // answered with who we are, why we got in touch and what we can do, from the shipment.
 const WHY_CONTACT: RegExp[] = [
+  // "why you are not delivering it and calling me", "why aren't you just delivering it?", "why do I need to tell you a day?"
+  /\bwhy\s+(?:are\s+)?(?:you|u)\s+(?:are\s+)?(?:not\s+(?:just\s+)?deliver\w*|calling)\b|\bwhy\s+(?:aren'?t|are\s+not|don'?t|do\s+not|didn'?t|did\s+not|can'?t|cannot)\s+(?:you|u|they)\s+(?:just\s+)?(?:deliver|bring|send|drop)\w*|\bwhy\s+(?:do|should|would|must)\s+i\s+(?:need\s+to\s+|have\s+to\s+)?(?:tell|give|choose|pick|decide|say)\b/i,
   /\bwhy\s+(are|r|did|do|would)\s+(you|u)\s+(calling|call|messag\w*|text\w*|contact\w*|need\s+to\s+come|want\s+to\s+come|com(e|ing))\b|\bwhy\s+(do|would)\s+(you|u|they)\s+need\s+to\s+come\b|\bwhat('?s| is| was)\s+(this|it|the\s+call)\s+(about|regarding|for)\b|\bwhat('?s| is)\s+the\s+(scene|matter|issue|problem)\b|\bwho\s+(is\s+this|are\s+you|is\s+calling)\b|\bwhere\s+do\s+(you|u)\s+need\s+to\s+come\b/i,
   /\b(kyu|kyun|kyon|kiu)\s+(call|phone|message|msg)\s+(kiya|kiye|kar\s+rahe)\b|\b(call|phone)\s+(kyu|kyun|kyon)\s+(kiya|kiye)\b|\bkis\s+(liye|baare\s+mein|baat\s+ke\s+liye)\s+(call|phone|message)\b|\bkaun\s+(bol|baat\s+kar)\s+(raha|rahe|rahi)\b|\b(aana|aane)\s+(kyu|kyun)\b|\bkya\s+(scene|mamla|baat)\s+hai\b/i,
   /क्यों\s*(कॉल|फ़ोन|फोन|मैसेज)|(कॉल|फ़ोन|फोन)\s*क्यों|किस\s*(बारे\s*में|लिए)\s*(कॉल|फ़ोन|फोन)|कौन\s*बोल\s*रहे|क्या\s*(मामला|बात)\s*है/u,
@@ -230,6 +248,7 @@ export function isWhyContact(text: string): boolean {
 const ASAP: RegExp[] = [
   /\b(as\s+soon\s+as\s+(possible|you\s+can)|asap|a\.s\.a\.p|as\s+(early|fast|quick(ly)?)\s+as\s+(possible|you\s+can)|earliest|soonest|fastest\s+(possible|delivery|slot|day)|first\s+(available|possible)|next\s+available|right\s+away|immediately|urgent(ly)?|quickly\s+as\s+possible)\b/i,
   /\b(nearest|closest)\s+(possible\s+)?(day|date|slot|time|din|available)\b/i,
+  /\bwhatever('?s|\s+is)?\s+(fastest|quickest|earliest|soonest)\b|\bwhenever('?s|\s+is)?\s+(fastest|quickest|earliest|soonest)\b|\b(fastest|quickest)\s+(one|option|way|you\s+can)\b/i,
   /\bhow\s+(soon|fast|quickly|early)\b|\bwhen\s+can\s+(you|u|it|they)\s+(come|deliver|bring|send|reach)\b|\bwhat('?s| is)\s+the\s+earliest\b/i,
   /\b(today|aaj|tonight)\b.*\bif\s+possible\b|\bif\s+possible\b.*\b(today|aaj)\b|\baaj\s+(hi\s+)?ho\s+sake\b/i,
   /\bjald(i)?\s+se\s+jald(i)?\b|\b(jitna|jitni|jitne|kitna|kitni|kitne|sabse)\s+jaldi\b|\bjaldi\s+(bhej|bhijwa|la|le\s+aa|deliver|aa|aao|aana|karo|kar\s+do|chahiye)\w*|\bturant\b|\bfauran\b|\b(latest|jaldi)\s+kab\s+tak\b|\bkab\s+tak\s+(aa|la|bhej|deliver|pahuncha)\w*|\bkab\s+(aa|la)\s+(sakte|sakta|sakti|paoge|paenge)\b|\bkab\s+(aaoge|aayenge|aaenge|aaogi)\b|\bnearest\s+(din|day)\b/i,
@@ -241,6 +260,14 @@ const NOT_ASAP = /\b(no|not|koi|bina)\s+(hurry|rush|urgency|jaldi|urgent)\b|\bja
 export function isAsap(text: string): boolean {
   const t = L(text);
   return any(t, ASAP) && !NOT_ASAP.test(t);
+}
+
+// "Just deliver it", "just send it": don't ask me, bring it. The engine reads it as ASAP unless the
+// message is also a yes (then it answers a read-back: "yes, just deliver it").
+const JUST_DELIVER = /\bjust\s+(?:deliver|send|bring|drop)\s+(?:it|the\s+(?:parcel|order|package))\b(?!\s+(?:on|at|by|tomorrow|today|in\s+the|next|this|day\s+after|morning|afternoon|evening|monday|tuesday|wednesday|thursday|friday|saturday))/i;
+
+export function justDeliver(text: string): boolean {
+  return JUST_DELIVER.test(L(text));
 }
 
 // ---------- an excuse for missing the courier ----------
@@ -343,8 +370,20 @@ const ACCEPT: RegExp[] = [
   /चाहिए|ले\s*लूँगा|ले\s*लूंगा|ले\s*लूँगी|भेज\s*दीजिए|भेज\s*दो|आ\s*जाइए|आ\s*जाओ|ले\s*आइए|डिलीवर\s*कर/u,
   /வேண்டும்|வாருங்கள்|அனுப்புங்கள்|கொண்டு\s*வாருங்கள்|வாங்குகிறேன்|டெலிவரி\s*செய்யுங்கள்/u,
 ];
+// "I never refused it", "maine mana nahi kiya": the courier's "refused" remark is wrong, they want it.
+const NEVER_REFUSED: RegExp[] = [
+  /\b(?:i\s+)?(?:never|didn'?t|did\s+not|have\s+not|haven'?t)\s+(?:even\s+)?(?:refuse|refused|decline|declined|say\s+no|said\s+no|reject|rejected)\b/i,
+  /\b(?:maine|mai|main|humne)\s+(?:to\s+)?(?:koi\s+)?mana\s+(?:nahi|nhi|nahin)\s+(?:kiya|kia|kara)\b|\bmana\s+(?:nahi|nhi|nahin)\s+(?:kiya|kia)\b/i,
+  /(?:मैंने|हमने)\s*(?:तो\s*)?(?:कोई\s*)?मना\s*नहीं\s*किया|मना\s*नहीं\s*किया/u,
+  /மறுக்கவில்லை|மறுக்கல|நான்\s*மறுக்க\S*\s*இல்லை/u,
+];
+
+export function neverRefused(text: string): boolean {
+  return any(L(text), NEVER_REFUSED);
+}
+
 export function acceptsDelivery(text: string): boolean {
-  return any(L(text), ACCEPT);
+  return any(L(text), ACCEPT) || neverRefused(text);
 }
 
 // ---------- off-topic ----------

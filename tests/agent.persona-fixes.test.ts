@@ -1,0 +1,79 @@
+// Understanding gaps the persona review (src/lib/eval/persona.ts, 25 Dec) found in natural spoken
+// input: each case is a customer line from a persona script that the agent got wrong. No network.
+import { describe, expect, it } from "vitest";
+import { understand } from "@/lib/agent/nlu";
+import type { Lang } from "@/lib/brands/config";
+import { makeCtx, run } from "./agent.helpers";
+
+const u = (text: string) => understand(text, { openQuestion: "slot", goal: "reattempt" });
+const say = (r: Awaited<ReturnType<typeof run>>, i: number) => r.turns[i].replies.join(" ");
+
+describe("why are you calling, said the long way round", () => {
+  it.each([
+    "No. I I need that, Kurta. Like, I I need it to be delivered, but I'm not understanding why you are not delivering it and calling me to ask when should we deliver.",
+    "What? Why do I need to tell you a day? Just deliver it.",
+    "why aren't you just delivering it?",
+  ])("reads %s as asking why we got in touch", (text) => {
+    expect(u(text).whyContact).toBe(true);
+  });
+
+  it("answers a third ask with the facts again, never the previous turn's words", async () => {
+    const r = await run(makeCtx("CUSTOMER_NOT_REACHABLE"), ["why are you calling?", "but why are you calling me?", "I don't understand why you are not delivering it and calling me"]);
+    const [a, b, c] = [0, 1, 2].map((i) => say(r, i));
+    for (const x of [a, b, c]) expect(x).toMatch(/Dellivery/);
+    expect(b).not.toBe(a);
+    expect(c.split(". ")[0]).not.toBe(b.split(". ")[0]);
+  });
+});
+
+describe("'just deliver it' and 'whatever is fastest' mean the earliest slot", () => {
+  it.each(["Seriously, whatever is fastest, man.", "Just deliver it.", "just send it whenever is quickest"])("%s", (text) => {
+    expect(u(text).asap).toBe(true);
+  });
+
+  it("'yes, just deliver it' at a read-back of another day is a yes, not a switch to the earliest", () => {
+    expect(u("Yes, just deliver it").asap).toBeFalsy();
+  });
+
+  it("'Why do I need to tell you a day? Just deliver it.' answers why and offers the earliest slot", async () => {
+    const r = await run(makeCtx("CUSTOMER_NOT_REACHABLE"), ["What? Why do I need to tell you a day? Just deliver it."]);
+    expect(say(r, 0)).toMatch(/^This is Dellivery/);
+    expect(r.state.pending).toMatchObject({ type: "reattempt", dayOffset: 0, slot: "morning" });
+  });
+});
+
+describe("'I never refused it' wants the parcel", () => {
+  it.each([
+    ["en", "What? I never refused anything, I wasn't even home!"],
+    ["hinglish", "Maine mana nahi kiya, main ghar par nahi tha"],
+    ["hi", "मैंने मना नहीं किया, मैं घर पर नहीं था"],
+  ] as [Lang, string][])("%s: %s is not a refusal and gets no return offer", async (lang, text) => {
+    const r = await run(makeCtx("CUSTOMER_REFUSED", { preferredLanguage: lang }), [text]);
+    expect(r.state.goal).toBe("reattempt");
+    expect(say(r, 0)).not.toMatch(/return|wapas|वापस/i);
+  });
+});
+
+describe("will the courier call me first?", () => {
+  it.each([
+    "Tomorrow morning is fine, but will the courier call me before coming? I'm in a gated society.",
+    "Kal shaam ko bhej do, par courier aane se pehle call karega na?",
+    "कल शाम को भेज दीजिए, पर कूरियर आने से पहले कॉल करेगा ना?",
+  ])("%s is a question about the courier, not an ask for a person", (text) => {
+    const x = u(text);
+    expect(x.askHuman).toBe(false);
+    expect(x.courierCall).toBe(true);
+  });
+
+  it("still hands off 'call me back' and 'can someone call me'", () => {
+    expect(u("please call me back").askHuman).toBe(true);
+    expect(u("can someone from your team call me?").askHuman).toBe(true);
+  });
+
+  it("answers honestly without a promise and reads the slot back in the same turn", async () => {
+    const r = await run(makeCtx("FUTURE_DELIVERY_REQUESTED"), ["Tomorrow morning is fine, but will the courier call me before coming? I'm in a gated society.", "yes"]);
+    expect(say(r, 0)).toMatch(/can't promise/i);
+    expect(say(r, 0)).toMatch(/number/);
+    expect(r.ports.writes).toEqual([{ type: "reattempt", date: "2026-12-29", slot: "morning", dayOffset: 1 }]);
+  });
+});

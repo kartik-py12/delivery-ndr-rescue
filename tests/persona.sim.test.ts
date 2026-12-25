@@ -200,10 +200,7 @@ describe("persona checks catch what they must (positive controls)", () => {
  * it.fails test turns red to tell you). Keyed by script/channel; both modes share the verdict.
  */
 const KNOWN_FAIL: Record<string, string> = {
-  "K1-call1-en/chat": "turn 3 'why are you not delivering it and calling me?' is not read as asking why we called",
-  "K1-call1-en/voice": "same as chat",
-  "T03-address/chat": "spoken-Tamil landmark ('பக்கத்துல ... இருக்கு') not picked up: asks for it again, then reads it back inside the street line",
-  "T03-address/voice": "same as chat, plus 'சொல்லுங்கள், சொல்லுங்கள்' stutter from the speech rewrite and a long turn",
+  "K1-call1-en/voice": "turn 3 answers why and reads the slot back in one 41-word turn",
 };
 
 describe("persona smoke subset", () => {
