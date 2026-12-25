@@ -303,6 +303,21 @@ describe("an over-reading model never gets a write past the guard", () => {
   });
 });
 
+describe("the messy real-world callers (M scripts) all pass", () => {
+  // Each one was a failure found on 25 Dec (or a guard against one): a fix that regresses any of them turns this red.
+  const messy = PERSONA_SCRIPTS.filter((x) => x.id.startsWith("M"));
+  it("has at least 40 of them across all four languages and five reasons", () => {
+    expect(messy.length).toBeGreaterThanOrEqual(40);
+    expect(new Set(messy.map((x) => x.lang))).toEqual(new Set(["en", "hinglish", "hi", "ta"]));
+    expect(new Set(messy.map((x) => x.reason)).size).toBe(5);
+  });
+  for (const mode of ["rules", "llm_first"] as SimMode[])
+    it(`${mode}: chat and voice`, async () => {
+      const results = await runPersonaSuite(messy, { modes: [mode] });
+      expect(results.filter((r) => !r.pass).map((r) => `${r.id}/${r.channel}: ${r.failures.map((f) => `${f.check}@${f.turn}: ${f.why}`).join("; ")}`)).toEqual([]);
+    });
+});
+
 describe("persona smoke subset", () => {
   for (const id of PERSONA_SMOKE_IDS)
     for (const channel of ["chat", "voice"] as Channel[])
