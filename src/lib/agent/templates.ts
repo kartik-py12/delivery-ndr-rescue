@@ -521,6 +521,28 @@ export function proposeDay(lang: Lang, day: string, slots: string): string {
   }
 }
 
+/**
+ * The exact days and slots that can be booked, as one offer (the conductor's fallback after a refused
+ * day). When every day has the same slots they are said once; otherwise each day carries its own.
+ */
+export function bookableOffer(lang: Lang, days: { day: string; slots: Slot[] }[], voice = false): string {
+  const slotsOf = (s: Slot[]) => slotsList(s, lang, true);
+  const same = days.every((d) => d.slots.join() === days[0]?.slots.join());
+  const list = same
+    ? `${joinList(days.map((d) => d.day), lang, OR)}: ${slotsOf(days[0]?.slots ?? [])}`
+    : joinList(days.map((d) => (voice ? `${d.day}, ${slotsOf(d.slots)}` : `${d.day} (${slotsOf(d.slots)})`)), lang, OR);
+  switch (lang) {
+    case "en":
+      return `We can come on ${list}. What suits you?`;
+    case "hinglish":
+      return `Hum ${list} aa sakte hain. Aapke liye kya theek rahega?`;
+    case "hi":
+      return `हम ${list} आ सकते हैं। आपके लिए क्या ठीक रहेगा?`;
+    case "ta":
+      return `${list} வரலாம். உங்களுக்கு எது வசதி?`;
+  }
+}
+
 // ---------------- confirmations (read-backs) ----------------
 
 export function confirmReattempt(lang: Lang, day: string, slot: string): string {

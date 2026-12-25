@@ -10,6 +10,7 @@ import { maskPii } from "@/lib/pii/mask";
 import { arbitrate, mergeHybrid } from "./arbitrate";
 import { checkComposed, maskDraft, unmaskDraft, VOICE_COMPOSE_TIMEOUT_MS, voiceWantsCompose } from "./compose";
 import { findForbiddenPromises } from "./guard";
+import { isHesitation } from "./conductor/guard";
 import { applyOverride, type OverrideVars, type TemplateKey } from "./overrides";
 import { applyCorrection, hasHouseNumber, isAddressish, isCompleteLine1, understand, type DayRef, type Understanding } from "./nlu";
 import { isBareHmm, isStrongHedge, type Refusal } from "./nlu/intents";
@@ -194,9 +195,7 @@ const TERMINAL = new Set(["done", "handed_off", "opted_out", "closed"]);
 
 // ---------------------------------------------------------------- turn accumulator
 
-/** "Wait", "hold on", "I was talking to someone else", "ruko", "ek minute": not a go-ahead. */
-const HESITATION =
-  /\b(wait|hold on|hang on|one (sec|second|minute)|just a (sec|second|minute)|talking (to|with) (someone|somebody)|not (talking to|you)|ruko|ruk(o|iye|jao)|ek (minute|min|second|sec)|thoda ruk|abhi nahi|(one|a) moment|thehro|thehriye|theher(o|iye)|zara ruk\w*)\b|रुको|रुकिए|ठहरो|ठहरिए|ज़रा\s*रुक|एक (मिनट|सेकंड|पल)|இருங்க|ஒரு நிமிஷம்|பொறுங்க/iu;
+// "Wait", "hold on", "ek minute": isHesitation (conductor/guard.ts) holds the one list both brains use.
 
 /** "What time is evening?", "shaam matlab kitne baje?", "எத்தனை மணிக்கு?": a question about the slot's window. */
 const SLOT_WINDOW_Q =
@@ -738,7 +737,7 @@ async function execute(t: Turn, ports: AgentPorts, prefix: string[] = []): Promi
   // answer the read-back the agent JUST sent, and must not come with "wait / hold on / I was talking
   // to someone else". Otherwise the exact change is read back again and nothing is written.
   const stale = !t.readBackLive;
-  const unsure = HESITATION.test(t.raw);
+  const unsure = isHesitation(t.raw);
   if (stale || unsure) {
     t.decide("write_blocked_needs_readback", { action: p, reason: stale ? "no_live_readback" : "hesitation" });
     s.openQuestion = "confirm";
@@ -1484,13 +1483,13 @@ async function runTurn(ctx: AgentContext, state: AgentState, text: string, ports
   // "No wait", "haan kar do... arey nahi ruko" at the read-back with nothing new in it: a pause, not a
   // change. The choice stays and is said again (below), nothing is written.
   // (A muddled yes, "okay... wait... continue", is left to the write guard, which records why it held.)
-  const pausedAtReadBack = s.phase === "awaiting_confirmation" && !!s.pending && HESITATION.test(msg) && !u.yes && !u.day && !u.slot && !u.refusal && !u.prepaid && !u.address && !u.asap;
+  const pausedAtReadBack = s.phase === "awaiting_confirmation" && !!s.pending && isHesitation(msg) && !u.yes && !u.day && !u.slot && !u.refusal && !u.prepaid && !u.address && !u.asap;
   if ((u.hedge || pausedAtReadBack) && !decided) {
     t.decide("hedge_wait", { pending: s.pending?.type ?? null, openQuestion: s.openQuestion });
     for (const x of prefix) t.say(x);
     // A pause at the read-back ("hmm", "ok?", "hold on... yes go ahead", "ek sec... haan") gets the read-back
     // again, so the next clean yes answers it; a real deferral ("let me check and tell you") gets time.
-    if (s.phase === "awaiting_confirmation" && s.pending && (isBareHmm(msg) || HESITATION.test(msg) || (/\?\s*$/u.test(msg) && wordCount(msg) <= 2))) {
+    if (s.phase === "awaiting_confirmation" && s.pending && (isBareHmm(msg) || isHesitation(msg) || (/\?\s*$/u.test(msg) && wordCount(msg) <= 2))) {
       const q = questionText(t);
       t.ask("confirm", `${T.noRush(t.lang)} ${q}`, q);
       return t;
