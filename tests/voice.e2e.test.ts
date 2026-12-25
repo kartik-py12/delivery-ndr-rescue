@@ -137,6 +137,37 @@ describe("voice channel end to end", () => {
     expect(sh.timeline.filter((t) => t.event === "REATTEMPT_SCHEDULED")).toHaveLength(1);
   });
 
+  // Kartik said "please speak in Hindi" over the booked line and got nothing (25 Dec, 19:31). The worker
+  // now listens a few seconds after the last line; those turns reach a resolved conversation.
+  it("answers turns after the booking (language switch, repeat, thanks) without writing again", async () => {
+    if (!dbOk) return;
+    const { ndr, conversationId } = await newConversation("CUSTOMER_NOT_REACHABLE", "en");
+    const day = pickDay();
+    await voiceStart(conversationId);
+    await voiceTurn({ conversationId, text: `Deliver ${day.en} evening please`, turnId: "a-1" });
+    const booked = await voiceTurn({ conversationId, text: "Yes. Go ahead.", turnId: "a-2" });
+    expect(booked.status).toBe("resolved");
+    expect(booked.language).toBe("en");
+
+    const hindi = await voiceTurn({ conversationId, text: "please speak in Hindi", turnId: "a-3" });
+    expect(hindi.status).toBe("resolved");
+    expect(hindi.ended).toBe(true);
+    expect(hindi.language).toBe("hinglish");
+    expect(hindi.replies).toHaveLength(1);
+    expect(hindi.replies[0]).toMatch(/Hindi mein/);
+    expect(hindi.replies[0]).toMatch(/shaam/i);
+
+    const again = await voiceTurn({ conversationId, text: "kab aayega?", turnId: "a-4" });
+    expect(again.status).toBe("resolved");
+    expect(again.replies[0]).toMatch(/shaam/i);
+    const thanks = await voiceTurn({ conversationId, text: "thank you", turnId: "a-5" });
+    expect(thanks.status).toBe("resolved");
+    expect(thanks.ended).toBe(true);
+
+    expect(mock.shipment(apiKey, ndr.awb)!.timeline.filter((t) => t.event === "REATTEMPT_SCHEDULED")).toHaveLength(1);
+    expect((await sql(`SELECT 1 FROM tms_writes WHERE awb = $1`, [ndr.awb])).rowCount).toBe(1);
+  });
+
   it("speaks Hindi replies in Devanagari with rupees read out", async () => {
     if (!dbOk) return;
     const { conversationId } = await newConversation("COD_NOT_READY", "hi");
