@@ -108,7 +108,7 @@ describe("templateOverrides", () => {
     const ctx = makeCtx("CUSTOMER_NOT_REACHABLE", { brandCfg: { templateOverrides: { done_reattempt: { en: "Done for {day}, {slot}! You'll get a 10% discount on your next order." } } } });
     const r = await run(ctx, ["tomorrow evening", "yes"]);
     const done = r.turns[1].replies.join(" ");
-    expect(done).toMatch(/^Done! ✅ Your Kurta is scheduled/);
+    expect(done).toMatch(/^Done! ✅ Delivery of your Kurta is booked/);
     expect(done).not.toMatch(/discount/);
     expect(decisions(r)).toContainEqual({ type: "template_override_rejected", detail: { key: "done_reattempt", lang: "en", reason: "promise_guard" } });
   });

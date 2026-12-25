@@ -87,6 +87,30 @@ function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+// The address read-back (confirmAddress) is four lines on screen; on a call it is one sentence, with
+// the landmark only when there is one.
+const ADDRESS_READBACK: Record<Lang, RegExp> = {
+  en: /Just to confirm, your new address is:\n(.+)\nLandmark: (.+)\n(.+) – (\d{6})\nIs this correct\? Reply Yes to confirm, or tell me what to change\./g,
+  hinglish: /Confirm kar lein, aapka naya address:\n(.+)\nLandmark: (.+)\n(.+) – (\d{6})\nKya yeh sahi hai\? Haan likhiye, ya bataiye kya badalna hai\./g,
+  hi: /पुष्टि कर लें, आपका नया पता:\n(.+)\nलैंडमार्क: (.+)\n(.+) – (\d{6})\nक्या यह सही है\? पुष्टि के लिए "हाँ" लिखें, या बताइए क्या बदलना है।/g,
+  ta: /உறுதிசெய்கிறோம், உங்கள் புதிய முகவரி:\n(.+)\nஅடையாளம்: (.+)\n(.+) – (\d{6})\nஇது சரியா\? உறுதிசெய்ய "ஆம்" என்று பதிலளியுங்கள், அல்லது என்ன மாற்ற வேண்டும் என்று சொல்லுங்கள்\./g,
+};
+const NO_LANDMARK = /^(none|koi nahi|कोई नहीं|இல்லை)$/;
+
+function landmarkPart(lm: string, lang: Lang): string {
+  if (NO_LANDMARK.test(lm.trim())) return "";
+  switch (lang) {
+    case "en":
+      return `, near ${lm}`;
+    case "hinglish":
+      return `, ${lm} ke paas`;
+    case "hi":
+      return `, ${lm} के पास`;
+    case "ta":
+      return `, ${lm} அருகில்`;
+  }
+}
+
 type Entry = [RegExp, (...m: string[]) => string];
 
 function entries(lang: Exclude<Lang, "ta">): Entry[] {
@@ -95,24 +119,27 @@ function entries(lang: Exclude<Lang, "ta">): Entry[] {
   switch (lang) {
     case "en":
       return [
-        [new RegExp(String.raw`Which day should we come\? Any day from (${EN_DAY}) to (${EN_DAY})\.`, "g"), (_m, a, b) => `Which day works for you? We can come any day from ${a} till ${b}.`],
+        [new RegExp(String.raw`Which day should we come\? Any day from (${EN_DAY}) to (${EN_DAY})\.`, "g"), (_m, a, b) => `Which day suits you, between ${a} and ${b}?`],
         [new RegExp(String.raw`We can come on (${EN_DAY})\. What time suits you: ([^?]+)\?`, "g"), (_m, d, s) => `We can come on ${d}. ${tq(s)}`],
         [
           new RegExp(String.raw`Sure, in the (${EN_SLOT})\. Which day\? Any day between (${EN_DAY}) and (${EN_DAY})\.`, "g"),
-          (_m, s, a, b) => `Sure, ${slotPhrase(s, "en", false)}. Which day works for you? Any day from ${a} till ${b}.`,
+          (_m, s, a, b) => `Sure, ${slotPhrase(s, "en", false)}. Which day, between ${a} and ${b}?`,
         ],
         [new RegExp(String.raw`Sure, (${EN_DAY})\. What time suits you: ([^?]+)\?`, "g"), (_m, d, s) => `Sure, ${d}. ${tq(s)}`],
-        [new RegExp(String.raw`How about (${EN_DAY})\? What time suits you: ([^?]+)\?`, "g"), (_m, d, s) => `How about ${d}? ${tq(s)}`],
+        [new RegExp(String.raw`How about (${EN_DAY})\? What time suits you: ([^?]+)\?`, "g"), (_m, d, s) => `We can come ${d}. ${tq(s)}`],
         [
           new RegExp(String.raw`The nearest option is (${EN_DAY}), (${EN_SLOT})\. Shall I book it\? Reply Yes to confirm, or tell me another day\.`, "g"),
           (_m, d, s) => `The earliest we can come is ${d}, ${sp(s)}. Shall I book that?`,
         ],
+        [new RegExp(String.raw`The earliest we can come is (${EN_DAY}), (${EN_SLOT})\. Shall I book it\?`, "g"), (_m, d, s) => `The earliest we can come is ${d}, ${slotPhrase(s, "en", false)}. Shall I book it?`],
+        [new RegExp(String.raw`Yes, the earliest is (${EN_DAY}), (${EN_SLOT})\. Shall I go ahead and book it\?`, "g"), (_m, d, s) => `Yes, the earliest is ${d}, ${slotPhrase(s, "en", false)}. Shall I book it?`],
+        [new RegExp(String.raw`So that's (${EN_DAY}), (${EN_SLOT})\. Shall I go ahead and book it\?`, "g"), (_m, d, s) => `So that's ${d}, ${slotPhrase(s, "en", false)}. Shall I book it?`],
         [
           new RegExp(String.raw`Just to confirm: we'll deliver on (${EN_DAY}), (${EN_SLOT})\. Shall I book it\? Reply Yes to confirm, or tell me what to change\.`, "g"),
           (_m, d, s) => `Just to confirm, that's ${d}, ${sp(s)}. Shall I book it?`,
         ],
         [
-          new RegExp(String.raw`Done! ✅ Your (.+?) is scheduled for delivery on (${EN_DAY}), (${EN_SLOT})\.(?: Please keep ${AMOUNT} ready for cash on delivery\.)?`, "g"),
+          new RegExp(String.raw`Done! ✅ Delivery of your (.+?) is booked for (${EN_DAY}), (${EN_SLOT})\.(?: Please keep ${AMOUNT} ready for cash on delivery\.)?`, "g"),
           (_m, item, d, s, amt) => `All done! We'll bring your ${item} on ${d}, ${sp(s)}.${amt ? ` Please keep ₹${amt} ready in cash.` : ""}`,
         ],
         [
@@ -130,17 +157,29 @@ function entries(lang: Exclude<Lang, "ta">): Entry[] {
           () => "Sure, I've passed this to a person on our delivery team. They'll reply to you on chat.",
         ],
         [/we can't set up a pickup from our hub in this chat\./g, () => "we can't set up a pickup from our hub on this call."],
+        [
+          /Understood\. If you change your mind, we can still deliver it on a day that suits you\. Otherwise, shall we return it to (.+?)\? Reply Yes to return it, or tell me a day for delivery\./g,
+          (_m, b) => `Understood. We can still deliver it another day if you change your mind. Otherwise, shall we return it to ${b}?`,
+        ],
+        [
+          /Thanks for letting us know\. Sometimes a family member places an order — if you'd like it, we can deliver on another day\. Otherwise, shall we cancel the delivery and return it to (.+?)\? Reply Yes to return it, or tell me a day for delivery\./g,
+          (_m, b) => `Thanks for telling us. Sometimes a family member orders it, and we can still deliver it another day. Otherwise, shall we return it to ${b}?`,
+        ],
+        [ADDRESS_READBACK.en, (_m, line, lm, city, pin) => `Just to confirm, that's ${line}${landmarkPart(lm, "en")}, ${city} ${pin}. Is that right?`],
+        [/Do you still want your (.+?)\? If yes, tell me a day and time\.(?: If not, we'll return it to [^.]+\.)?/g, (_m, item) => `Do you still want your ${item}?`],
+        [/Would you like to pay online \(we'll send a payment link\), or pick a new delivery day and pay cash\?/g, () => "Would you rather pay online, or pay cash on a new day?"],
       ];
     case "hinglish":
       return [
-        [new RegExp(String.raw`Kaunse din aayein\? (${EN_DAY}) se (${EN_DAY}) tak koi bhi din\.`, "g"), (_m, a, b) => `Kaunsa din theek rahega? Hum ${a} se ${b} tak kabhi bhi aa sakte hain.`],
+        [new RegExp(String.raw`Kaunse din aayein\? (${EN_DAY}) se (${EN_DAY}) tak koi bhi din\.`, "g"), (_m, a, b) => `Kaunsa din chalega, ${a} se ${b} tak?`],
         [new RegExp(String.raw`Hum (${EN_DAY}) ko aa sakte hain\. Kis time aayein: ([^?]+)\?`, "g"), (_m, d, s) => `Hum ${d} ko aa sakte hain. ${tq(s)}`],
         [
           new RegExp(String.raw`Theek hai, (${HL_SLOT}) mein\. Kaunse din aayein\? (${EN_DAY}) se (${EN_DAY}) tak koi bhi din\.`, "g"),
-          (_m, s, a, b) => `Theek hai, ${slotPhrase(s, "hinglish", false)}. Kis din aayein? ${a} se ${b} tak kabhi bhi aa sakte hain.`,
+          (_m, s, a, b) => `Theek hai, ${slotPhrase(s, "hinglish", false)}. Kis din aayein, ${a} se ${b} tak?`,
         ],
         [new RegExp(String.raw`Theek hai, (${EN_DAY})\. Kis time aayein: ([^?]+)\?`, "g"), (_m, d, s) => `Theek hai, ${d}. ${tq(s)}`],
-        [new RegExp(String.raw`(${EN_DAY}) kaisa rahega\? Kis time aayein: ([^?]+)\?`, "g"), (_m, d, s) => `${d} kaisa rahega? ${tq(s)}`],
+        [new RegExp(String.raw`(${EN_DAY}) kaisa rahega\? Kis time aayein: ([^?]+)\?`, "g"), (_m, d, s) => `Hum ${d} aa sakte hain. ${tq(s)}`],
+        [new RegExp(String.raw`Sabse jaldi hum (${EN_DAY}), (${HL_SLOT}) mein aa sakte hain\. Book kar dein\?`, "g"), (_m, d, s) => `Sabse jaldi hum ${d}, ${slotPhrase(s, "hinglish", false)} aa sakte hain. Book kar dein?`],
         [
           new RegExp(String.raw`Sabse nazdeeki option hai (${EN_DAY}), (${HL_SLOT})\. Kya yeh book kar dein\? Haan likhiye, ya koi aur din bataiye\.`, "g"),
           (_m, d, s) => `Sabse jaldi hum ${d}, ${sp(s)} aa sakte hain. Book kar dein?`,
@@ -165,17 +204,24 @@ function entries(lang: Exclude<Lang, "ta">): Entry[] {
           () => "Bilkul, yeh baat hamari delivery team ke ek vyakti tak pahuncha di hai. Unka jawab aapko chat par milega.",
         ],
         [/hub se pickup hum is chat mein arrange nahi kar sakte\./g, () => "hub se pickup hum is call par arrange nahi kar sakte."],
+        [
+          /Samajh gaye\. Agar mann badle, toh hum aapke hisaab se kisi bhi din deliver kar sakte hain\. Warna kya ise (.+?) ko wapas bhej dein\? Wapas bhejne ke liye Haan likhiye, ya delivery ka din bataiye\./g,
+          (_m, b) => `Samajh gaye. Mann badle toh hum kisi aur din deliver kar denge. Warna kya ise ${b} ko wapas bhej dein?`,
+        ],
+        [ADDRESS_READBACK.hinglish, (_m, line, lm, city, pin) => `Ek baar confirm kar lein, ${line}${landmarkPart(lm, "hinglish")}, ${city} ${pin}. Sahi hai?`],
+        [/Kya aapko abhi bhi apna (.+?) chahiye\? Agar haan, toh din aur time bata dijiye\.(?: Agar nahi, toh hum ise [^.]+ ko wapas bhej denge\.)?/g, (_m, item) => `Kya aapko abhi bhi apna ${item} chahiye?`],
+        [/Aap online pay karna chahenge \(hum link bhej denge\), ya naya din chunkar cash denge\?/g, () => "Aap online pay karenge, ya naye din cash denge?"],
       ];
     case "hi":
       return [
-        [new RegExp(String.raw`किस दिन आएँ\? (${HI_DAY}) से (${HI_DAY}) तक कोई भी दिन।`, "g"), (_m, a, b) => `कौन-सा दिन ठीक रहेगा? हम ${a} से ${b} तक कभी भी आ सकते हैं।`],
+        [new RegExp(String.raw`किस दिन आएँ\? (${HI_DAY}) से (${HI_DAY}) तक कोई भी दिन।`, "g"), (_m, a, b) => `कौन-सा दिन ठीक रहेगा, ${a} से ${b} तक?`],
         [new RegExp(String.raw`हम (${HI_DAY}) को आ सकते हैं। किस समय आएँ: ([^?]+)\?`, "g"), (_m, d, s) => `हम ${d} को आ सकते हैं। ${tq(s)}`],
         [
           new RegExp(String.raw`ठीक है, (${HI_SLOT}) में। किस दिन आएँ\? (${HI_DAY}) से (${HI_DAY}) के बीच कोई भी दिन।`, "g"),
-          (_m, s, a, b) => `ठीक है, ${slotPhrase(s, "hi", false)}। किस दिन आएँ? ${a} से ${b} तक कभी भी आ सकते हैं।`,
+          (_m, s, a, b) => `ठीक है, ${slotPhrase(s, "hi", false)}। किस दिन आएँ, ${a} से ${b} तक?`,
         ],
         [new RegExp(String.raw`ठीक है, (${HI_DAY})। किस समय आएँ: ([^?]+)\?`, "g"), (_m, d, s) => `ठीक है, ${d}। ${tq(s)}`],
-        [new RegExp(String.raw`(${HI_DAY}) कैसा रहेगा\? किस समय आएँ: ([^?]+)\?`, "g"), (_m, d, s) => `${d} कैसा रहेगा? ${tq(s)}`],
+        [new RegExp(String.raw`(${HI_DAY}) कैसा रहेगा\? किस समय आएँ: ([^?]+)\?`, "g"), (_m, d, s) => `हम ${d} आ सकते हैं। ${tq(s)}`],
         [
           new RegExp(String.raw`सबसे नज़दीकी विकल्प है (${HI_DAY}), (${HI_SLOT})। क्या यह बुक कर दें\? पुष्टि के लिए "हाँ" लिखें, या कोई और दिन बताइए।`, "g"),
           (_m, d, s) => `सबसे जल्दी हम ${d}, ${sp(s)} आ सकते हैं। बुक कर दें?`,
@@ -200,6 +246,13 @@ function entries(lang: Exclude<Lang, "ta">): Entry[] {
           () => "ज़रूर, यह बात हमारी डिलीवरी टीम के एक व्यक्ति तक पहुँचा दी है। उनका जवाब आपको चैट पर मिलेगा।",
         ],
         [/हब से पिकअप हम इस चैट में तय नहीं कर सकते।/g, () => "हब से पिकअप हम इस कॉल पर तय नहीं कर सकते।"],
+        [
+          /समझ गए। अगर आपका मन बदले, तो हम आपकी सुविधा के दिन डिलीवरी कर सकते हैं। नहीं तो, क्या हम इसे (.+?) को वापस भेज दें\? वापस भेजने के लिए "हाँ" लिखें, या डिलीवरी का दिन बताइए।/g,
+          (_m, b) => `समझ गए। मन बदले तो हम किसी और दिन डिलीवरी कर देंगे। नहीं तो, क्या इसे ${b} को वापस भेज दें?`,
+        ],
+        [ADDRESS_READBACK.hi, (_m, line, lm, city, pin) => `एक बार कन्फ़र्म कर लें, ${line}${landmarkPart(lm, "hi")}, ${city} ${pin}। सही है?`],
+        [/क्या आपको अब भी अपना (.+?) चाहिए\? अगर हाँ, तो दिन और समय बताइए।(?: अगर नहीं, तो हम इसे [^।]+ को वापस भेज देंगे।)?/g, (_m, item) => `क्या आपको अब भी अपना ${item} चाहिए?`],
+        [/क्या आप ऑनलाइन भुगतान करना चाहेंगे \(हम लिंक भेज देंगे\), या नया दिन चुनकर नकद देंगे\?/g, () => "आप ऑनलाइन भुगतान करेंगे, या नए दिन नकद देंगे?"],
       ];
   }
 }
@@ -215,9 +268,9 @@ export function spokenPhrases(text: string, lang: Lang, reasonCode?: string | nu
   if (reasonCode) {
     const why = reasonSentence(lang, reasonCode);
     const spoken = spokenReason(lang, reasonCode);
-    if (why && spoken) t = t.replace(new RegExp(`${escapeRe(why)}\\s*${escapeRe(offerHelp(lang))}`, "g"), spoken);
+    if (why && spoken) t = t.replace(new RegExp(`${escapeRe(why)}(?:\\s*${escapeRe(offerHelp(lang))})?`, "g"), spoken);
   }
-  if (lang === "ta") return t;
+  if (lang === "ta") return t.replace(ADDRESS_READBACK.ta, (_m, line: string, lm: string, city: string, pin: string) => `உறுதிசெய்கிறோம்: ${line}${landmarkPart(lm, "ta")}, ${city} ${pin}. இது சரியா?`);
   let list = CACHE.get(lang);
   if (!list) {
     list = entries(lang);

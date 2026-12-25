@@ -17,42 +17,43 @@ export interface VoiceLines {
 
 // Why we are calling and what we'll do about it, said the way a person says it on the phone (the chat's
 // reason sentence is a statement of fact; a caller who heard only "calling about your Kurta" asked
-// "why do you need to come?", Kartik's test call 25 Dec). Neutral "we", no gendered verbs, nothing
-// promised. Used in the opening and when the customer asks "why are you calling?".
+// "why do you need to come?", Kartik's test call 25 Dec). One short sentence: the opening has to stay
+// under ~40 words with the AI and transcript notice and the first question. Neutral "we", no gendered
+// verbs, nothing promised. Used in the opening and when the customer asks "why are you calling?".
 const SPOKEN_REASON: Record<string, Partial<Record<Lang, string>>> = {
   CUSTOMER_NOT_REACHABLE: {
-    en: "Our courier came by with it but couldn't reach you, so I'd love to set up a new delivery time with you.",
-    hinglish: "Hamare courier aapka parcel lekar aaye the, par aapse baat nahi ho payi. Toh chaliye, delivery ka naya time set kar lete hain.",
-    hi: "हमारे कूरियर आपका पार्सल लेकर आए थे, पर आपसे बात नहीं हो पाई। तो चलिए, डिलीवरी का नया समय तय कर लेते हैं।",
+    en: "Our courier couldn't reach you, so let's pick a new time.",
+    hinglish: "Courier ki aapse baat nahi ho payi.",
+    hi: "कूरियर की आपसे बात नहीं हो पाई।",
   },
   ADDRESS_ISSUE: {
-    en: "Our courier couldn't find your address, so I'd like to get the right one from you.",
-    hinglish: "Hamare courier ko aapka address nahi mila, toh aapse sahi address le lete hain.",
-    hi: "हमारे कूरियर को आपका पता नहीं मिला, तो आपसे सही पता ले लेते हैं।",
+    en: "Our courier couldn't find your address.",
+    hinglish: "Courier ko aapka address nahi mila.",
+    hi: "कूरियर को आपका पता नहीं मिला।",
   },
   FUTURE_DELIVERY_REQUESTED: {
-    en: "You'd asked us to bring it later, so I'd like to fix a day that suits you.",
-    hinglish: "Aapne ise baad mein mangwane ko kaha tha, toh aapke hisaab se din set kar lete hain.",
-    hi: "आपने इसे बाद में मँगवाने को कहा था, तो आपकी सुविधा का दिन तय कर लेते हैं।",
+    en: "You'd asked us to bring it later.",
+    hinglish: "Aapne ise baad mein mangwaya tha.",
+    hi: "आपने इसे बाद में मँगवाया था।",
   },
   CUSTOMER_REFUSED: {
-    en: "Our courier noted that the delivery was declined, so I just wanted to check what you'd like us to do.",
-    hinglish: "Courier ke hisaab se delivery mana ho gayi thi, toh bas poochna tha ki aap kya chahenge.",
-    hi: "कूरियर के अनुसार डिलीवरी मना हो गई थी, तो बस पूछना था कि आप क्या चाहेंगे।",
+    en: "Our courier noted the delivery as declined.",
+    hinglish: "Courier ke hisaab se delivery mana hui thi.",
+    hi: "कूरियर के अनुसार डिलीवरी मना हुई थी।",
   },
   COD_NOT_READY: {
-    en: "Our courier came by, but the cash payment couldn't be made, so I'd like to sort out the delivery with you.",
-    hinglish: "Hamare courier aaye the, par cash payment nahi ho paya, toh delivery aage set kar lete hain.",
-    hi: "हमारे कूरियर आए थे, पर नकद भुगतान नहीं हो पाया, तो डिलीवरी आगे तय कर लेते हैं।",
+    en: "Our courier couldn't collect the cash.",
+    hinglish: "Courier cash payment nahi le paaye.",
+    hi: "कूरियर नकद भुगतान नहीं ले पाए।",
   },
 };
 
-/** The reason for the call in spoken form (Tamil: the chat sentences until a native speaker writes one). */
+/** The reason for the call in spoken form (Tamil: the chat sentence until a native speaker writes one). */
 export function spokenReason(lang: Lang, reasonCode: string | null | undefined): string {
   const spoken = reasonCode ? SPOKEN_REASON[reasonCode]?.[lang] : undefined;
   if (spoken) return spoken;
   const why = reasonCode ? reasonSentence(lang, reasonCode) : "";
-  return why ? `${why} ${offerHelp(lang)}` : offerHelp(lang);
+  return why || offerHelp(lang);
 }
 
 // Placeholder names a shipment sometimes carries; "Hello Guest" on a call sounds like a robot.
@@ -65,21 +66,22 @@ export function callName(raw: string | null | undefined): string {
 }
 
 /**
- * The call opening: one flowing utterance with who we are, the parcel, why we're calling and what
- * we'll do, then the AI disclosure and the transcript notice (both required on every call).
+ * The call opening: one short utterance with who we are, the parcel and why we're calling, then the AI
+ * disclosure and the transcript notice (both required on every call). With the first question it stays
+ * near 40 words: Kartik's 25 Dec calls showed a long opening is where callers stop listening.
  */
 export function openingLine(lang: Lang, p: { name: string; item: string; brand: string; reasonCode?: string | null }): string {
   const name = callName(p.name);
   const why = spokenReason(lang, p.reasonCode);
   switch (lang) {
     case "hinglish":
-      return `Namaste${name ? ` ${name} ji` : ""}, Dellivery se call hai, aapke ${p.brand} wale ${p.item} ke baare mein. ${why} Aapko bata dein, main ek automated assistant hoon, aur is call ka transcript save hota hai.`;
+      return `Namaste${name ? ` ${name} ji` : ""}, Dellivery se call hai, aapke ${p.brand} wale ${p.item} ke liye. ${why} Main automated assistant hoon, call transcribe ho rahi hai.`;
     case "hi":
-      return `नमस्ते${name ? ` ${name} जी` : ""}, Dellivery से कॉल है, आपके ${p.brand} वाले ${p.item} के बारे में। ${why} आपको बता दें, मैं एक ऑटोमेटेड असिस्टेंट हूँ, और इस कॉल का ट्रांसक्रिप्ट सेव होता है।`;
+      return `नमस्ते${name ? ` ${name} जी` : ""}, Dellivery से कॉल है, आपके ${p.brand} वाले ${p.item} के लिए। ${why} मैं ऑटोमेटेड असिस्टेंट हूँ, कॉल ट्रांसक्राइब हो रही है।`;
     case "ta":
       return `வணக்கம்${name ? ` ${name}` : ""}, இது Dellivery-யின் தானியங்கி அழைப்பு, ${p.brand} நிறுவனத்தின் உங்கள் ${p.item} பற்றியது. ${why} இந்த அழைப்பின் எழுத்துப்படி சேமிக்கப்படுகிறது.`;
     default:
-      return `Hi${name ? ` ${name}` : ""}, this is Dellivery calling about your ${p.item} from ${p.brand}. ${why} Just so you know, I'm an automated assistant, and this call is transcribed for our records.`;
+      return `Hi${name ? ` ${name}` : ""}, this is Dellivery calling about your ${p.item} from ${p.brand}. ${why} I'm an automated assistant, and this call is transcribed.`;
   }
 }
 

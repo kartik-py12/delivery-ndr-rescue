@@ -671,7 +671,7 @@ export function doneReattempt(p: Persona, day: string, slot: string, cod: boolea
   const cash = cod && p.amount > 0;
   switch (p.lang) {
     case "en":
-      return `Done! ✅ Your ${p.item} is scheduled for delivery on ${day}, ${slot}.${cash ? ` Please keep ₹${p.amount} ready for cash on delivery.` : ""}`;
+      return `Done! ✅ Delivery of your ${p.item} is booked for ${day}, ${slot}.${cash ? ` Please keep ₹${p.amount} ready for cash on delivery.` : ""}`;
     case "hinglish":
       return `Ho gaya! ✅ Aapka ${p.item} ${day}, ${slot} mein deliver hoga.${cash ? ` Please ₹${p.amount} cash ready rakhiye.` : ""}`;
     case "hi":

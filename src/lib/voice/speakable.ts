@@ -69,42 +69,99 @@ function relativeFor(now: Date | undefined, day: number, month: number, lang: La
   return "";
 }
 
+/** A date at most this many days ahead is named by its weekday alone in a range ("till Monday"). */
+const WEEK_AHEAD = 6;
+
+/** Days from the call's clock to this date (0..WEEK_AHEAD), or -1 when unknown or further away. */
+function daysAhead(now: Date | undefined, day: number, month: number): number {
+  if (!now) return -1;
+  for (let o = 0; o <= WEEK_AHEAD; o++) {
+    const d = dayInfo(now, o);
+    if (d.day === day && d.month === month) return o;
+  }
+  return -1;
+}
+
+const EN_DATE = String.raw`(Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sun|Mon|Tue|Wed|Thu|Fri|Sat),\s(\d{1,2})\s(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b(?:\s\(([^()\d]+)\))?`;
+const EN_DATE_NC = String.raw`(?:Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sun|Mon|Tue|Wed|Thu|Fri|Sat),\s\d{1,2}\s(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b(?:\s\([^()\d]+\))?`;
+const HI_WEEKDAYS = "रविवार|सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार";
+const HI_DATE = String.raw`(${HI_WEEKDAYS}),\s(\d{1,2})\s(${HI_MONTHS.join("|")})(?:\s\(([^()\d]+)\))?`;
+const HI_DATE_NC = String.raw`(?:${HI_WEEKDAYS}),\s\d{1,2}\s(?:${HI_MONTHS.join("|")})(?:\s\([^()\d]+\))?`;
+
+interface DateParts {
+  weekday: string;
+  day: number;
+  month: number;
+  rel: string;
+}
+
+function enParts(m: string, lang: Lang, now?: Date): DateParts {
+  const [, wd, dd, mon, rel] = new RegExp(EN_DATE).exec(m)!;
+  const day = Number(dd);
+  const month = EN_MONTH_INDEX[mon];
+  return { weekday: DAYS[wd.slice(0, 3)] ?? wd, day, month, rel: rel?.trim() || relativeFor(now, day, month, lang) };
+}
+
+function hiParts(m: string, now?: Date): DateParts {
+  const [, wd, dd, mon, rel] = new RegExp(HI_DATE, "u").exec(m)!;
+  const day = Number(dd);
+  const month = HI_MONTHS.indexOf(mon) + 1;
+  return { weekday: wd, day, month, rel: rel?.trim() || relativeFor(now, day, month, "hi") };
+}
+
+/** One end of a spoken range: "tomorrow", "Monday" (this week), else the full spoken date. */
+function rangeEnd(d: DateParts, lang: Lang, now: Date | undefined, full: (d: DateParts) => string): string {
+  if (d.rel) return d.rel;
+  return daysAhead(now, d.day, d.month) >= 0 ? d.weekday : full(d);
+}
+
 /**
- * Template dates ("Sat, 26 Dec", "Saturday, 26 Dec (tomorrow)", "शनिवार, 26 दिसंबर (कल)") as they are
- * said on the phone: the relative word first, then the day. English: "tomorrow, Saturday the
- * twenty-sixth" (the month only when it isn't this month). Hindi and Hinglish keep the number as
- * digits: Sarvam reads digits in hi-IN as Hindi numbers, and no call so far has shown otherwise
- * (re-check on the next Hindi test call; a word table would go here). Tamil: relative word first.
+ * How a date is said. A relative day keeps its weekday and drops the number ("tomorrow, Saturday"):
+ * that is how people say it and it can't come out as "two six". English names other days with an
+ * ordinal ("Monday the twenty-eighth", the month only when it isn't this month). Hinglish and Hindi
+ * name a day this week by its weekday alone (bookings are at most a few days out), a later one with
+ * the number (Hinglish as an ordinal, "5th January"; Hindi as digits, which Sarvam reads as Hindi
+ * numbers). Tamil: relative word first, its own date order.
  */
+function fullDate(d: DateParts, lang: Lang, now?: Date): string {
+  if (lang === "en") {
+    if (d.rel) return `${d.rel}, ${d.weekday}`;
+    const ofMonth = now && dayInfo(now, 0).month !== d.month ? ` of ${MONTH_FULL[d.month - 1]}` : "";
+    return `${d.weekday} the ${ORDINAL[d.day] ?? d.day}${ofMonth}`;
+  }
+  if (d.rel) return `${d.rel}, ${d.weekday}`;
+  if (daysAhead(now, d.day, d.month) >= 0) return d.weekday;
+  if (lang === "hinglish") return `${d.weekday}, ${d.day}${ordinalSuffix(d.day)} ${MONTH_FULL[d.month - 1]}`;
+  return `${d.weekday} ${d.day} ${HI_MONTHS[d.month - 1]}`;
+}
+
+function ordinalSuffix(n: number): string {
+  if (n % 100 >= 11 && n % 100 <= 13) return "th";
+  return ["th", "st", "nd", "rd"][n % 10] ?? "th";
+}
+
+/** Template dates ("Sat, 26 Dec", "Saturday, 26 Dec (tomorrow)", "शनिवार, 26 दिसंबर (कल)") as they are said on the phone. */
 function speakDates(t: string, lang: Lang, now?: Date): string {
   if (lang === "en" || lang === "hinglish") {
-    const re =
-      /\b(Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sun|Mon|Tue|Wed|Thu|Fri|Sat),\s(\d{1,2})\s(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b(?:\s\(([^()\d]+)\))?/g;
-    t = t.replace(re, (_m, wd: string, dd: string, mon: string, rel?: string) => {
-      const day = Number(dd);
-      const month = EN_MONTH_INDEX[mon];
-      const r = rel?.trim() || relativeFor(now, day, month, lang);
-      const weekday = DAYS[wd.slice(0, 3)] ?? wd;
-      if (lang === "hinglish") return `${r ? `${r}, ` : ""}${weekday} ${day} ${MONTH_FULL[month - 1]}`;
-      const ofMonth = now && dayInfo(now, 0).month !== month ? ` of ${MONTH_FULL[month - 1]}` : "";
-      return `${r ? `${r}, ` : ""}${weekday} the ${ORDINAL[day] ?? day}${ofMonth}`;
-    });
-    if (lang === "en") {
-      // "on tomorrow" -> "tomorrow"; a range that starts today starts at "today".
-      t = t.replace(/\bon (today|tomorrow|day after tomorrow)\b/g, "$1");
-      t = t.replace(/\bfrom (today|tomorrow), \w+ the [\w-]+(?: of \w+)? (till|to|and)\b/g, "from $1 $2");
-    } else {
-      t = t.replace(/\b(aaj|kal), \w+ \d{1,2} \w+ se\b/g, "$1 se");
-    }
+    const full = (d: DateParts) => fullDate(d, lang, now);
+    // Ranges first: "between tomorrow and Monday", "kal se Monday tak".
+    const range =
+      lang === "en"
+        ? new RegExp(String.raw`\b(between|from) (${EN_DATE_NC}) (and|till|to) (${EN_DATE_NC})`, "g")
+        : new RegExp(String.raw`(${EN_DATE_NC}) se (${EN_DATE_NC}) tak\b`, "g");
+    t = t.replace(range, (...m: string[]) =>
+      lang === "en"
+        ? `${m[1]} ${rangeEnd(enParts(m[2], lang, now), lang, now, full)} ${m[3]} ${rangeEnd(enParts(m[4], lang, now), lang, now, full)}`
+        : `${rangeEnd(enParts(m[1], lang, now), lang, now, full)} se ${rangeEnd(enParts(m[2], lang, now), lang, now, full)} tak`,
+    );
+    t = t.replace(new RegExp(EN_DATE, "g"), (m) => full(enParts(m, lang, now)));
+    if (lang === "en") t = t.replace(/\bon (today|tomorrow|day after tomorrow)\b/g, "$1");
     return capitalAfterStop(t);
   }
   if (lang === "hi") {
-    const re = new RegExp(String.raw`(रविवार|सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार),\s(\d{1,2})\s(${HI_MONTHS.join("|")})(?:\s\(([^()\d]+)\))?`, "gu");
-    t = t.replace(re, (_m, wd: string, dd: string, mon: string, rel?: string) => {
-      const r = rel?.trim() || relativeFor(now, Number(dd), HI_MONTHS.indexOf(mon) + 1, lang);
-      return `${r ? `${r}, ` : ""}${wd} ${Number(dd)} ${mon}`;
-    });
-    return t.replace(new RegExp(String.raw`(आज|कल), \S+ \d{1,2} (?:${HI_MONTHS.join("|")}) से`, "gu"), "$1 से");
+    const full = (d: DateParts) => fullDate(d, lang, now);
+    t = t.replace(new RegExp(String.raw`(${HI_DATE_NC}) से (${HI_DATE_NC}) तक`, "gu"), (_m, a: string, b: string) => `${rangeEnd(hiParts(a, now), lang, now, full)} से ${rangeEnd(hiParts(b, now), lang, now, full)} तक`);
+    return t.replace(new RegExp(HI_DATE, "gu"), (m) => full(hiParts(m, now)));
   }
   const re = new RegExp(
     String.raw`(\d{1,2})\s(${TA_MONTHS.join("|")})(?:,\s(ஞாயிறு|திங்கள்|செவ்வாய்|புதன்|வியாழன்|வெள்ளி|சனி)(?:\s\(([^()\d]+)\))?|\s\((ஞாயிறு|திங்கள்|செவ்வாய்|புதன்|வியாழன்|வெள்ளி|சனி)\))`,
@@ -258,6 +315,8 @@ export function toSpeakable(text: string, lang: Lang, opts: SpeakOptions = {}): 
     .replace(/([.!?।]),/g, "$1")
     .replace(/:\s*([.!?।])/g, "$1")
     .replace(/^[\s,]+|[\s,]+$/g, "")
+    // Two chat verbs that both became "say" ("எழுதுங்கள்) அனுப்புங்கள்" -> "சொல்லுங்கள், சொல்லுங்கள்"): say it once.
+    .replace(/(?<![\p{L}\p{M}])([\p{L}\p{M}]{3,}),?\s+\1(?=[\s.!?।,]|$)/gu, "$1")
     .trim();
 }
 

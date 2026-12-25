@@ -8,12 +8,26 @@ describe("toSpeakable: English", () => {
     expect(toSpeakable("Only ₹1 left", "en")).toBe("Only 1 rupee left");
   });
 
-  it("reads dates with the relative day first and the day of the month as an ordinal word", () => {
+  it("reads a relative day as the word and the weekday, any other day of the month as an ordinal word", () => {
     // "28 Dec" came out as "two eight December" on Kartik's test call (25 Dec).
     expect(toSpeakable("We'll deliver on Tuesday, 29 Dec (tomorrow), evening (4–8 PM). Shall I book it? Reply Yes to confirm, or tell me what to change.", "en")).toBe(
-      "We'll deliver tomorrow, Tuesday the twenty-ninth, evening. Shall I book it? Say yes to confirm, or tell me what to change.",
+      "We'll deliver tomorrow, Tuesday, evening. Shall I book it? Say yes to confirm, or tell me what to change.",
     );
     expect(toSpeakable("Pick a day between Mon, 28 Dec and Wed, 30 Dec.", "en")).toBe("Pick a day between Monday the twenty-eighth and Wednesday the thirtieth.");
+  });
+
+  it("says a range this week by its weekdays: 'between tomorrow and Monday', 'kal se Monday tak'", () => {
+    const fri = new Date("2026-12-25T13:50:00.000Z"); // Fri 25 Dec 19:20 IST
+    expect(toSpeakable("Which day suits you, between Sat, 26 Dec and Mon, 28 Dec?", "en", { now: fri })).toBe("Which day suits you, between tomorrow and Monday?");
+    expect(toSpeakable("Kaunsa din chalega, Sat, 26 Dec se Mon, 28 Dec tak?", "hinglish", { now: fri })).toBe("Kaunsa din chalega, kal se Monday tak?");
+    expect(toSpeakable("कौन-सा दिन ठीक रहेगा, शनिवार, 26 दिसंबर से सोमवार, 28 दिसंबर तक?", "hi", { now: fri })).toBe("कौन-सा दिन ठीक रहेगा, कल से सोमवार तक?");
+  });
+
+  it("Hinglish and Hindi name a day this week by its weekday, never by digits after an English month", () => {
+    const fri = new Date("2026-12-25T13:50:00.000Z");
+    expect(toSpeakable("Confirm kar lein: delivery Monday, 28 Dec, shaam (4–8 baje) mein hogi.", "hinglish", { now: fri })).toBe("Confirm kar lein: delivery Monday, shaam mein hogi.");
+    expect(toSpeakable("Theek hai, Saturday, 26 Dec (kal).", "hinglish", { now: fri })).toBe("Theek hai, kal, Saturday.");
+    expect(toSpeakable("ठीक है, शनिवार, 26 दिसंबर (कल)।", "hi", { now: fri })).toBe("ठीक है, कल, शनिवार।");
   });
 
   it("drops the AWB on a call unless the customer asked for it, then reads it digit by digit", () => {
@@ -35,10 +49,16 @@ describe("toSpeakable: English", () => {
     expect(toSpeakable("Pay ₹125000 now", "en")).toBe("Pay 125000 rupees now");
   });
 
-  it("turns a multi-line address read-back into sentences", () => {
-    const reply = "Just to confirm, your new address is:\n12 MG Road, Flat 4B\nLandmark: near SBI ATM\nBengaluru – 560001\nIs this correct? Reply Yes to confirm, or tell me what to change.";
-    expect(toSpeakable(reply, "en")).toBe(
-      "Just to confirm, your new address is: 12 MG Road, Flat 4B. Landmark: near SBI ATM. Bengaluru, 5 6 0 0 0 1. Is this correct? Say yes to confirm, or tell me what to change.",
+  it("turns a multi-line address read-back into one spoken sentence", () => {
+    const reply = "Just to confirm, your new address is:\n12 MG Road, Flat 4B\nLandmark: SBI ATM\nBengaluru – 560001\nIs this correct? Reply Yes to confirm, or tell me what to change.";
+    expect(toSpeakable(reply, "en")).toBe("Just to confirm, that's 12 MG Road, Flat 4B, near SBI ATM, Bengaluru 5 6 0 0 0 1. Is that right?");
+    const none = "Just to confirm, your new address is:\n12 MG Road, Flat 4B\nLandmark: none\nBengaluru – 560001\nIs this correct? Reply Yes to confirm, or tell me what to change.";
+    expect(toSpeakable(none, "en")).toBe("Just to confirm, that's 12 MG Road, Flat 4B, Bengaluru 5 6 0 0 0 1. Is that right?");
+  });
+
+  it("never says one word twice in a row when two chat verbs both become 'say'", () => {
+    expect(toSpeakable("நன்றி! தயவுசெய்து அருகிலுள்ள அடையாளம் (இல்லையென்றால் 'அடையாளம் இல்லை' என்று எழுதுங்கள்) அனுப்புங்கள்.", "ta")).toBe(
+      "நன்றி! தயவுசெய்து அருகிலுள்ள அடையாளம், இல்லையென்றால் அடையாளம் இல்லை என்று சொல்லுங்கள்.",
     );
   });
 
