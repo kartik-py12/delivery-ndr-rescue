@@ -6,7 +6,7 @@ import { sql, withAdvisoryLock } from "@/lib/db";
 import { handleInbound, voiceOpenQuestion } from "@/lib/conversation/service";
 import type { Lang } from "@/lib/brands/config";
 import { FINAL_STATUSES, normalizeLang } from "./config";
-import { openingLine, voiceLines, type VoiceLines } from "./lines";
+import { openingLine, reasonLine, voiceLines, type VoiceLines } from "./lines";
 import { toSpeakable } from "./speakable";
 import { VoiceError } from "./session";
 
@@ -25,11 +25,12 @@ interface ConvRow {
   takeover_by: string | null;
   customer_name: string | null;
   items: { name: string }[] | null;
+  reason_code: string | null;
 }
 
 async function loadConv(conversationId: string): Promise<ConvRow> {
   const { rows } = await sql<ConvRow>(
-    `SELECT c.id, c.tms_key_id, c.awb, CASE WHEN c.status = 'handed_off' AND c.handoff_reason = 'no_reply' THEN 'active' ELSE c.status END AS status, c.language, c.brand, c.takeover_by, s.customer_name, s.items
+    `SELECT c.id, c.tms_key_id, c.awb, CASE WHEN c.status = 'handed_off' AND c.handoff_reason = 'no_reply' THEN 'active' ELSE c.status END AS status, c.language, c.brand, c.takeover_by, c.reason_code, s.customer_name, s.items
        FROM conversations c
        LEFT JOIN shipments s ON s.tms_key_id = c.tms_key_id AND s.awb = c.awb
       WHERE c.id = $1`,
@@ -83,7 +84,7 @@ export async function voiceStart(conversationId: string): Promise<StartResult> {
     JSON.stringify({ channel: "voice", voice_opening: true }),
   ]);
   await addEvent(c, "voice_call_answered", { language: lang });
-  return { ...base, greeting: [opening, question].filter(Boolean), ended: false };
+  return { ...base, greeting: [opening, reasonLine(lang, c.reason_code), question].filter(Boolean), ended: false };
 }
 
 export interface TurnResult {

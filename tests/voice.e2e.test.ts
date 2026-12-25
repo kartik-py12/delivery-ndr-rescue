@@ -73,8 +73,9 @@ describe("voice channel end to end", () => {
     expect(start.ended).toBe(false);
     expect(start.greeting[0]).toMatch(/automated assistant/);
     expect(start.greeting[0]).toMatch(/transcribed/);
-    expect(start.greeting).toHaveLength(2); // opening + the open question from chat
-    expect(start.greeting[1]).not.toMatch(/^Hi\b/); // chat greeting not repeated
+    expect(start.greeting).toHaveLength(3); // opening, why we're calling, the open question
+    expect(start.greeting[1]).toBe("Our courier came to deliver it but couldn't reach you.");
+    expect(start.greeting[2]).not.toMatch(/^Hi\b/); // chat greeting not repeated
 
     const t1 = await voiceTurn({ conversationId, text: `I was out. Deliver ${day.en} evening please`, turnId: "turn-1" });
     expect(t1.ended).toBe(false);
@@ -116,8 +117,8 @@ describe("voice channel end to end", () => {
     const { ndr, conversationId } = await newConversation("CUSTOMER_NOT_REACHABLE", lang);
     const d = pickDay();
     const start = await voiceStart(conversationId);
-    expect(start.greeting[1]).toMatch(script);
-    expect(start.greeting[1]).not.toMatch(/\d\s*(se|முதல்)\s*\d/); // no clock times read out
+    expect(start.greeting[2]).toMatch(script);
+    expect(start.greeting[2]).not.toMatch(/\d\s*(se|முதல்)\s*\d/); // no clock times read out
 
     const t1 = await voiceTurn({ conversationId, text: day[d.offset - 1], turnId: `${lang}-1` });
     expect(t1.replies.join(" ")).toMatch(lang === "ta" ? /காலை, மதியம் அல்லது மாலை/ : /subah, dopahar ya shaam/);
