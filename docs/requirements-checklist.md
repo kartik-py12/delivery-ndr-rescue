@@ -18,8 +18,8 @@ Next: WhatsApp Business API, delivery-scan metrics, native-speaker review.
 
 | Status | Rows |
 |---|---|
-| Met | 72 (H3, X1 and E8 are met in code; their live behaviour needs a check on the deployed site) |
-| Partly | 9 (F2, P2, M6b, E6, B1, B6, K12, S2, A3) |
+| Met | 71 (H3, X1 and E8 are met in code; their live behaviour needs a check on the deployed site) |
+| Partly | 10 (F2, P2, M6b, E6, B1, B6, K12, S1, S2, A3) |
 | Not met | 1 (B10: re-attempt success is not measured) |
 | Not checked here | 1 (F4: the live link in a private window) |
 
@@ -32,7 +32,8 @@ Gaps, in order of risk for judging:
 5. **Voice cost is not in ₹ per rescue (partly).** The figure covers LLM tokens and messaging only; Deepgram, Sarvam TTS and LiveKit minutes are not counted. See row K12.
 6. **Commits across the 5 days (partly).** Commits exist on 24 and 25 Dec only so far. See row F2.
 7. **Webhook receiver not registered (partly).** Polling does all intake, which the problem statement allows ("webhook or polling"). See row P2.
-8. **Timeline payloads not fully masked (partly).** Structured address decisions in `events` carry the address; they stay in our Postgres and are shown only to signed-in desk users. See row M6b.
+8. **The chat opening does not say it is automated (partly).** Calls disclose in the greeting; chat discloses when asked. See row S1.
+9. **Timeline payloads not fully masked (partly).** Structured address decisions in `events` carry the address; they stay in our Postgres and are shown only to signed-in desk users. See row M6b.
 
 ## Submission form ("Before you submit")
 
@@ -153,7 +154,7 @@ Gaps, in order of risk for judging:
 
 | # | Rule | Status | Where |
 |---|---|---|---|
-| S1 | AI disclosure on every chat opening and call greeting; "are you a bot?" answered honestly | Met | `T.botAnswer`; call opening in `src/lib/voice/lines.ts`; `tests/agent.guard.test.ts` "never claims to be human and discloses automation when asked" |
+| S1 | AI disclosure; "are you a bot?" answered honestly | Partly | Calls: the greeting says it is an automated assistant and the call is transcribed (`openingLine` in `src/lib/voice/lines.ts`). Chat: "are you a bot?" is answered honestly (`T.botAnswer`; `tests/agent.guard.test.ts` "never claims to be human and discloses automation when asked"), but the chat opening ("This is Dellivery.") does not say it is automated until asked |
 | S2 | No PII to third-party AI | Partly | Chat and all LLM calls: masked. Voice: Deepgram STT hears the caller and Sarvam TTS speaks read-backs (addresses, the customer's first name in the greeting) unmasked; no vendor retention opt-out is configured in `voice-agent/ndr_voice/providers.py`. Mitigation options: provider data-retention settings, or a chat hand-over for address read-backs |
 | S3 | No write without a fresh yes to the read-back, no write on a hedge or hesitation | Met | `execute()` in `engine.ts` (`write_blocked_hedge`, `write_blocked_needs_readback`) |
 | S4 | Exactly one TMS write per conversation; a later change goes to the desk | Met | `writeDone` + `change_after_write` hand-off |
