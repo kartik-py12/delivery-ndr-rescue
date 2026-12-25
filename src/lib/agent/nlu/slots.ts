@@ -278,6 +278,8 @@ function nativeDayHits(text: string): Hit<DayRef>[] {
   return hits;
 }
 
+const HOUR_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, for: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
+
 function hourToSlot(h: number, meridiem: "am" | "pm" | null): Slot | null {
   if (meridiem === "am") return h >= 5 && h < 12 ? "morning" : h === 12 ? "afternoon" : null;
   if (meridiem === "pm") {
@@ -329,6 +331,14 @@ function slotHits(text: string, toks: Tok[]): { hits: Hit<Slot>[]; any: boolean 
     const unit = m[3].toLowerCase().replace(/\./g, "");
     const mer = unit === "am" ? "am" : unit === "pm" ? "pm" : null;
     const s = hourToSlot(h, mer);
+    if (s) hits.push({ pos: m.index, value: s });
+  }
+  // "After 4", "after four pm", and the STT's "after for pm": the slot that hour starts (no unit needed).
+  const after = /\bafter\s+(\d{1,2}|one|two|three|four|for|five|six|seven|eight|nine|ten|eleven|twelve)(?:\s*(a\.?m\.?|p\.?m\.?))?(?![\p{L}\d:])/giu;
+  while ((m = after.exec(text))) {
+    const h = /\d/.test(m[1]) ? Number(m[1]) : HOUR_WORDS[m[1].toLowerCase()];
+    const unit = (m[2] ?? "").toLowerCase().replace(/\./g, "");
+    const s = hourToSlot(h, unit === "am" ? "am" : unit === "pm" ? "pm" : null);
     if (s) hits.push({ pos: m.index, value: s });
   }
   return { hits, any };

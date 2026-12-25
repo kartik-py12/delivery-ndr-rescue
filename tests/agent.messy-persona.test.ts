@@ -170,3 +170,23 @@ describe("a pause at the read-back ('hmm', 'hold on... yes go ahead') says the r
     expect(types(r.last)).toContain("write_blocked_needs_readback");
   });
 });
+
+describe("'today itself, right now' late at night offers the earliest slot as a read-back", () => {
+  it("22:30: says today is over and reads back tomorrow morning in one turn", async () => {
+    const r = await run(makeCtx("CUSTOMER_NOT_REACHABLE", { now: new Date("2026-12-28T17:00:00.000Z") }), ["Can you send it today itself? Right now?"]);
+    expect(r.state.pending).toMatchObject({ type: "reattempt", dayOffset: 1, slot: "morning" });
+    expect(r.ports.writes).toHaveLength(0);
+  });
+  it("'right now' and 'abhi ke abhi' are ASAP", () => {
+    for (const t of ["send it right now", "abhi ke abhi bhej do"]) expect(understand(t, { openQuestion: "slot", goal: null }).asap, t).toBe(true);
+  });
+});
+
+describe("STT writes 'for' for 'four': 'after for pm' is the evening", () => {
+  it.each(["Tomorrow after for pm is good.", "tomorrow after for"])("%s", (t) => expect(understand(t, { openQuestion: "slot", goal: null }).slot).toBe("evening"));
+  it("'for tomorrow' is not a time", () => expect(understand("for tomorrow please", { openQuestion: "slot", goal: null }).slot).toBeNull());
+});
+
+it("'I don't have cash right now' is not ASAP (handwritten EXT067)", () => {
+  expect(understand("I don't have cash right now", { openQuestion: "prepaid_or_slot", goal: null }).asap).toBeFalsy();
+});

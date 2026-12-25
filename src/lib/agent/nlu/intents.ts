@@ -293,12 +293,14 @@ export function isWhyContact(text: string): boolean {
 // ho?": the customer lets us pick the earliest bookable slot. The agent reads that slot back and
 // waits for a yes, as with any other choice.
 const ASAP: RegExp[] = [
-  /\b(as\s+soon\s+as\s+(possible|you\s+can)|asap|a\.s\.a\.p|as\s+(early|fast|quick(ly)?)\s+as\s+(possible|you\s+can)|earliest|soonest|fastest\s+(possible|delivery|slot|day)|first\s+(available|possible)|next\s+available|right\s+away|immediately|urgent(ly)?|quickly\s+as\s+possible)\b/i,
+  /\b(as\s+soon\s+as\s+(possible|you\s+can)|asap|a\.s\.a\.p|as\s+(early|fast|quick(ly)?)\s+as\s+(possible|you\s+can)|earliest|soonest|fastest\s+(possible|delivery|slot|day)|first\s+(available|possible)|next\s+available|right\s+away|today\s+itself|immediately|urgent(ly)?|quickly\s+as\s+possible)\b/i,
   /\b(nearest|closest)\s+(possible\s+)?(day|date|slot|time|din|available)\b/i,
+  // "Send it right now", "Right now?": urgency about the delivery ("I don't have cash right now" is not).
+  /\b(send|deliver|bring|come|ship|dispatch)\w*\b[^.?!]*\bright\s+now\b|(?:^|[.?!]\s*)right\s+now\s*[?!]/i,
   /\bwhatever('?s|\s+is)?\s+(fastest|quickest|earliest|soonest)\b|\bwhenever('?s|\s+is)?\s+(fastest|quickest|earliest|soonest)\b|\b(fastest|quickest)\s+(one|option|way|you\s+can)\b/i,
   /\bhow\s+(soon|fast|quickly|early)\b|\bwhen\s+can\s+(you|u|it|they)\s+(come|deliver|bring|send|reach)\b|\bwhat('?s| is)\s+the\s+earliest\b/i,
   /\b(today|aaj|tonight)\b.*\bif\s+possible\b|\bif\s+possible\b.*\b(today|aaj)\b|\baaj\s+(hi\s+)?ho\s+sake\b/i,
-  /\bjald(i)?\s+se\s+jald(i)?\b|\b(jitna|jitni|jitne|kitna|kitni|kitne|sabse)\s+jaldi\b|\bjaldi\s+(bhej|bhijwa|la|le\s+aa|deliver|aa|aao|aana|karo|kar\s+do|chahiye)\w*|\bturant\b|\bfauran\b|\b(latest|jaldi)\s+kab\s+tak\b|\bkab\s+tak\s+(aa|la|bhej|deliver|pahuncha)\w*|\bkab\s+(aa|la)\s+(sakte|sakta|sakti|paoge|paenge)\b|\bkab\s+(aaoge|aayenge|aaenge|aaogi)\b|\bnearest\s+(din|day)\b/i,
+  /\bjald(i)?\s+se\s+jald(i)?\b|\b(jitna|jitni|jitne|kitna|kitni|kitne|sabse)\s+jaldi\b|\bjaldi\s+(bhej|bhijwa|la|le\s+aa|deliver|aa|aao|aana|karo|kar\s+do|chahiye)\w*|\bturant\b|\bfauran\b|\babhi\s+ke\s+abhi\b|\b(latest|jaldi)\s+kab\s+tak\b|\bkab\s+tak\s+(aa|la|bhej|deliver|pahuncha)\w*|\bkab\s+(aa|la)\s+(sakte|sakta|sakti|paoge|paenge)\b|\bkab\s+(aaoge|aayenge|aaenge|aaogi)\b|\bnearest\s+(din|day)\b/i,
   /जल्द\s*से\s*जल्द|(जितना|जितनी|जितने|कितना|कितनी|कितने|सबसे)\s*जल्दी|जल्दी\s*(भेज|भिजवा|ला|ले\s*आ|डिलीवर|आ|कर)|तुरंत|फ़ौरन|फौरन|कब\s*तक\s*(आ|ला|भेज|पहुँच|पहुंच)|कब\s*(आ|ला)\s*सकते|कब\s*(आओगे|आएंगे|आएँगे|आयेंगे)|nearest\s*दिन/u,
   /சீக்கிரம்|சீக்கிரமா|சீக்கிரமாக|விரைவில்|விரைவாக|எவ்வளவு\s*சீக்கிரம்|எப்போது\s*வர\s*முடியும்|எப்ப\s*வர\s*முடியும்|\b(seekiram|seekram|sikiram|seekirama|sikirama)\b|\beppo\s+vara\s+mudiyum\b/iu,
 ];
