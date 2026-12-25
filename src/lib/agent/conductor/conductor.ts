@@ -1,7 +1,544 @@
-// The conductor's turn loop. SKELETON: the conductor helper fills this in (see contract.ts).
-import { handleCustomerMessage } from "../engine";
-import type { AgentContext, AgentPorts, AgentState, TurnResult } from "../types";
+// The conductor's turn loop: the model reads the whole (masked) conversation and writes the reply;
+// code owns every change to the order. One turn:
+//   1. deterministic overrides first (STOP, brand blocked phrases, the turn cap): no model call;
+//   2. mask the history, the new message, the courier's note and any pending address;
+//   3. ask the model (converse) for { reply, language, action };
+//   4. the guard checks the action, then the reply; a refusal goes back to the model once with the
+//      guard's feedback, and if the retry is refused too the guard's fallback text is said;
+//   5. apply: a proposal sets `pending` with a live read-back; a confirm reaches ports.execute (the
+//      only write) and the vetted done line; opt-out, hand-off and close set the phase and outcome;
+//   6. unmask placeholders, record structured decisions (never raw text).
+// When the model is unavailable (timeout, HTTP error, bad JSON) or the turn fails before anything
+// was written, the rules engine answers this turn instead: AgentState is shared, so the next turn
+// can go back to the model.
 
-export async function conductorTurn(ctx: AgentContext, state: AgentState, text: string, ports: AgentPorts): Promise<TurnResult> {
-  return handleCustomerMessage(ctx, state, text, ports);
+import type { Lang } from "@/lib/brands/config";
+import { maskPii, unmask, type PiiMap } from "@/lib/pii/mask";
+import { handleCustomerMessage } from "../engine";
+import * as T from "../templates";
+import { allowedOffsets, dayRulesFor, windowHasSunday } from "../time";
+import type { AgentContext, AgentPorts, AgentState, Decision, Goal, Outcome, PendingAction, TurnResult } from "../types";
+import type { BookableDay, ConverseInput, GuardContext, GuardVerdict, HistoryLine, ModelAction, ModelTurn } from "./contract";
+import * as Guard from "./guard";
+import { buildConverseMessages, buildSystemPrompt } from "./prompt";
+
+/** The guard functions the turn loop calls (guard.ts), injectable for tests. */
+export type ConductorGuard = Pick<typeof Guard, "bookableDays" | "checkAction" | "checkReply" | "forcedAction" | "readBackText">;
+
+export interface ConductorDeps {
+  guard: ConductorGuard;
+  /** The rules engine, used for a turn when the model or the conductor fails. */
+  rulesTurn: typeof handleCustomerMessage;
+}
+
+const DEFAULT_DEPS: ConductorDeps = { guard: Guard, rulesTurn: handleCustomerMessage };
+let depsOverride: Partial<ConductorDeps> | null = null;
+
+/** Test seam for code paths that call conductorTurn indirectly (the service): replaces the deps everywhere. */
+export function setConductorDepsForTests(d: Partial<ConductorDeps> | null): void {
+  depsOverride = d;
+}
+
+/** Customer turns without a resolution after which the desk takes over. */
+export const TURN_CAP = 14;
+
+const LANGS: Lang[] = ["en", "hi", "hinglish", "ta"];
+const OUTCOME_OF: Record<PendingAction["type"], Outcome> = { reattempt: "reattempt", address_update: "address_update", prepaid: "prepaid", rto: "rto" };
+const GOAL_OF: Record<PendingAction["type"], Goal> = { reattempt: "reattempt", address_update: "address_update", prepaid: "prepaid", rto: "rto" };
+
+// ---------------------------------------------------------------- small helpers
+
+function clone<V>(v: V): V {
+  return JSON.parse(JSON.stringify(v)) as V;
+}
+
+function brandLangs(ctx: AgentContext): Lang[] {
+  const l = (ctx.brandConfig.languages ?? []).filter((x) => LANGS.includes(x));
+  return l.length ? l : ["en"];
+}
+
+/** The model's language if the brand allows it (Hindi and Hinglish stand in for each other), else English. */
+function allowedLang(ctx: AgentContext, lang: Lang): Lang {
+  const langs = brandLangs(ctx);
+  if (langs.includes(lang)) return lang;
+  if (lang === "hinglish" && langs.includes("hi")) return "hi";
+  if (lang === "hi" && langs.includes("hinglish")) return "hinglish";
+  return langs.includes("en") ? "en" : langs[0];
+}
+
+function persona(ctx: AgentContext, lang: Lang): T.Persona {
+  return {
+    lang,
+    tone: ctx.brandConfig.tone ?? "friendly",
+    name: (ctx.customerFirstName || "").trim().split(/\s+/)[0] || "",
+    item: ctx.itemName || "order",
+    brand: ctx.brandConfig.displayName || ctx.brand,
+    awb4: (ctx.awb || "").slice(-4),
+    amount: ctx.codAmount,
+    ops: ctx.brandConfig.opsContact,
+  };
+}
+
+/** A pending change without the street line or landmark, for decisions and logs. */
+function safeAction(p: PendingAction): Record<string, unknown> {
+  return p.type === "address_update" ? { type: p.type, city: p.city, pincode: p.pincode } : { ...p };
+}
+
+/** A model-written reason as a short slug (no free text on the record). */
+function slug(reason: string, fallback: string): string {
+  const s = reason
+    .toLowerCase()
+    .replace(/<[a-z]+_\d+>/g, " ")
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 40)
+    .replace(/_+$/, "");
+  return s || fallback;
+}
+
+const EMOJI = /\s*\p{Extended_Pictographic}\uFE0F?/gu;
+
+// ---------------------------------------------------------------- masking
+
+/**
+ * One masker for the whole conversation: each text is masked with the known name, street and
+ * pincode (and any pending address), and placeholders are numbered across the conversation, so
+ * <ADDR_1> means the same thing in every message and in the model's answer.
+ */
+export class ConversationMasker {
+  readonly map: PiiMap = {};
+  private byValue = new Map<string, string>();
+  private counters: Record<string, number> = {};
+
+  constructor(private readonly known: { names: string[]; addressLines: string[]; pincode?: string }) {}
+
+  mask(text: string): string {
+    const { masked, map } = maskPii(text, this.known, { keepLandmarks: true });
+    return masked.replace(/<([A-Z]+)_\d+>/g, (ph, kind: string) => {
+      const value = map[ph];
+      if (value === undefined) return ph;
+      const key = `${kind}:${value.toLowerCase()}`;
+      let global = this.byValue.get(key);
+      if (!global) {
+        const n = (this.counters[kind] = (this.counters[kind] ?? 0) + 1);
+        global = `<${kind}_${n}>`;
+        this.byValue.set(key, global);
+        this.map[global] = value;
+      }
+      return global;
+    });
+  }
+
+  unmask(text: string): string {
+    return unmask(text, this.map);
+  }
+}
+
+function maskerFor(ctx: AgentContext, s: AgentState): ConversationMasker {
+  const lines = [ctx.currentAddress.line1];
+  const p = s.pending;
+  if (p?.type === "address_update") lines.push(p.line1, p.landmark ?? "");
+  if (s.draft.line1) lines.push(s.draft.line1);
+  return new ConversationMasker({
+    names: [ctx.customerFirstName].filter((x) => !!x && x.trim().length >= 2),
+    addressLines: lines.filter((x) => !!x && x.trim().length >= 3),
+    pincode: ctx.currentAddress.pincode || undefined,
+  });
+}
+
+function pendingText(p: PendingAction | undefined, bookable: BookableDay[], m: ConversationMasker): string | null {
+  if (!p) return null;
+  switch (p.type) {
+    case "reattempt": {
+      const day = bookable.find((b) => b.date === p.date);
+      return `re-attempt on ${day ? `${day.label} (${p.date})` : p.date}, ${p.slot}`;
+    }
+    case "address_update":
+      return m.mask(`new address: ${p.line1}${p.landmark ? `, landmark ${p.landmark}` : ""}, ${p.city} ${p.pincode}`);
+    case "prepaid":
+      return "switch to online payment";
+    case "rto":
+      return `return to the brand (${p.reason})`;
+  }
+}
+
+// ---------------------------------------------------------------- the turn
+
+/** What one model answer turned into, after the guard. */
+type Plan =
+  | { kind: "say"; reply: string }
+  | { kind: "propose"; pending: PendingAction; reply: string }
+  | { kind: "execute" }
+  | { kind: "handoff"; reason: string }
+  | { kind: "opt_out" }
+  | { kind: "close"; reason: string; reply: string | null };
+
+type Evaluation = { ok: true; plan: Plan } | { ok: false; verdict: Extract<GuardVerdict, { ok: false }> };
+
+class ConductorTurn {
+  replies: string[] = [];
+  decisions: Decision[] = [];
+  outcome?: Outcome;
+  handoff?: { reason: string };
+
+  constructor(
+    readonly ctx: AgentContext,
+    readonly s: AgentState,
+    readonly raw: string,
+    readonly ports: AgentPorts,
+    readonly guard: ConductorGuard,
+  ) {}
+
+  get voice(): boolean {
+    return this.ctx.channel === "voice";
+  }
+
+  decide(type: string, detail: Record<string, unknown> = {}): void {
+    this.decisions.push({ type, detail });
+  }
+
+  say(text: string): void {
+    let out = T.applyTone(text, this.ctx.brandConfig.tone ?? "friendly");
+    if (this.voice) out = out.replace(EMOJI, "").replace(/ {2,}/g, " ").trim();
+    if (out.trim()) this.replies.push(out.trim());
+  }
+
+  result(): TurnResult {
+    const r: TurnResult = { state: this.s, replies: this.replies, decisions: this.decisions };
+    if (this.outcome) r.outcome = this.outcome;
+    if (this.handoff) r.handoff = this.handoff;
+    return r;
+  }
+
+  get p(): T.Persona {
+    return persona(this.ctx, this.s.lang);
+  }
+
+  setLang(lang: Lang): void {
+    const l = allowedLang(this.ctx, lang);
+    if (l !== this.s.lang) this.decide("language_changed", { from: this.s.lang, to: l, source: "conductor" });
+    this.s.lang = l;
+  }
+
+  // ------------------------------------------------ terminal moves (as engine.ts makes them)
+
+  async optOut(): Promise<void> {
+    let ok = false;
+    try {
+      ok = (await this.ports.optOut()).ok;
+    } catch {
+      ok = false; // the service retries the TMS opt-out; we stop messaging regardless
+    }
+    const s = this.s;
+    s.phase = "opted_out";
+    s.outcome = "opt_out";
+    s.pending = undefined;
+    s.readBackLive = false;
+    this.outcome = "opt_out";
+    this.decide("opted_out", { tmsAcknowledged: ok });
+    this.say(T.optOutConfirm(s.lang));
+  }
+
+  handOff(reason: string, text: string | null): void {
+    const s = this.s;
+    s.phase = "handed_off";
+    s.handoffReason = reason;
+    s.readBackLive = false;
+    if (!s.writeDone) s.outcome = "handed_off";
+    this.outcome = "handed_off";
+    this.handoff = { reason };
+    this.decide("handoff", { reason });
+    if (text) this.say(text);
+  }
+
+  handoffText(reason: string): string {
+    return /human|person|agent|desk|someone|manager/.test(reason) ? T.humanHandoff(this.s.lang, this.p.ops) : T.handoffGeneric(this.s.lang, this.p.ops);
+  }
+
+  // ------------------------------------------------ the write (the only path to ports.execute)
+
+  async execute(): Promise<void> {
+    const { ctx, s } = this;
+    const p = s.pending;
+    const lang = s.lang;
+    if (!p) return;
+    if (s.writeDone) return this.handOff("change_after_write", T.handoffGeneric(lang, this.p.ops));
+    s.readBackLive = false;
+    this.decide("write_requested", { action: safeAction(p) });
+    let r;
+    try {
+      r = await this.ports.execute(p);
+    } catch {
+      r = { ok: false as const, permanent: false, code: "TMS_UNAVAILABLE" };
+    }
+    if (r.ok) {
+      s.writeDone = true;
+      s.phase = "done";
+      s.outcome = OUTCOME_OF[p.type];
+      s.openQuestion = "none";
+      this.outcome = s.outcome;
+      this.decide("write_succeeded", { action: safeAction(p) });
+      switch (p.type) {
+        case "reattempt":
+          return this.say(T.doneReattempt(this.p, T.dayLabel(ctx.now, p.dayOffset, lang), T.slotLabel(p.slot, lang, this.voice), ctx.codAmount > 0));
+        case "address_update":
+          return this.say(T.doneAddress(lang));
+        case "prepaid": {
+          const link = r.paymentLink && /^https:\/\/\S+$/.test(r.paymentLink) ? r.paymentLink : null;
+          return this.say(T.donePrepaid(lang, link));
+        }
+        case "rto":
+          return this.say(T.doneRto(this.p));
+      }
+    }
+    this.decide("write_failed", { action: safeAction(p), code: r.code, permanent: r.permanent });
+    if (!r.permanent) {
+      s.pendingWrite = p;
+      return this.handOff("tms_unavailable", T.tmsUnavailable(lang));
+    }
+    const code = r.code.toUpperCase();
+    const rules = dayRulesFor(ctx.brandConfig);
+    if (p.type === "reattempt" && /SUNDAY|BAD_DATE|DATE|SLOT/.test(code)) {
+      s.pending = undefined;
+      s.phase = "collecting";
+      s.openQuestion = "slot";
+      const offs = allowedOffsets(ctx.now, rules);
+      const menu: T.SlotMenu = offs.length
+        ? { from: T.shortDay(ctx.now, offs[0], lang), to: T.shortDay(ctx.now, offs[offs.length - 1], lang), sunday: windowHasSunday(ctx.now, rules), slots: T.slotsList(rules.slots, lang, this.voice), voice: this.voice }
+        : { from: "", to: "", sunday: false, slots: T.slotsList(rules.slots, lang, this.voice), voice: this.voice };
+      return this.say(`${T.dayProblem(lang, code.includes("SUNDAY") ? "sunday" : "beyond_window", rules.maxOffset)} ${T.askSlot(lang, menu)}`);
+    }
+    if (p.type === "address_update" && /SERVICEABLE|PINCODE|PIN/.test(code)) {
+      s.pending = undefined;
+      s.phase = "collecting";
+      s.draft = { line1: p.line1, landmark: p.landmark, landmarkAsked: true, city: p.city };
+      s.rejectedPincodes.push(p.pincode);
+      s.checkedPincodes[p.pincode] = { valid: !/BAD_PINCODE|INVALID/.test(code), serviceable: false };
+      if (/BAD_PINCODE|INVALID/.test(code)) {
+        s.openQuestion = "pincode";
+        return this.say(T.pincodeInvalid(lang, p.pincode));
+      }
+      s.openQuestion = "pincode_or_return";
+      return this.say(T.pincodeNotServiceable(this.p, p.pincode, ctx.brandConfig.allowedActions.rto !== false));
+    }
+    // ALREADY_RESCHEDULED, SHIPMENT_CLOSED, OPTED_OUT or anything else: a person takes it from here.
+    s.pending = undefined;
+    return this.handOff(code.toLowerCase(), T.handoffGeneric(lang, this.p.ops));
+  }
+
+  // ------------------------------------------------ guard
+
+  /** Turns one model answer into a plan, or the guard's refusal. Placeholders stay masked in replies. */
+  async evaluate(turn: ModelTurn, g: GuardContext, m: ConversationMasker): Promise<Evaluation> {
+    this.setLang(turn.language);
+    const lang = this.s.lang;
+    let action: ModelAction = turn.action;
+    if (action.kind === "propose_address") {
+      action = { ...action, line1: m.unmask(action.line1), landmark: action.landmark ? m.unmask(action.landmark) : null, city: m.unmask(action.city), pincode: m.unmask(action.pincode) };
+    }
+    const reply = (proposed?: PendingAction): Evaluation | { ok: true; reply: string } => {
+      const r = this.guard.checkReply(g, turn.reply, lang, proposed ? { proposed } : {});
+      return r.ok ? { ok: true, reply: r.reply } : { ok: false, verdict: r };
+    };
+    if (action.kind === "none") {
+      const r = reply();
+      return r.ok && "reply" in r ? { ok: true, plan: { kind: "say", reply: r.reply } } : (r as Evaluation);
+    }
+    const verdict = await this.guard.checkAction(g, action, this.ports);
+    if (!verdict.ok) return { ok: false, verdict };
+    switch (action.kind) {
+      case "propose_reattempt":
+      case "propose_address":
+      case "propose_prepaid":
+      case "propose_return": {
+        if (!verdict.pending) return { ok: false, verdict: { ok: false, code: "no_pending", feedback: "That change could not be prepared; ask for the missing detail instead.", fallback: "" } };
+        const r = reply(verdict.pending);
+        return r.ok && "reply" in r ? { ok: true, plan: { kind: "propose", pending: verdict.pending, reply: r.reply } } : (r as Evaluation);
+      }
+      case "confirm":
+        return { ok: true, plan: { kind: "execute" } };
+      case "handoff":
+        return { ok: true, plan: { kind: "handoff", reason: slug(action.reason, "model_handoff") } };
+      case "opt_out":
+        return { ok: true, plan: { kind: "opt_out" } };
+      case "close": {
+        const r = this.guard.checkReply(g, turn.reply, lang, {});
+        return { ok: true, plan: { kind: "close", reason: slug(action.reason, "done"), reply: r.ok ? r.reply : null } };
+      }
+    }
+  }
+
+  async apply(plan: Plan, m: ConversationMasker): Promise<void> {
+    const s = this.s;
+    switch (plan.kind) {
+      case "say":
+        s.readBackLive = false;
+        if (!s.writeDone) {
+          s.phase = s.pending ? "awaiting_confirmation" : "collecting";
+          s.openQuestion = s.pending ? "confirm" : "none";
+        }
+        return this.say(m.unmask(plan.reply));
+      case "propose": {
+        const same = s.pending && JSON.stringify(s.pending) === JSON.stringify(plan.pending);
+        s.pending = plan.pending;
+        s.goal = GOAL_OF[plan.pending.type];
+        s.phase = "awaiting_confirmation";
+        s.openQuestion = "confirm";
+        s.readBackLive = true;
+        this.decide(same ? "readback_restated" : "confirmation_requested", { action: safeAction(plan.pending) });
+        return this.say(m.unmask(plan.reply));
+      }
+      case "execute":
+        return this.execute();
+      case "handoff":
+        return this.handOff(plan.reason, this.handoffText(plan.reason));
+      case "opt_out":
+        return this.optOut();
+      case "close":
+        s.phase = "closed";
+        s.readBackLive = false;
+        if (!s.writeDone) s.outcome = "close_politely";
+        this.outcome = s.writeDone ? s.outcome : "close_politely";
+        if (/abus/.test(plan.reason)) {
+          s.handoffReason = "abuse";
+          this.handoff = { reason: "abuse" };
+          this.decide("closed_abuse", {});
+          return this.say(T.abuseClose(s.lang, this.p.ops));
+        }
+        this.decide("closed", { reason: plan.reason });
+        return this.say(plan.reply ? m.unmask(plan.reply) : T.welcome(s.lang));
+    }
+  }
+
+  /** Says the guard's fallback for a refusal that the retry did not fix. */
+  sayFallback(v: Extract<GuardVerdict, { ok: false }>, g: GuardContext): void {
+    const s = this.s;
+    const text = v.fallback || T.handoffGeneric(s.lang, this.p.ops);
+    const readBack = s.pending && !s.writeDone ? this.guard.readBackText(g, s.pending, s.lang) : null;
+    s.readBackLive = !!readBack && text.includes(readBack);
+    if (!s.writeDone) {
+      s.phase = s.pending ? "awaiting_confirmation" : "collecting";
+      s.openQuestion = s.pending ? "confirm" : "none";
+    }
+    if (s.readBackLive && s.pending) this.decide("readback_restated", { action: safeAction(s.pending) });
+    this.say(text);
+  }
+}
+
+function actionDetail(a: ModelAction): Record<string, unknown> {
+  if (a.kind === "propose_reattempt") return { action: a.kind, date: a.date, slot: a.slot };
+  return { action: a.kind };
+}
+
+async function converse(ports: AgentPorts, input: ConverseInput): Promise<ModelTurn | null> {
+  try {
+    return (await ports.converse?.(input)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+class FallbackToRules extends Error {
+  constructor(readonly reason: string) {
+    super(reason);
+  }
+}
+
+export async function conductorTurn(ctx: AgentContext, state: AgentState, text: string, ports: AgentPorts, deps: Partial<ConductorDeps> = {}): Promise<TurnResult> {
+  const d: ConductorDeps = { ...DEFAULT_DEPS, ...(depsOverride ?? {}), ...deps };
+  const raw = text ?? "";
+  const s = clone(state);
+  const t = new ConductorTurn(ctx, s, raw, ports, d.guard);
+  if (!raw.trim()) return t.result();
+  if (s.phase === "opted_out") {
+    t.decide("inbound_ignored", { phase: s.phase });
+    return t.result();
+  }
+  try {
+    return await runTurn(t, ctx, ports, d);
+  } catch (e) {
+    // Only reached before any write (execute and the moves after it don't throw past their own
+    // handling): the rules engine answers this turn from the state as it was.
+    const reason = e instanceof FallbackToRules ? e.reason : "conductor_error";
+    const r = await d.rulesTurn(ctx, state, raw, ports);
+    return { ...r, decisions: [{ type: "conductor_fallback_rules", detail: { reason } }, ...r.decisions] };
+  }
+}
+
+async function runTurn(t: ConductorTurn, ctx: AgentContext, ports: AgentPorts, d: ConductorDeps): Promise<TurnResult> {
+  const s = t.s;
+  const raw = t.raw;
+  const bookable = d.guard.bookableDays({ ctx });
+  const g: GuardContext = { ctx, state: s, raw, bookable };
+  const forced = d.guard.forcedAction(g);
+
+  // A closed conversation, or one the desk holds, stays quiet (STOP still works).
+  if (s.phase === "closed" || (s.phase === "handed_off" && s.handoffReason !== "no_reply")) {
+    if (forced?.kind === "opt_out") await t.optOut();
+    else t.decide("inbound_ignored", { phase: s.phase, ...(s.handoffReason ? { reason: s.handoffReason } : {}) });
+    return t.result();
+  }
+  s.counters.turns++;
+  if (s.phase === "handed_off") {
+    // The customer came back after the no-reply hand-off: pick the conversation up again.
+    s.phase = s.pending ? "awaiting_confirmation" : "collecting";
+    s.handoffReason = undefined;
+    s.outcome = undefined;
+    t.decide("resumed_after_no_reply", {});
+  }
+
+  if (forced?.kind === "opt_out") {
+    await t.optOut();
+    return t.result();
+  }
+  if (forced?.kind === "handoff") {
+    t.decide("blocked_phrase", {});
+    t.handOff(slug(forced.reason, "blocked_phrase"), T.humanHandoff(s.lang, t.p.ops));
+    return t.result();
+  }
+  if (!s.writeDone && s.counters.turns > TURN_CAP) {
+    t.handOff("turn_cap", T.handoffGeneric(s.lang, t.p.ops));
+    return t.result();
+  }
+
+  // The model sees only masked text: history, the new message, the courier's note, the pending address.
+  const m = maskerFor(ctx, s);
+  const history: HistoryLine[] = (ctx.history ?? []).map((h) => ({ from: h.from, text: m.mask(h.text) }));
+  const current = m.mask(raw.trim());
+  const remark = m.mask(ctx.courierRemark ?? "");
+  const system = buildSystemPrompt({ ctx, state: s, bookable, remark, pendingText: pendingText(s.pending, bookable, m) });
+  const input: ConverseInput = { channel: ctx.channel === "voice" ? "voice" : "chat", system, messages: buildConverseMessages(history, current) };
+
+  const started = Date.now();
+  let turn = await converse(ports, input);
+  if (!turn) throw new FallbackToRules("model_unavailable");
+
+  let firstRefusal: Extract<GuardVerdict, { ok: false }> | null = null;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const ev = await t.evaluate(turn, g, m);
+    t.decide("conductor_turn", { attempt, ...actionDetail(turn.action), verdict: ev.ok ? "ok" : ev.verdict.code, lang: s.lang, ms: Date.now() - started });
+    if (ev.ok) {
+      await t.apply(ev.plan, m);
+      return t.result();
+    }
+    const v = ev.verdict;
+    // A change asked for after the write goes to a person; the model is not asked again.
+    if (v.code === "already_written" && turn.action.kind.startsWith("propose_")) {
+      t.handOff("change_after_write", T.handoffGeneric(s.lang, t.p.ops));
+      return t.result();
+    }
+    firstRefusal ??= v;
+    if (attempt === 2) {
+      t.sayFallback(v, g);
+      return t.result();
+    }
+    const retry = await converse(ports, { ...input, feedback: v.feedback });
+    if (!retry) {
+      t.decide("conductor_retry_failed", {});
+      t.sayFallback(firstRefusal, g);
+      return t.result();
+    }
+    turn = retry;
+  }
+  return t.result();
 }
