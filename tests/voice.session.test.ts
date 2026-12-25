@@ -177,3 +177,10 @@ describe("escalateToVoice", () => {
     expect(callUrl("t0k", {})).toBe("/call/t0k");
   });
 });
+
+describe("caller microphone", () => {
+  it("always asks the browser for echo cancellation, noise suppression and gain control", async () => {
+    const { MIC_CONSTRAINTS } = await import("@/lib/voice/mic");
+    expect(MIC_CONSTRAINTS).toMatchObject({ echoCancellation: true, noiseSuppression: true, autoGainControl: true });
+  });
+});

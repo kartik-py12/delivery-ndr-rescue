@@ -4,8 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Room, RoomEvent, DisconnectReason } from "livekit-client";
 import { RoomAudioRenderer, RoomContext } from "@livekit/components-react";
-import { Phone, PhoneOff } from "lucide-react";
-import type { Lang } from "@/lib/brands/config";
+import { MIC_CONSTRAINTS } from "@/lib/voice/mic";
+import { ArrowLeft, ArrowUpRight, Phone, PhoneOff } from "lucide-react";
 import { callCopy } from "./copy";
 import { LiveCall } from "./LiveCall";
 
@@ -27,15 +27,17 @@ const RING_MS = 55_000;
 /** A free-plan agent can take 10–20 s to wake; past this the call is reported as not connected. */
 const WAKE_MS = 45_000;
 
-export function IncomingCall(props: { token: string; brand: string; item: string; language: Lang; block: CallBlock | null }) {
-  const { token, brand, item, language, block } = props;
-  const t = callCopy(language);
+export function IncomingCall(props: { token: string; brand: string; item: string; demo?: boolean; block: CallBlock | null }) {
+  const { token, brand, item, demo, block } = props;
+  const t = callCopy();
   const [phase, setPhase] = useState<Phase>(block ? "unavailable" : "ringing");
   const [message, setMessage] = useState<string | null>(block?.message ?? null);
   const [endedBy, setEndedBy] = useState<"you" | "agent" | null>(null);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [endedAt, setEndedAt] = useState<number | null>(null);
-  const [room] = useState(() => new Room({ adaptiveStream: true, dynacast: true }));
+  // On laptop speakers the mic hears the agent: ask the browser for its echo canceller, noise
+  // suppression and gain control (and voice isolation where it has one) on every capture.
+  const [room] = useState(() => new Room({ adaptiveStream: true, dynacast: true, audioCaptureDefaults: MIC_CONSTRAINTS }));
   const session = useRef<Promise<Session | null> | null>(null);
   const sessionValue = useRef<Session | null>(null);
   const phaseRef = useRef(phase);
@@ -126,7 +128,7 @@ export function IncomingCall(props: { token: string; brand: string; item: string
     const unlock = room.startAudio().catch(() => {});
     let probe: MediaStream | null = null;
     try {
-      probe = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      probe = await navigator.mediaDevices.getUserMedia({ audio: MIC_CONSTRAINTS });
     } catch {
       setPhase("mic_blocked");
       return;
@@ -138,7 +140,7 @@ export function IncomingCall(props: { token: string; brand: string; item: string
     try {
       await room.connect(s.url, s.token);
       await unlock;
-      await room.localParticipant.setMicrophoneEnabled(true);
+      await room.localParticipant.setMicrophoneEnabled(true, MIC_CONSTRAINTS);
     } catch {
       fail(t.noWake);
     }
@@ -169,12 +171,23 @@ export function IncomingCall(props: { token: string; brand: string; item: string
     setPhase("live");
   }, []);
 
-  const chatHref = `/c/${encodeURIComponent(token)}`;
+  // A judge-mode demo goes back to the split view (chat beside the live ops console).
+  const chatHref = demo ? `/demo/${encodeURIComponent(token)}` : `/c/${encodeURIComponent(token)}`;
 
   return (
     <div className="relative flex min-h-dvh flex-col overflow-hidden bg-[#0b0b12] font-chat text-white">
       <Backdrop active={phase === "ringing" || phase === "connecting"} />
-      <main className="relative mx-auto flex w-full max-w-md flex-1 flex-col px-6 pt-[max(env(safe-area-inset-top),2.5rem)] pb-[max(env(safe-area-inset-bottom),1.5rem)]">
+      <nav aria-label="Leave the call" className="relative z-10 mx-auto flex w-full max-w-md items-center justify-between px-4 pt-[max(env(safe-area-inset-top),0.75rem)] text-[13px]">
+        <Link href={chatHref} className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 font-medium text-white/80 hover:bg-white/10 hover:text-white">
+          <ArrowLeft className="size-4" aria-hidden /> {t.backToChat}
+        </Link>
+        {demo && (
+          <Link href="/ops" className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 font-medium text-white/80 hover:bg-white/10 hover:text-white">
+            Ops console <ArrowUpRight className="size-4" aria-hidden />
+          </Link>
+        )}
+      </nav>
+      <main className="relative mx-auto flex w-full max-w-md flex-1 flex-col px-6 pt-6 pb-[max(env(safe-area-inset-bottom),1.5rem)]">
         <CallerHeader brand={brand} subtitle={t.assistant(item)} ringing={phase === "ringing"} label={phaseLabel(phase, t)} />
 
         <RoomContext.Provider value={room}>
