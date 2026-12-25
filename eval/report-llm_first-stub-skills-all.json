@@ -627,7 +627,7 @@
           "estimated": true,
           "latenciesMs": [
             0,
-            0
+            1
           ]
         },
         "transcript": [

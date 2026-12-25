@@ -103,6 +103,10 @@ export interface AgentState {
   earliestDeclined?: boolean;
   /** Short hash of the last question asked, so the next turn never asks it again word for word (no text, no PII). */
   lastAsk?: string;
+  /** The agent's last message ended with the read-back of `pending`. Only a yes to THAT message
+   *  may write: a read-back followed by any other reply (a hedge, an answer, a side question) must be
+   *  read back again before a yes counts (Kartik's call, 25 Dec 20:34: "Okay. Wait... Continue" booked). */
+  readBackLive?: boolean;
   /** A write the TMS could not take right now; the service retries it in the background. */
   pendingWrite?: PendingAction;
   outcome?: Outcome;

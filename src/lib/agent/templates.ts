@@ -1255,3 +1255,17 @@ export function willDeliver(lang: Lang): string {
       return "சரி, இதை உங்களிடம் கொண்டு வந்து தருவோம்.";
   }
 }
+
+/** Said before the read-back when the customer's "okay" came with "wait" or "hold on". */
+export function noRush(lang: Lang): string {
+  switch (lang) {
+    case "en":
+      return "No rush.";
+    case "hinglish":
+      return "Koi jaldi nahi.";
+    case "hi":
+      return "कोई जल्दी नहीं।";
+    case "ta":
+      return "அவசரம் இல்லை.";
+  }
+}

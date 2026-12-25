@@ -194,6 +194,10 @@ const TERMINAL = new Set(["done", "handed_off", "opted_out", "closed"]);
 
 // ---------------------------------------------------------------- turn accumulator
 
+/** "Wait", "hold on", "I was talking to someone else", "ruko", "ek minute": not a go-ahead. */
+const HESITATION =
+  /\b(wait|hold on|hang on|one (sec|second|minute)|just a (sec|second|minute)|talking (to|with) (someone|somebody)|not (talking to|you)|ruko|ruk(o|iye|jao)|ek (minute|min|second|sec)|thoda ruk|abhi nahi)\b|रुको|रुकिए|एक (मिनट|सेकंड)|இருங்க|ஒரு நிமிஷம்/iu;
+
 class Turn {
   replies: string[] = [];
   /** The template replies, kept when the model rewords them. */
@@ -215,6 +219,10 @@ class Turn {
   prevAsk?: string;
   /** A mild insult was let through this turn: its restated question is not "sorry, I didn't get that". */
   abuseTolerated = false;
+  /** The previous turn ended on the read-back now pending (a yes this turn may write). */
+  readBackLive = false;
+  /** This turn's replies (re)state the read-back of the pending action. */
+  readBackShown = false;
 
   constructor(
     readonly ctx: AgentContext,
@@ -270,6 +278,7 @@ class Turn {
       }
     }
     this.s.openQuestion = q;
+    if (q === "confirm" && this.s.pending) this.readBackShown = true;
     // Only a restated read-back keeps us waiting for a yes; any other question means we're collecting again.
     if (q !== "confirm" || !this.s.pending) this.s.phase = "collecting";
     this.s.lastAsk = askKey(core);
@@ -409,6 +418,7 @@ function propose(t: Turn, p: PendingAction, text: string, core: string = text): 
     core = again;
   }
   t.s.lastAsk = askKey(core);
+  t.readBackShown = true;
   t.decide("confirmation_requested", { action: p });
   t.say(text);
 }
@@ -715,6 +725,17 @@ async function execute(t: Turn, ports: AgentPorts, prefix: string[] = []): Promi
     return t.say(T.hedgeWait(lang, true));
   }
   if (s.writeDone) return handOff(t, "change_after_write", T.handoffGeneric(lang, t.p.ops));
+  // The write itself enforces the read-back rule, whatever path got here: the customer's yes must
+  // answer the read-back the agent JUST sent, and must not come with "wait / hold on / I was talking
+  // to someone else". Otherwise the exact change is read back again and nothing is written.
+  const stale = !t.readBackLive;
+  const unsure = HESITATION.test(t.raw);
+  if (stale || unsure) {
+    t.decide("write_blocked_needs_readback", { action: p, reason: stale ? "no_live_readback" : "hesitation" });
+    s.openQuestion = "confirm";
+    const q = questionText(t);
+    return propose(t, p, stale ? q : `${T.noRush(lang)} ${q}`, q);
+  }
   t.decide("write_requested", { action: p });
   let r;
   try {
@@ -1133,6 +1154,8 @@ export function startConversation(ctx: AgentContext): StartResult {
 
 export async function handleCustomerMessage(ctx: AgentContext, state: AgentState, text: string, ports: AgentPorts): Promise<TurnResult> {
   const t = await runTurn(ctx, state, text, ports);
+  // Only a read-back sent in THIS turn (and still pending) can be answered with a yes next turn.
+  t.s.readBackLive = t.readBackShown && t.s.phase === "awaiting_confirmation" && !!t.s.pending;
   // Calls speak the fixed lines, except when the caller went off-script (voice: see voiceWantsCompose).
   const voice = onCall(ctx);
   if (t.composable && t.replies.length && ports.compose && ports.replyMode !== "template" && ctx.brandConfig.replyStyle !== "guided" && (!voice || voiceWantsCompose(t.decisions)))
@@ -1188,6 +1211,8 @@ async function runTurn(ctx: AgentContext, state: AgentState, text: string, ports
   const s = clone(state);
   const t = new Turn(ctx, s);
   t.raw = text ?? "";
+  // Unset (state saved before this field existed) counts as live; every turn now sets it explicitly.
+  t.readBackLive = state.readBackLive !== false;
   const msg = (text ?? "").trim();
   if (!msg) return t;
   s.counters.turns++;

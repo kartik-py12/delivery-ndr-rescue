@@ -161,3 +161,54 @@ describe.each(["voice", "chat"] as const)("call 2, Hinglish then Hindi, 19:23 IS
     }
   });
 });
+
+// ---- call 4 (English, 20:33 IST): booked on "Okay. Wait... Continue, please" without a fresh read-back.
+// The read-back was sent, the caller hedged ("will you reschedule? not sure... I really want it"),
+// the bot answered the hedge without restating the read-back, and the next muddled "okay... continue"
+// (said partly to someone else) was read as yes and written. The write itself now refuses unless the
+// yes answers the read-back sent in the turn just before, and never with "wait / talking to someone".
+const AT_2033 = new Date("2026-12-25T15:03:00.000Z"); // Friday 25 Dec, 20:33 IST
+const CALL4 = [
+  "Sorry. Sorry. Like, bro, I was sleeping at that moment and, like,",
+  "my phone was on silent. That's why I missed it out.",
+  "Like, will you will you guys be able to come up, like, what's the scene? Like, will you reschedule it or something? Like, not sure. I'd... I I I I really want that parcel.",
+  "Okay. Wait. Wait. Wait. Let let me know one thing. Okay. Continue. Sorry. Sorry. I was talking with someone else. Continue, please.",
+];
+const CALL4_READS: Partial<RawParse>[] = [
+  { intents: ["unclear"], confidence: 0.4 },
+  { intents: ["unclear"], confidence: 0.4 },
+  { intents: ["hedge", "accept_delivery", "status_question"], accepts_delivery: true, hedge: true, confidence: 0.6 },
+  { intents: ["confirm_yes"], confirmation: "yes", confidence: 0.8 },
+];
+
+describe("Kartik's 20:33 call: no write without a fresh read-back and a clear yes", () => {
+  for (const channel of ["chat", "voice"] as const) {
+    it(`${channel}, stub model with the live readings: the muddled 'okay... continue' gets the read-back again, nothing written`, async () => {
+      let i = 0;
+      const ports = makePorts({ nluMode: "llm_first", understand: () => llmUnderstanding(CALL4_READS[Math.min(i++, CALL4_READS.length - 1)]) });
+      const r = await run(wakefitCtx(AT_2033, "en", channel), CALL4, ports);
+      expect(r.ports.writes).toHaveLength(0);
+      expect(r.state.phase).toBe("awaiting_confirmation");
+      expect(r.last.decisions.map((d) => d.type)).toContain("write_blocked_needs_readback");
+      expect(r.last.replies.join(" ")).toMatch(/Saturday/);
+      // Now a clear yes to that read-back books it, exactly once.
+      const yes = await handleYes(r, channel);
+      expect(yes.writes).toHaveLength(1);
+    });
+    it(`${channel}, rules: same calls, same result`, async () => {
+      const r = await run(wakefitCtx(AT_2033, "en", channel), CALL4, makePorts({ nluMode: "rules" }));
+      expect(r.ports.writes).toHaveLength(0);
+    });
+  }
+  it("a yes right after the read-back still books at once (no extra turn on the happy path)", async () => {
+    const r = await run(wakefitCtx(AT_2033, "en", "voice"), ["Tomorrow morning please", "Yes, book it"], makePorts({ nluMode: "rules" }));
+    expect(r.ports.writes).toHaveLength(1);
+  });
+});
+
+async function handleYes(r: Run, channel: "chat" | "voice") {
+  const { handleCustomerMessage } = await import("@/lib/agent");
+  const ports = makePorts({ nluMode: "rules" });
+  await handleCustomerMessage(wakefitCtx(AT_2033, "en", channel), r.state, "Yes, book it", ports);
+  return ports;
+}

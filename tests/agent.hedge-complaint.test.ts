@@ -88,9 +88,12 @@ describe("a hedge never writes", () => {
     expect(replies[2].join(" ")).toMatch(/Confirm kar lein/);
   });
 
-  it("then a clear 'haan' writes the prepaid switch once", async () => {
-    const { ports } = await chat("COD_NOT_READY", ["Online pay karunga", "hmm sochta hu", "haan"], makePorts({ nluMode: "rules" }), "hinglish");
-    expect(ports.writes).toHaveLength(1);
+  it("then 'haan' gets the read-back again (the last message wasn't the read-back), and the next 'haan' writes once", async () => {
+    const { ports, decisions } = await chat("COD_NOT_READY", ["Online pay karunga", "hmm sochta hu", "haan"], makePorts({ nluMode: "rules" }), "hinglish");
+    expect(ports.writes).toHaveLength(0);
+    expect(decisions.at(-1)).toContain("write_blocked_needs_readback");
+    const again = await chat("COD_NOT_READY", ["Online pay karunga", "hmm sochta hu", "haan", "haan"], makePorts({ nluMode: "rules" }), "hinglish");
+    expect(again.ports.writes).toHaveLength(1);
   });
 
   it("even when the model says yes, a hedge blocks the write (llm_first)", async () => {
