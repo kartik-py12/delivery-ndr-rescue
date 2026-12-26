@@ -1,3 +1,11 @@
+<div align="center">
+
+<img src="docs/images/banner.svg" width="860" alt="Delivery NDR Rescue: an AI agent that saves failed cash-on-delivery parcels">
+
+<sub>Illustration of the chat flow; see the live links below for the real app.</sub>
+
+</div>
+
 # Dellivery NDR Rescue
 
 **What it is, in three lines.**

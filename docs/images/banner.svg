@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="420" viewBox="0 0 1280 420" role="img" aria-labelledby="t">
+  <title id="t">Delivery NDR Rescue: An AI agent that saves failed cash-on-delivery parcels.</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0d1117"/><stop offset="1" stop-color="#17122a"/></linearGradient>
+    <radialGradient id="glow" cx="0.82" cy="0.5" r="0.45"><stop offset="0" stop-color="#a371f7" stop-opacity="0.22"/><stop offset="1" stop-color="#a371f7" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="1280" height="420" rx="22" fill="url(#bg)"/>
+  <rect width="1280" height="420" rx="22" fill="url(#glow)"/>
+  <text x="80" y="150" fill="#a371f7" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18" letter-spacing="3">CHAT + VOICE AGENT</text>
+  <text x="80" y="215" fill="#f3f4f6" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="58" font-weight="700">Delivery NDR Rescue</text>
+  <text x="80" y="265" fill="#c9d1d9" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="24">An AI agent that saves failed cash-on-delivery parcels.</text>
+  <text x="80" y="320" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="17">Next.js · TypeScript · PostgreSQL · LiveKit · Python</text>
+  <g transform="translate(900,60)"><rect x="10" y="40" width="250" height="150" rx="16" fill="#161b22" stroke="#30363d" stroke-width="2"/>
+<rect x="30" y="62" width="160" height="30" rx="15" fill="#21262d"/><text x="45" y="83" fill="#c9d1d9" font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="15">kal shaam ko bhej do</text>
+<rect x="80" y="104" width="165" height="52" rx="14" fill="#a371f7" opacity="0.9"/><text x="92" y="125" fill="#0d1117" font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="14">Fri, 6–9 PM. Confirm?</text><text x="92" y="145" fill="#0d1117" font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="14">Reply yes to book.</text>
+<rect x="30" y="160" width="60" height="22" rx="11" fill="#21262d"/><text x="48" y="176" fill="#c9d1d9" font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="13">haan</text>
+<g transform="translate(40,220)"><rect width="110" height="60" rx="8" fill="none" stroke="#a371f7" stroke-width="4"/><path d="M110 18h40l30 26v16h-70z" fill="none" stroke="#a371f7" stroke-width="4"/><circle cx="30" cy="66" r="12" fill="#0d1117" stroke="#a371f7" stroke-width="4"/><circle cx="150" cy="66" r="12" fill="#0d1117" stroke="#a371f7" stroke-width="4"/></g>
+<text x="215" y="275" fill="#3fb950" font-family="ui-monospace, Menlo, monospace" font-size="15">✓ written once</text></g>
+</svg>
