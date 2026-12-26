@@ -129,4 +129,15 @@ describe("judge mode when the sandbox cannot create an NDR", () => {
     sandboxStatus = 422;
     await expect(startDemoConversation({ reasonCode: "COD_NOT_READY", language: "en", customerName: "Priya" })).rejects.toMatchObject({ status: 422 });
   });
+
+  it("a tick whose feed reads all fail says why instead of looking like an empty feed", { timeout: 40_000 }, async () => {
+    if (!dbOk) return;
+    const inner = createMockFetch(mock);
+    setTmsFetchOverride((async (input: string | URL | Request, init?: RequestInit) =>
+      String(input instanceof Request ? input.url : input).includes("/v1/ndr?") ? new Response("{}", { status: 500 }) : inner(input, init)) as never);
+    const r = await runTick({ pollPages: 1, maxNewConversations: 0 });
+    expect(r.ndrsIngested).toBe(0);
+    expect(r.pollProblem?.pageErrors).toBeGreaterThan(0);
+    expect(r.pollProblem?.lastError).toMatch(/TMS_UNAVAILABLE/);
+  });
 });
