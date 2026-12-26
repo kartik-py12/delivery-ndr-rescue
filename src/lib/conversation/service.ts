@@ -744,8 +744,10 @@ export async function startDemoConversation(input: { reasonCode: string; languag
   } catch (e) {
     // Only an unavailable or rate-limited sandbox falls back; a 4xx means our request is wrong.
     if (!(e instanceof TmsError) || (e.status < 500 && e.status !== 429)) throw e;
+    console.warn("[demo] sandbox could not create an NDR; trying the feed", `${e.status} ${e.code}`);
     const fromFeed = await pickFeedNdr(client, tenantId, input.reasonCode);
     if (!fromFeed) {
+      console.warn("[demo] no open feed NDR could be used either", { reason: input.reasonCode, lastReadError: lastFeedReadError });
       throw new ServiceError(503, "tms_unavailable", "The TMS sandbox isn't creating test deliveries right now. Try again in a minute.");
     }
     tl.add("sandbox_create_failed", { status: e.status, code: e.code, used_feed_ndr: fromFeed.ndr_id });
@@ -772,7 +774,14 @@ async function feedNdrIsFree(tmsKeyId: string, n: NdrEvent): Promise<boolean> {
  * Looks at shipments the poller already stored first, then at up to three feed pages, and always
  * re-reads the chosen NDR from the TMS so a closed or changed one is never used.
  */
+let lastFeedReadError: string | null = null;
+function noteReadError(e: unknown): null {
+  lastFeedReadError = e instanceof TmsError ? `${e.status} ${e.code}` : e instanceof Error ? e.message.slice(0, 120) : String(e);
+  return null;
+}
+
 async function pickFeedNdr(client: TmsClient, tmsKeyId: string, reason: string): Promise<NdrEvent | null> {
+  lastFeedReadError = null;
   const stored = await sql<{ raw: NdrEvent }>(
     `SELECT s.raw FROM shipments s
       WHERE s.tms_key_id = $1 AND s.reason_code = $2 AND COALESCE(s.tms_status, 'open') = 'open' AND s.raw IS NOT NULL
@@ -781,11 +790,11 @@ async function pickFeedNdr(client: TmsClient, tmsKeyId: string, reason: string):
     [tmsKeyId, reason],
   );
   for (const row of stored.rows) {
-    const fresh = await client.getNdrByAwb(row.raw.awb).catch(() => null);
+    const fresh = await client.getNdrByAwb(row.raw.awb).catch(noteReadError);
     if (fresh && (fresh.status ?? "open") === "open" && fresh.reason_code === reason && (await feedNdrIsFree(tmsKeyId, fresh))) return fresh;
   }
   for (let page = 1; page <= 3; page++) {
-    const res = await client.listNdr({ status: "open", page, perPage: 50, deadlineMs: 8_000 }).catch(() => null);
+    const res = await client.listNdr({ status: "open", page, perPage: 50, deadlineMs: 8_000 }).catch(noteReadError);
     for (const n of res?.data ?? []) {
       if (n.reason_code === reason && (n.status ?? "open") === "open" && (await feedNdrIsFree(tmsKeyId, n))) return n;
     }
@@ -800,6 +809,8 @@ export interface TickResult {
   ndrsIngested: number;
   conversationsStarted: number;
   writesRetried: number;
+  /** Only when the NDR feed poll did not finish cleanly: why it stopped and the last TMS error. */
+  pollProblem?: { stoppedReason: string; pageErrors: number; lastError: string | null };
 }
 
 /** Periodic work: one reminder after silence, hand-off after the reminder, resume unfinished writes, poll the NDR feed. */
@@ -873,7 +884,7 @@ export async function runTick(opts: { pollPages?: number; maxNewConversations?: 
     const client = createTmsClient(liveKey);
     const fresh: NdrEvent[] = [];
     const seen: NdrEvent[] = [];
-    await pollOpenNdrs(client, {
+    const polled = await pollOpenNdrs(client, {
       maxPages: opts.pollPages ?? 1,
       deadlineMs: 20_000,
       onNdr: async (n) => {
@@ -883,6 +894,11 @@ export async function runTick(opts: { pollPages?: number; maxNewConversations?: 
         if (Date.now() - new Date(n.attempted_at).getTime() < 30 * 60_000) fresh.push(n);
       },
     });
+    if (polled.pageErrors > 0 || !["done", "max_pages"].includes(polled.stoppedReason)) {
+      // A poll where every read fails still returns 0 NDRs, so say why (no keys or customer data).
+      out.pollProblem = { stoppedReason: polled.stoppedReason, pageErrors: polled.pageErrors, lastError: polled.lastError ?? null };
+      console.warn("[tick] NDR poll did not finish cleanly", out.pollProblem);
+    }
     await upsertShipments(tmsKeyId, seen);
     for (const n of fresh.slice(0, opts.maxNewConversations ?? 5)) {
       const exists = await sql(`SELECT 1 FROM conversations WHERE tms_key_id = $1 AND ndr_id = $2`, [tmsKeyId, n.ndr_id]);
