@@ -481,7 +481,15 @@ async function persistTurn(
  * Starts (or returns) the conversation for one shipment's NDR, reading the NDR from the TMS with
  * the given key. Idempotent per (tenant, NDR): calling it twice returns the same conversation.
  */
-export async function startConversation(input: { awb: string; tmsApiKey: string; source: Source; ndr?: NdrEvent; engine?: EngineKind }): Promise<StartResult> {
+export async function startConversation(input: {
+  awb: string;
+  tmsApiKey: string;
+  source: Source;
+  ndr?: NdrEvent;
+  engine?: EngineKind;
+  /** Judge mode on a feed NDR: the visitor's name and language replace the stored customer's. */
+  demoCustomer?: { name: string; language: string };
+}): Promise<StartResult> {
   const tmsKeyId = await upsertTmsKey(input.tmsApiKey, input.source);
   const tl = new Timeline();
   const client = createTmsClient(input.tmsApiKey, { onEvent: tl.onTms });
@@ -501,6 +509,15 @@ export async function startConversation(input: { awb: string; tmsApiKey: string;
     throw new ServiceError(404, "ndr_not_found", "No NDR found for this AWB");
   }
   await upsertShipment(tmsKeyId, ndr);
+  if (input.demoCustomer) {
+    // The upsert keeps the stored name and language of a shipment the poller already saw.
+    await sql(`UPDATE shipments SET customer_name = $3, preferred_language = $4, updated_at = now() WHERE tms_key_id = $1 AND awb = $2`, [
+      tmsKeyId,
+      ndr.awb,
+      input.demoCustomer.name,
+      input.demoCustomer.language,
+    ]);
+  }
 
   return withConversationLock(`ndr:${tmsKeyId}:${ndr.ndr_id}`, async () => {
     const existing = await sql<{ id: string; channel_token: string }>(
@@ -703,15 +720,78 @@ export async function liveTmsKey(): Promise<string> {
   });
 }
 
-/** Creates a fresh NDR in the TMS sandbox for our live tenant and starts a conversation on it. */
+/** How long a visitor waits for the sandbox to create an NDR before judge mode uses one from the feed. */
+const DEMO_CREATE_DEADLINE_MS = 8_000;
+
+/**
+ * Creates a fresh NDR in the TMS sandbox for our live tenant and starts a conversation on it.
+ * If the sandbox cannot create one (it answered 500 on POST /v1/sandbox/ndr for hours on 26 Dec
+ * while every read worked), the demo uses a real open NDR from the same tenant's feed with the
+ * chosen reason instead, so judge mode still runs end to end against the real TMS.
+ */
 export async function startDemoConversation(input: { reasonCode: string; language: string; customerName: string; engine?: EngineKind }): Promise<{ conversationId: string; channelToken: string }> {
   const apiKey = await liveTmsKey();
+  const tenantId = tenantIdFromKey(apiKey);
   const tl = new Timeline();
   const client = createTmsClient(apiKey, { onEvent: tl.onTms });
-  const ndr = await client.createSandboxNdr({ reason_code: input.reasonCode, language: input.language, customer_name: input.customerName });
-  await tl.flush(tenantIdFromKey(apiKey), ndr.awb, null);
-  const r = await startConversation({ awb: ndr.awb, tmsApiKey: apiKey, source: "demo", ndr, engine: input.engine });
+  let ndr: NdrEvent;
+  let demoCustomer: { name: string; language: string } | undefined;
+  try {
+    ndr = await client.createSandboxNdr(
+      { reason_code: input.reasonCode, language: input.language, customer_name: input.customerName },
+      { deadlineMs: DEMO_CREATE_DEADLINE_MS },
+    );
+  } catch (e) {
+    // Only an unavailable or rate-limited sandbox falls back; a 4xx means our request is wrong.
+    if (!(e instanceof TmsError) || (e.status < 500 && e.status !== 429)) throw e;
+    const fromFeed = await pickFeedNdr(client, tenantId, input.reasonCode);
+    if (!fromFeed) {
+      throw new ServiceError(503, "tms_unavailable", "The TMS sandbox isn't creating test deliveries right now. Try again in a minute.");
+    }
+    tl.add("sandbox_create_failed", { status: e.status, code: e.code, used_feed_ndr: fromFeed.ndr_id });
+    // The visitor's name and language drive the greeting; the shipment itself is the real one in the TMS.
+    demoCustomer = { name: input.customerName, language: input.language };
+    ndr = fromFeed;
+  }
+  await tl.flush(tenantId, ndr.awb, null);
+  const r = await startConversation({ awb: ndr.awb, tmsApiKey: apiKey, source: "demo", ndr, engine: input.engine, demoCustomer });
   return { conversationId: r.conversationId, channelToken: r.channelToken };
+}
+
+/** True when no conversation exists for the NDR and its phone has not opted out. */
+async function feedNdrIsFree(tmsKeyId: string, n: NdrEvent): Promise<boolean> {
+  const conv = await sql(`SELECT 1 FROM conversations WHERE tms_key_id = $1 AND ndr_id = $2`, [tmsKeyId, n.ndr_id]);
+  if (conv.rowCount) return false;
+  if (!n.customer?.phone) return true;
+  const opted = await sql(`SELECT 1 FROM opt_outs WHERE phone_hash = $1`, [phoneHash(n.customer.phone)]);
+  return !opted.rowCount;
+}
+
+/**
+ * An open NDR with this reason from the live tenant's own feed that no conversation has touched.
+ * Looks at shipments the poller already stored first, then at up to three feed pages, and always
+ * re-reads the chosen NDR from the TMS so a closed or changed one is never used.
+ */
+async function pickFeedNdr(client: TmsClient, tmsKeyId: string, reason: string): Promise<NdrEvent | null> {
+  const stored = await sql<{ raw: NdrEvent }>(
+    `SELECT s.raw FROM shipments s
+      WHERE s.tms_key_id = $1 AND s.reason_code = $2 AND COALESCE(s.tms_status, 'open') = 'open' AND s.raw IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM conversations c WHERE c.tms_key_id = s.tms_key_id AND c.ndr_id = s.ndr_id)
+      ORDER BY s.updated_at DESC LIMIT 5`,
+    [tmsKeyId, reason],
+  );
+  for (const row of stored.rows) {
+    const fresh = await client.getNdrByAwb(row.raw.awb).catch(() => null);
+    if (fresh && (fresh.status ?? "open") === "open" && fresh.reason_code === reason && (await feedNdrIsFree(tmsKeyId, fresh))) return fresh;
+  }
+  for (let page = 1; page <= 3; page++) {
+    const res = await client.listNdr({ status: "open", page, perPage: 50, deadlineMs: 8_000 }).catch(() => null);
+    for (const n of res?.data ?? []) {
+      if (n.reason_code === reason && (n.status ?? "open") === "open" && (await feedNdrIsFree(tmsKeyId, n))) return n;
+    }
+    if (!res?.next_page) break;
+  }
+  return null;
 }
 
 export interface TickResult {

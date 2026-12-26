@@ -182,8 +182,8 @@ export class TmsClient {
   }
 
   /** Sandbox only: creates a fresh NDR. A random key per call makes its retries safe. */
-  createSandboxNdr(input: { reason_code: string; language: string; customer_name: string }): Promise<NdrEvent> {
-    return this.call("POST", "/v1/sandbox/ndr", { body: input, idemKey: `sbx-${randomUUID()}` });
+  createSandboxNdr(input: { reason_code: string; language: string; customer_name: string }, opts: { deadlineMs?: number } = {}): Promise<NdrEvent> {
+    return this.call("POST", "/v1/sandbox/ndr", { body: input, idemKey: `sbx-${randomUUID()}`, deadlineMs: opts.deadlineMs });
   }
 
   static async createTenant(
