@@ -3,7 +3,8 @@
 // eval API exercises exactly the code path a real customer would.
 
 import { sql, withAdvisoryLock } from "@/lib/db";
-import { decrypt, encrypt, phoneHash, randomToken } from "@/lib/crypto";
+import { refreshPending } from "@/lib/agent/pending";
+import { decrypt, encrypt, personHash, randomToken } from "@/lib/crypto";
 import { resolveBrandConfig, type BrandConfig } from "@/lib/brands/config";
 import {
   createSarvamUnderstander,
@@ -153,7 +154,7 @@ async function upsertShipment(tmsKeyId: string, n: NdrEvent): Promise<void> {
 
 /**
  * Upserts many NDRs in one round trip (the poller sees up to 50 a page) and skips rows whose raw
- * NDR is unchanged, so a quiet feed costs one query instead of one write per shipment.
+ * NDR (and phone hash) is unchanged, so a quiet feed costs one query instead of one write per shipment.
  */
 async function upsertShipments(tmsKeyId: string, ndrs: NdrEvent[]): Promise<void> {
   if (!ndrs.length) return;
@@ -169,7 +170,7 @@ async function upsertShipments(tmsKeyId: string, ndrs: NdrEvent[]): Promise<void
     cod_amount: n.cod_amount,
     customer_name: n.customer?.name ?? null,
     phone: n.customer?.phone ?? null,
-    phone_hash: n.customer?.phone ? phoneHash(n.customer.phone) : null,
+    phone_hash: personHash(n.customer?.phone),
     preferred_language: n.customer?.preferred_language ?? null,
     address: n.address ?? null,
     items: n.items ?? [],
@@ -188,8 +189,8 @@ async function upsertShipments(tmsKeyId: string, ndrs: NdrEvent[]): Promise<void
      ON CONFLICT (tms_key_id, awb) DO UPDATE SET
        ndr_id = EXCLUDED.ndr_id, reason_code = EXCLUDED.reason_code, courier_remark = EXCLUDED.courier_remark,
        attempt_no = EXCLUDED.attempt_no, attempted_at = EXCLUDED.attempted_at, tms_status = EXCLUDED.tms_status,
-       raw = EXCLUDED.raw, updated_at = now()
-     WHERE shipments.raw IS DISTINCT FROM EXCLUDED.raw`,
+       phone_hash = EXCLUDED.phone_hash, raw = EXCLUDED.raw, updated_at = now()
+     WHERE shipments.raw IS DISTINCT FROM EXCLUDED.raw OR shipments.phone_hash IS DISTINCT FROM EXCLUDED.phone_hash`,
     [tmsKeyId, JSON.stringify(rows)],
   );
 }
@@ -217,10 +218,10 @@ function contextFor(sh: ShipmentRow, brandConfig: BrandConfig, now = new Date(),
   };
 }
 
-function toWriteAction(a: PendingAction): WriteAction {
+function toWriteAction(a: PendingAction, voice = false): WriteAction {
   switch (a.type) {
     case "reattempt":
-      return { kind: "reattempt", payload: { date: a.date, slot: a.slot, note: "Customer confirmed on chat" } };
+      return { kind: "reattempt", payload: { date: a.date, slot: a.slot, note: `Customer confirmed on ${voice ? "a call" : "chat"}` } };
     case "address_update":
       return {
         kind: "address",
@@ -342,7 +343,7 @@ async function loadHistory(conversationId: string): Promise<HistoryLine[]> {
   return rows.reverse().map((r) => ({ from: r.direction === "in" ? "customer" : "agent", text: r.text }));
 }
 
-function buildPorts(client: TmsClient, sh: ShipmentRow, conversationId: string, tl: Timeline, writeDeadlineMs: number, engine: EngineKind = "rules"): AgentPorts {
+function buildPorts(client: TmsClient, sh: ShipmentRow, conversationId: string, tl: Timeline, writeDeadlineMs: number, engine: EngineKind = "rules", voice = false): AgentPorts {
   return {
     async checkPincode(pin) {
       try {
@@ -355,7 +356,7 @@ function buildPorts(client: TmsClient, sh: ShipmentRow, conversationId: string, 
       }
     },
     async execute(action) {
-      const res = await client.write(sh.awb, toWriteAction(action), { deadlineMs: writeDeadlineMs });
+      const res = await client.write(sh.awb, toWriteAction(action, voice), { deadlineMs: writeDeadlineMs });
       if (res.ok) return { ok: true, paymentLink: res.shipment?.payment_link ?? null };
       return { ok: false, permanent: res.permanent, code: res.code };
     },
@@ -369,7 +370,7 @@ function buildPorts(client: TmsClient, sh: ShipmentRow, conversationId: string, 
       }
       // Our own opt-out list is the guarantee; the TMS call is best effort and retried by the ledger.
       const res = await client.write(sh.awb, { kind: "opt_out", payload: {} }, { deadlineMs: writeDeadlineMs });
-      if (sh.phone_hash) await closeSiblingConversations(sh.tms_key_id, sh.phone_hash, conversationId, client, writeDeadlineMs);
+      if (sh.phone_hash) await closeSiblingConversations(sh.phone_hash, conversationId, writeDeadlineMs);
       return { ok: res.ok || !res.permanent };
     },
     understand: llmUnderstander(conversationId),
@@ -386,31 +387,37 @@ function buildPorts(client: TmsClient, sh: ShipmentRow, conversationId: string, 
 
 /**
  * STOP is about the person, not the order: the same phone's other open conversations close too
- * (no reminder, no desk message), and each order's opt-out goes to the TMS, best effort.
+ * (no reminder, no desk message), and each order's opt-out goes to the TMS, best effort. Orders may
+ * belong to different TMS tenants: each write uses its own tenant's key and timeline.
  */
 async function closeSiblingConversations(
-  tmsKeyId: string,
   phoneHash: string,
   exceptId: string,
-  client: ReturnType<typeof createTmsClient>,
   writeDeadlineMs: number,
 ): Promise<void> {
-  const closed = await sql<{ id: string; awb: string }>(
+  const closed = await sql<{ id: string; awb: string; tms_key_id: string }>(
     `UPDATE conversations c SET status = 'opted_out', outcome = 'opt_out', reminder_due_at = NULL,
        state = jsonb_set(jsonb_set(c.state, '{phase}', '"opted_out"'), '{outcome}', '"opt_out"'),
        takeover_by = NULL, resolved_at = COALESCE(c.resolved_at, now()), updated_at = now()
      FROM shipments s
      WHERE s.tms_key_id = c.tms_key_id AND s.awb = c.awb AND s.phone_hash = $1 AND c.id <> $2
        AND c.status IN ('active', 'awaiting_confirmation', 'handed_off')
-     RETURNING c.id, c.awb`,
+     RETURNING c.id, c.awb, c.tms_key_id`,
     [phoneHash, exceptId],
   );
-  for (const row of closed.rows.slice(0, 5)) {
-    const tl = new Timeline();
-    tl.add("opt_out", { via: "same_phone_other_order" });
-    await tl.flush(tmsKeyId, row.awb, row.id);
-    await client.write(row.awb, { kind: "opt_out", payload: {} }, { deadlineMs: writeDeadlineMs }).catch(() => null);
-  }
+  await Promise.all(
+    closed.rows.slice(0, 5).map(async (row) => {
+      const tl = new Timeline();
+      tl.add("opt_out", { via: "same_phone_other_order" });
+      try {
+        const client = createTmsClient(await apiKeyFor(row.tms_key_id), { onEvent: tl.onTms });
+        await client.write(row.awb, { kind: "opt_out", payload: {} }, { deadlineMs: writeDeadlineMs });
+      } catch {
+        // Best effort: the conversation is already closed on our side.
+      }
+      await tl.flush(row.tms_key_id, row.awb, row.id);
+    }),
+  );
 }
 
 async function loadConversation(id: string) {
@@ -425,7 +432,9 @@ async function loadConversation(id: string) {
     channel_token: string;
     brand: string;
   }>(`SELECT id, tms_key_id, awb, status, state, takeover_by, first_reply_at, channel_token, brand FROM conversations WHERE id = $1`, [id]);
-  return rows[0] ?? null;
+  const conv = rows[0];
+  if (!conv) return null;
+  return { ...conv, state: refreshPending(conv.state, new Date()) };
 }
 
 async function loadShipment(tmsKeyId: string, awb: string): Promise<ShipmentRow> {
@@ -637,7 +646,7 @@ export async function handleInbound(
     const brand = await loadBrandConfig(sh.brand);
     const apiKey = await apiKeyFor(conv.tms_key_id);
     const client = createTmsClient(apiKey, { onEvent: tl.onTms });
-    const ports = buildPorts(client, sh, conv.id, tl, opts.writeDeadlineMs ?? 40_000, engine);
+    const ports = buildPorts(client, sh, conv.id, tl, opts.writeDeadlineMs ?? 40_000, engine, opts.channel === "voice");
     const started = Date.now();
     const ctx = contextFor(sh, brand, new Date(), opts.channel === "voice" ? "voice" : "chat");
     if (history) ctx.history = history;
@@ -762,8 +771,9 @@ export async function startDemoConversation(input: { reasonCode: string; languag
 async function feedNdrIsFree(tmsKeyId: string, n: NdrEvent): Promise<boolean> {
   const conv = await sql(`SELECT 1 FROM conversations WHERE tms_key_id = $1 AND ndr_id = $2`, [tmsKeyId, n.ndr_id]);
   if (conv.rowCount) return false;
-  if (!n.customer?.phone) return true;
-  const opted = await sql(`SELECT 1 FROM opt_outs WHERE phone_hash = $1`, [phoneHash(n.customer.phone)]);
+  const person = personHash(n.customer?.phone);
+  if (!person) return true;
+  const opted = await sql(`SELECT 1 FROM opt_outs WHERE phone_hash = $1`, [person]);
   return !opted.rowCount;
 }
 

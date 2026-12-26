@@ -75,7 +75,7 @@ describe("voice channel end to end", () => {
     expect(start.greeting).toHaveLength(1);
     const g = start.greeting[0];
     expect(g).toMatch(/^Hi Asha, this is Dellivery calling about your .+\. Our courier couldn't reach you, so let's pick a new time\./);
-    expect(g).toMatch(/I'm an automated assistant, and this call is transcribed\. Which day suits you, between (today|tomorrow) and \w+day\?$/); // today drops out late in the evening
+    expect(g).toMatch(/I'm an automated assistant, and this call is transcribed\. Which day suits you, between (today|tomorrow|\w+day) and \w+day\?$/); // today drops out late in the evening, tomorrow when it is a Sunday
     expect(g.split(/\s+/).length).toBeLessThanOrEqual(42);
     expect(g.match(/\bHi\b/g)).toHaveLength(1); // chat greeting not repeated
     expect(g).not.toMatch(/\b\d{1,2} Dec/);

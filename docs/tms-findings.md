@@ -45,6 +45,7 @@ The TMS docs are one page: endpoints, a 30 requests per minute limit, "the servi
 | 17 | `POST /v1/sandbox/ndr {reason_code, language, customer_name}` creates a fresh NDR (AWB prefix `DLVSB`) and answers 201. | Judge mode creates one per simulated customer on our live tenant. Each call carries a random idempotency key so its retries cannot create two. |
 | 18 | `POST /v1/sandbox/tenants {name}` creates a tenant with its own copy of the 2,000 NDR events, its own AWB and NDR id prefixes and fresh attempt times. | With `TMS_API_KEY` unset, the app provisions its live tenant once and stores the key encrypted. |
 | 19 | `POST /v1/webhooks {url}` registers a URL for `ndr.created` events. Karan said the webhook drops events. | Polling is the source of truth. We built a signed receiver, but it is not registered yet. |
+| 20 | **Every NDR made with `POST /v1/sandbox/ndr` has the same customer phone (the first sample customer's), whatever name is given.** The 2,000 seeded NDRs all have different numbers. | STOP is stored per phone, so on 26 Dec one tester's STOP silenced every later test chat. That shared number is now treated as nobody (`personHash` in `src/lib/crypto.ts`, `TMS_SHARED_TEST_PHONES`): STOP closes that order for good and no other. Real numbers are unchanged: STOP covers all of a person's orders, permanently. Test: `tests/service.shared-phone.test.ts`. |
 
 ## Not confirmed
 

@@ -306,6 +306,36 @@ export function yesReading(text: string, allow: Allow = NO_ALLOW): YesWhy {
   return "yes";
 }
 
+// "ok", "sure": also how people say "I'm listening" before a question, so alone they are not the yes.
+const SOFT_YES = set(`ok okay okey okie okk okkk kk k sure fine good right alright allright great cool ji jee जी ओके ओक्के ஓகே ஓக்கே`);
+
+/**
+ * A stated yes, then a question about something other than the day, slot, address or a condition.
+ * Only consulted when the model already answered "confirm": it checks facts, not meaning.
+ */
+export function yesWithSideQuestion(text: string, allow: Allow = NO_ALLOW): boolean {
+  const parts = (text ?? "").normalize("NFC").split(/(?<=[.!?？।,;])\s+/u).map((x) => x.trim()).filter(Boolean);
+  let n = 0;
+  while (n < parts.length && yesReadingOne(parts[n], allow) === "yes") n++;
+  if (n === 0 || n === parts.length) return false;
+  if (tokens(parts.slice(0, n).join(" ").toLowerCase()).every((x) => SOFT_YES.has(x))) return false;
+  const rest = tokens(parts.slice(n).join(" ").toLowerCase());
+  if (["but", "and", "लेकिन", "lekin"].includes(rest[0])) rest.shift();
+  if (!rest.length || TURN_BACK.has(rest[0])) return false;
+  const last = rest[rest.length - 1];
+  if (last === "na" || last === "ना") rest.pop(); // "UPI chalega na?"
+  return !rest.some(
+    (x) =>
+      !allow.words.has(x) &&
+      ((DETAIL_WORDS.has(x) && !PAYMENT_WORDS.has(x)) ||
+        CONDITION_WORDS.has(x) ||
+        NEG_WORDS.has(x) ||
+        FOREIGN_WORDS.has(x) ||
+        /\p{N}/u.test(normalizeDigits(x)) ||
+        (isTamil(x) && (NEG_SUFFIX_TA.test(x) || startsWithAny(x, DETAIL_PREFIX_TA)))),
+  );
+}
+
 function yesReadingOne(text: string, allow: Allow = NO_ALLOW): YesWhy {
   const raw = (text ?? "").normalize("NFC");
   let t = raw.toLowerCase().replace(/[’`]/g, "'").replace(/\s+/g, " ").trim();
@@ -575,8 +605,11 @@ function checkConfirm(g: GuardContext): GuardVerdict {
       `The customer asked you to wait. Do not confirm. Say there's no rush and ask again about ${describePending(ctx.now, p)}.`,
       `${T.noRush(lang)} ${rb}`,
     );
-  const why = yesReading(raw, allowFor(ctx.now, p, ctx.codAmount));
-  if (why !== "yes")
+  const allow = allowFor(ctx.now, p, ctx.codAmount);
+  const why = yesReading(raw, allow);
+  // The model read the whole message as a yes. A side question next to a stated yes doesn't overrule
+  // it ("Yes. Book it. Can I pay by UPI?"), as long as nothing in it touches what was read back.
+  if (why !== "yes" && !(why === "question" && !g.strictYes && yesWithSideQuestion(raw, allow)))
     return refuse(
       "not_a_clear_yes",
       `The customer's message is not a clear yes to the read-back of ${describePending(ctx.now, p)}: ${YES_FEEDBACK[why]}. Do not confirm. Answer or acknowledge what they said; if they changed something, propose the new change; otherwise read it back again and wait for a clear yes.`,

@@ -123,6 +123,8 @@ export interface GuardContext {
   /** The customer's raw message this turn (not masked). */
   raw: string;
   bookable: BookableDay[];
+  /** The model did not call the message a yes itself, so a yes with a question in it does not count. */
+  strictYes?: boolean;
 }
 
 /** Engine choice stored on the conversation, so a conversation never switches brains halfway. */

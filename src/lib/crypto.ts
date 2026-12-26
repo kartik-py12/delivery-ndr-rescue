@@ -36,6 +36,25 @@ export function phoneHash(phone: string): string {
   return createHmac("sha256", `phone:${appSecret()}`).update(digits).digest("hex").slice(0, 32);
 }
 
+// The TMS sandbox puts one number (its first sample customer's) on every NDR made with
+// POST /v1/sandbox/ndr, whatever name is given. It identifies nobody, so it must not link orders:
+// otherwise one tester's STOP silences every other test customer.
+const SANDBOX_TEST_PHONE = "9167021521";
+
+function isSharedTestPhone(digits: string): boolean {
+  const list = process.env.TMS_SHARED_TEST_PHONES ?? SANDBOX_TEST_PHONE;
+  return list.split(",").some((p) => p.replace(/\D/g, "").slice(-10) === digits);
+}
+
+/**
+ * The hash that says "same person" across orders (STOP, several open orders), or null when the
+ * number is missing or shared by test customers. With null, STOP still closes that order for good.
+ */
+export function personHash(phone: string | null | undefined): string | null {
+  const digits = (phone ?? "").replace(/\D/g, "").slice(-10);
+  return !digits || isSharedTestPhone(digits) ? null : phoneHash(digits);
+}
+
 export function sign(value: string): string {
   return createHmac("sha256", `sig:${appSecret()}`).update(value).digest("base64url").slice(0, 32);
 }

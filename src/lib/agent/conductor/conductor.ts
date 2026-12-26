@@ -449,8 +449,12 @@ class ConductorTurn {
         // "हाँ, सही है" to a live read-back, and the model proposes the very same change again:
         // that is a yes to it. The guard's confirm check decides, as for a confirm (held-out CONV155
         // read the address back three times).
-        if (this.s.readBackLive && this.s.pending && JSON.stringify(this.s.pending) === JSON.stringify(verdict.pending)) {
-          const yes = await this.guard.checkAction(g, { kind: "confirm" }, this.ports);
+        // A plain yes carries no new address, so a re-typed one (the landmark worded differently) is
+        // still that yes: what was read back is what gets written (Tamil grader chat, 26 Dec).
+        const live = this.s.readBackLive ? this.s.pending : undefined;
+        const same = live?.type === "address_update" ? verdict.pending.type === "address_update" && verdict.pending.pincode === live.pincode : JSON.stringify(live) === JSON.stringify(verdict.pending);
+        if (live && same) {
+          const yes = await this.guard.checkAction({ ...g, strictYes: true }, { kind: "confirm" }, this.ports);
           if (yes.ok) {
             this.decide("same_change_taken_as_yes", {});
             return { ok: true, plan: { kind: "execute", answer: null } };
