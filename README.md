@@ -24,7 +24,7 @@ Base URL: **https://ndr-rescue-kartik.vercel.app**
 | What | Where | Login |
 |---|---|---|
 | Landing page | [/](https://ndr-rescue-kartik.vercel.app/) | none |
-| Judge mode | "Simulate a customer" card on the landing page. It creates a real NDR in the TMS sandbox and opens a split view: customer chat on one side, the desk's view of the same conversation on the other. | none |
+| Judge mode | "Simulate a customer" card on the landing page. It creates a real NDR in the TMS sandbox (if the sandbox can't create one within 8 s, it uses a real open NDR with the chosen reason from our own tenant's feed) and opens a split view: customer chat on one side, the desk's view of the same conversation on the other. | none |
 | Voice call | "Start a call" on the landing page. It rings in the browser (allow the microphone); the first ring can take 10 to 20 s while the free-plan worker wakes up. | none |
 | Ops console (queue, conversation, takeover) | [/ops](https://ndr-rescue-kartik.vercel.app/ops) | `ritu` / `ritu-demo` or `fatima` / `fatima-demo` |
 | Metrics | [/ops/metrics](https://ndr-rescue-kartik.vercel.app/ops/metrics) | same |
